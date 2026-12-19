@@ -412,14 +412,12 @@ export default function HomeKartApp() {
             className="bg-white border-2 border-slate-900 shadow-lg overflow-hidden"
           >
             <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b-2 border-emerald-500">
-              <div>
                 <div className="text-base font-black tracking-widest text-emerald-400">
                   HOMEKART
                 </div>
                 <div className="text-xs font-semibold text-slate-200 text-right">
                   {formatMonthLabel(monthKey)}
                 </div>
-              </div>
             </div>
 
             <table className="w-full border-collapse text-xs">
