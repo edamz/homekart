@@ -416,7 +416,7 @@ export default function HomeKartApp() {
                 <div className="text-base font-black tracking-widest text-emerald-400">
                   HOMEKART
                 </div>
-                <div className="text-xs font-semibold text-slate-200">
+                <div className="text-xs font-semibold text-slate-200 text-right">
                   {formatMonthLabel(monthKey)}
                 </div>
               </div>
