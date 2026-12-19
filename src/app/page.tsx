@@ -298,3 +298,223 @@ export default function HomeKartApp() {
           ) : entries.length === 0 ? (
             <div className="text-center py-14 px-4 bg-white rounded-xl border border-dashed border-slate-300">
               <p className="text-sm font-medium text-slate-600">
+                No entries for {formatMonthLabel(monthKey)}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                Type items followed by the price above, or add via your iPhone Shortcut.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 shadow-sm overflow-hidden">
+              {entries.map((entry, idx) => (
+                <div
+                  key={entry.id}
+                  className={`p-2.5 flex items-start gap-2 ${
+                    editingId === entry.id ? 'bg-emerald-50/60' : ''
+                  }`}
+                >
+                  <span className="w-6 shrink-0 pt-0.5 text-center text-xs font-bold text-slate-400 tabular-nums">
+                    {idx + 1}
+                  </span>
+
+                  {editingId === entry.id ? (
+                    <div className="min-w-0 flex-1 flex flex-col gap-2">
+                      <input
+                        type="text"
+                        value={editItems}
+                        onChange={(e) => setEditItems(e.target.value)}
+                        placeholder="Items"
+                        className="w-full min-w-0 bg-white border border-emerald-500 rounded-md px-2.5 py-1.5 text-base text-slate-900 focus:outline-none"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          value={editAmount}
+                          onChange={(e) => setEditAmount(e.target.value)}
+                          placeholder="Amount"
+                          className="w-28 min-w-0 bg-white border border-emerald-500 rounded-md px-2.5 py-1.5 text-base font-semibold text-slate-900 tabular-nums focus:outline-none"
+                        />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => saveEdit(entry.id)}
+                            className="flex items-center gap-1 bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-semibold shadow-sm active:scale-95"
+                            aria-label="Save"
+                          >
+                            <Check className="w-4 h-4" />
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="flex items-center gap-1 bg-white border border-slate-300 text-slate-600 px-2.5 py-1.5 rounded-md text-xs font-semibold active:scale-95"
+                            aria-label="Cancel"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        onClick={() => startEdit(entry)}
+                        className="min-w-0 flex-1 pt-0.5 text-sm text-slate-800 leading-snug break-words cursor-pointer"
+                      >
+                        {entry.items}
+                      </div>
+                      <div
+                        onClick={() => startEdit(entry)}
+                        className="shrink-0 pt-0.5 text-sm font-bold text-slate-900 tabular-nums cursor-pointer"
+                      >
+                        {entry.amount.toLocaleString()}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => startEdit(entry)}
+                        className="shrink-0 p-1.5 text-slate-400 hover:text-slate-600"
+                        aria-label="Edit"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteEntry(entry)}
+                        className="shrink-0 p-1.5 text-slate-400 hover:text-rose-600"
+                        aria-label="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* TAB 2: High-Contrast Month-End Photo Export */}
+      {tab === 'export' && (
+        <main className="flex-1 px-3 pt-4">
+          <button
+            onClick={handleShareOrDownloadImage}
+            disabled={isExporting || entries.length === 0}
+            className="w-full mb-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition"
+          >
+            <Share className="w-4 h-4" />
+            {isExporting ? 'Generating Image...' : 'Save to iPhone Photos / Share'}
+          </button>
+
+          <div
+            ref={exportCardRef}
+            className="bg-white border-2 border-slate-900 shadow-lg overflow-hidden"
+          >
+            <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b-2 border-emerald-500">
+              <div>
+                <div className="text-base font-black tracking-widest text-emerald-400">
+                  HOMEKART
+                </div>
+                <div className="text-xs font-semibold text-slate-200">
+                  {formatMonthLabel(monthKey)}
+                </div>
+              </div>
+            </div>
+
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-emerald-700 text-white font-bold uppercase tracking-wider text-[11px]">
+                  <th className="border-b border-r border-slate-300 py-2 px-2 text-center w-9">
+                    #
+                  </th>
+                  <th className="border-b border-r border-slate-300 py-2 px-2.5 text-left">
+                    Items
+                  </th>
+                  <th className="border-b border-slate-300 py-2 px-2.5 text-right w-20">
+                    Amount
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry, index) => (
+                  <tr
+                    key={entry.id}
+                    className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}
+                  >
+                    <td className="border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-600 tabular-nums">
+                      {index + 1}
+                    </td>
+                    <td className="border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug">
+                      {entry.items}
+                    </td>
+                    <td className="border-b border-slate-300 py-1.5 px-2.5 text-right font-semibold text-slate-900 tabular-nums">
+                      {entry.amount.toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-slate-900 text-white font-extrabold text-sm">
+                  <td
+                    colSpan={2}
+                    className="py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400"
+                  >
+                    Total
+                  </td>
+                  <td className="py-2.5 px-2.5 text-right tabular-nums text-white">
+                    {totalAmount.toLocaleString()}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </main>
+      )}
+
+      {/* Bulk Paste Modal */}
+      {showPasteModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+          <div className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-base font-bold text-slate-900">
+                Paste from Apple Notes
+              </h2>
+              <button
+                onClick={() => setShowPasteModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 mb-3">
+              Paste multiple lines (e.g. <code>Eggs, chicken 210</code>). Each line
+              ending in a price will be added automatically.
+            </p>
+            <textarea
+              rows={7}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder={`Apples, banana, noodles 87\nHoney, yoghurt 122\nButter 40`}
+              className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
+            />
+            <div className="flex gap-2 mt-3">
+              <button
+                onClick={() => setShowPasteModal(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleBulkPaste}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow"
+              >
+                Import Lines
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
