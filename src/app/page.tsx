@@ -20,9 +20,7 @@ import {
   ArrowUp,
   ArrowDown,
   RotateCcw,
-  BarChart3,
   TrendingUp,
-  TrendingDown,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 
@@ -34,134 +32,150 @@ interface Entry {
   created_at?: string;
 }
 
-interface MonthSummary {
+type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
+
+interface TrendMonthData {
   monthKey: string;
+  label: string;
   shortLabel: string;
-  fullLabel: string;
   total: number;
   count: number;
 }
 
-type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
-
-interface ExportThemeConfig {
-  label: string;
-  dotColor: string;
-  bgHex: string;
-  outerCanvasClass: string;
-  cardClass: string;
-  headerClass: string;
-  brandClass: string;
-  monthClass: string;
-  theadRowClass: string;
-  thClass: string;
-  rowEvenClass: string;
-  rowOddClass: string;
-  tdClass: string;
-  tdIndexClass: string;
-  tdItemClass: string;
-  tdAmountClass: string;
-  tfootRowClass: string;
-  tfootLabelClass: string;
-  tfootValueClass: string;
-}
-
-const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
+const EXPORT_THEMES: Record<
+  ExportThemeKey,
+  {
+    name: string;
+    dot: string;
+    outerCanvas: string;
+    card: string;
+    banner: string;
+    brand: string;
+    month: string;
+    theadRow: string;
+    thIndex: string;
+    thItems: string;
+    thAmount: string;
+    trEven: string;
+    trOdd: string;
+    tdIndex: string;
+    tdItems: string;
+    tdAmount: string;
+    tfootRow: string;
+    tfootLabel: string;
+    tfootAmount: string;
+  }
+> = {
   emerald: {
-    label: 'Emerald',
-    dotColor: '#10b981',
-    bgHex: '#e2e8f0',
-    outerCanvasClass: 'w-full bg-slate-200 p-2.5 sm:p-3 rounded-2xl',
-    cardClass: 'w-full bg-white border-2 border-slate-900 rounded-xl shadow-lg overflow-hidden',
-    headerClass:
-      'bg-slate-900 text-white px-3.5 py-3 flex items-center justify-between border-b-2 border-emerald-500',
-    brandClass: 'text-base font-black tracking-widest text-emerald-400',
-    monthClass: 'text-xs font-semibold text-slate-200 text-right',
-    theadRowClass:
+    name: 'Emerald',
+    dot: 'bg-emerald-500',
+    outerCanvas: 'bg-slate-200 p-2.5 sm:p-3',
+    card: 'w-full bg-white rounded-xl border-2 border-slate-900 shadow-md overflow-hidden',
+    banner:
+      'bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b-2 border-emerald-500',
+    brand: 'text-base font-black tracking-widest text-emerald-400',
+    month: 'text-xs font-semibold text-slate-200 text-right',
+    theadRow:
       'bg-emerald-700 text-white font-bold uppercase tracking-wider text-[11px]',
-    thClass: 'border-b border-emerald-600',
-    rowEvenClass: 'bg-white',
-    rowOddClass: 'bg-slate-50',
-    tdClass: 'border-b border-slate-200',
-    tdIndexClass: 'text-slate-500 border-r border-slate-200',
-    tdItemClass: 'text-slate-900 border-r border-slate-200',
-    tdAmountClass: 'text-slate-900',
-    tfootRowClass: 'bg-slate-900 text-white font-extrabold text-sm',
-    tfootLabelClass: 'tracking-wider uppercase text-emerald-400',
-    tfootValueClass: 'text-white',
+    thIndex: 'border-b border-r border-emerald-600 py-2 px-2 text-center w-9',
+    thItems: 'border-b border-r border-emerald-600 py-2 px-2.5 text-left',
+    thAmount: 'border-b border-emerald-600 py-2 px-2.5 text-right w-24',
+    trEven: 'bg-white',
+    trOdd: 'bg-slate-50',
+    tdIndex:
+      'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-600 tabular-nums',
+    tdItems:
+      'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug',
+    tdAmount:
+      'border-b border-slate-300 py-1.5 px-2.5 text-right font-semibold text-slate-900 tabular-nums',
+    tfootRow: 'bg-slate-900 text-white font-extrabold text-sm',
+    tfootLabel:
+      'py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400',
+    tfootAmount: 'py-2.5 px-2.5 text-right tabular-nums text-white',
   },
   classic: {
-    label: 'Classic',
-    dotColor: '#0f172a',
-    bgHex: '#e2e8f0',
-    outerCanvasClass: 'w-full bg-slate-200 p-2.5 sm:p-3 rounded-2xl',
-    cardClass: 'w-full bg-white border-2 border-slate-900 rounded-xl shadow-lg overflow-hidden',
-    headerClass:
-      'bg-white text-slate-900 px-3.5 py-3 flex items-center justify-between border-b-2 border-slate-900',
-    brandClass: 'text-base font-black tracking-widest text-slate-900',
-    monthClass: 'text-xs font-bold text-slate-600 text-right',
-    theadRowClass:
+    name: 'Classic',
+    dot: 'bg-slate-800',
+    outerCanvas: 'bg-slate-200 p-2.5 sm:p-3',
+    card: 'w-full bg-white rounded-xl border-2 border-slate-900 shadow-md overflow-hidden',
+    banner:
+      'bg-white text-slate-900 px-4 py-3 flex items-center justify-between border-b-2 border-slate-900',
+    brand: 'text-base font-black tracking-widest text-slate-900',
+    month: 'text-xs font-bold text-slate-600 text-right',
+    theadRow:
       'bg-slate-100 text-slate-900 font-bold uppercase tracking-wider text-[11px]',
-    thClass: 'border-b-2 border-slate-900',
-    rowEvenClass: 'bg-white',
-    rowOddClass: 'bg-slate-50/60',
-    tdClass: 'border-b border-slate-300',
-    tdIndexClass: 'text-slate-500 border-r border-slate-300',
-    tdItemClass: 'text-slate-900 border-r border-slate-300',
-    tdAmountClass: 'text-slate-900',
-    tfootRowClass:
-      'bg-slate-100 text-slate-900 font-extrabold text-sm border-t-2 border-slate-900',
-    tfootLabelClass: 'tracking-wider uppercase text-slate-900',
-    tfootValueClass: 'text-slate-900',
+    thIndex: 'border-b border-r border-slate-400 py-2 px-2 text-center w-9',
+    thItems: 'border-b border-r border-slate-400 py-2 px-2.5 text-left',
+    thAmount: 'border-b border-slate-400 py-2 px-2.5 text-right w-24',
+    trEven: 'bg-white',
+    trOdd: 'bg-slate-50/70',
+    tdIndex:
+      'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-500 tabular-nums',
+    tdItems:
+      'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug',
+    tdAmount:
+      'border-b border-slate-300 py-1.5 px-2.5 text-right font-semibold text-slate-900 tabular-nums',
+    tfootRow: 'bg-slate-100 text-slate-900 font-extrabold text-sm border-t-2 border-slate-900',
+    tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-slate-900',
+    tfootAmount: 'py-2.5 px-2.5 text-right tabular-nums text-slate-900',
   },
   midnight: {
-    label: 'Midnight',
-    dotColor: '#34d399',
-    bgHex: '#0f172a',
-    outerCanvasClass: 'w-full bg-slate-900 p-2.5 sm:p-3 rounded-2xl',
-    cardClass: 'w-full bg-slate-950 border-2 border-slate-700 rounded-xl shadow-lg overflow-hidden',
-    headerClass:
-      'bg-slate-900 text-white px-3.5 py-3 flex items-center justify-between border-b-2 border-emerald-500',
-    brandClass: 'text-base font-black tracking-widest text-emerald-400',
-    monthClass: 'text-xs font-semibold text-slate-300 text-right',
-    theadRowClass:
-      'bg-slate-900/90 text-emerald-400 font-bold uppercase tracking-wider text-[11px]',
-    thClass: 'border-b border-slate-800',
-    rowEvenClass: 'bg-slate-950',
-    rowOddClass: 'bg-slate-900/60',
-    tdClass: 'border-b border-slate-800',
-    tdIndexClass: 'text-slate-500 border-r border-slate-800',
-    tdItemClass: 'text-slate-100 border-r border-slate-800',
-    tdAmountClass: 'text-white',
-    tfootRowClass:
-      'bg-slate-900 text-white font-extrabold text-sm border-t-2 border-emerald-500',
-    tfootLabelClass: 'tracking-wider uppercase text-emerald-400',
-    tfootValueClass: 'text-emerald-300',
+    name: 'Midnight',
+    dot: 'bg-indigo-500',
+    outerCanvas: 'bg-slate-900 p-2.5 sm:p-3',
+    card: 'w-full bg-slate-950 rounded-xl border border-slate-700 shadow-xl overflow-hidden',
+    banner:
+      'bg-slate-950 text-white px-4 py-3 flex items-center justify-between border-b border-emerald-500/60',
+    brand: 'text-base font-black tracking-widest text-emerald-400',
+    month: 'text-xs font-semibold text-slate-300 text-right',
+    theadRow:
+      'bg-slate-900 text-emerald-400 font-bold uppercase tracking-wider text-[11px]',
+    thIndex: 'border-b border-r border-slate-800 py-2 px-2 text-center w-9',
+    thItems: 'border-b border-r border-slate-800 py-2 px-2.5 text-left',
+    thAmount: 'border-b border-slate-800 py-2 px-2.5 text-right w-24',
+    trEven: 'bg-slate-950',
+    trOdd: 'bg-slate-900/50',
+    tdIndex:
+      'border-b border-r border-slate-800 py-1.5 px-2 text-center font-semibold text-slate-500 tabular-nums',
+    tdItems:
+      'border-b border-r border-slate-800 py-1.5 px-2.5 text-slate-100 font-medium leading-snug',
+    tdAmount:
+      'border-b border-slate-800 py-1.5 px-2.5 text-right font-semibold text-white tabular-nums',
+    tfootRow:
+      'bg-slate-900 text-white font-extrabold text-sm border-t border-emerald-500/60',
+    tfootLabel:
+      'py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400',
+    tfootAmount: 'py-2.5 px-2.5 text-right tabular-nums text-emerald-400',
   },
   receipt: {
-    label: 'Receipt',
-    dotColor: '#d97706',
-    bgHex: '#e7e0d2',
-    outerCanvasClass: 'w-full bg-[#e7e0d2] p-2.5 sm:p-3 rounded-2xl',
-    cardClass:
-      'w-full bg-[#faf6ee] border-2 border-stone-800 rounded-xl shadow-lg overflow-hidden font-mono',
-    headerClass:
-      'bg-[#f2eadb] text-stone-900 px-3.5 py-3 flex items-center justify-between border-b-2 border-dashed border-stone-400',
-    brandClass: 'text-base font-black tracking-widest text-stone-900',
-    monthClass: 'text-xs font-bold text-stone-700 text-right',
-    theadRowClass:
-      'bg-[#f2eadb] text-stone-800 font-bold uppercase tracking-wider text-[11px]',
-    thClass: 'border-b border-dashed border-stone-400',
-    rowEvenClass: 'bg-[#faf6ee]',
-    rowOddClass: 'bg-[#f5efe3]',
-    tdClass: 'border-b border-dashed border-stone-300',
-    tdIndexClass: 'text-stone-500 border-r border-dashed border-stone-300',
-    tdItemClass: 'text-stone-900 border-r border-dashed border-stone-300',
-    tdAmountClass: 'text-stone-900',
-    tfootRowClass:
-      'bg-stone-900 text-[#faf6ee] font-extrabold text-sm border-t-2 border-stone-900',
-    tfootLabelClass: 'tracking-wider uppercase text-amber-300',
-    tfootValueClass: 'text-white',
+    name: 'Receipt',
+    dot: 'bg-amber-600',
+    outerCanvas: 'bg-[#e7e0d2] p-2.5 sm:p-3',
+    card: 'w-full bg-[#faf6ee] rounded-xl border border-stone-400 shadow-md overflow-hidden font-mono',
+    banner:
+      'bg-[#f3ece0] text-stone-900 px-4 py-3 flex items-center justify-between border-b border-dashed border-stone-400',
+    brand: 'text-base font-black tracking-widest text-stone-900',
+    month: 'text-xs font-bold text-stone-600 text-right',
+    theadRow:
+      'bg-[#f3ece0] text-stone-700 font-bold uppercase tracking-wider text-[11px]',
+    thIndex:
+      'border-b border-r border-dashed border-stone-400 py-2 px-2 text-center w-9',
+    thItems:
+      'border-b border-r border-dashed border-stone-400 py-2 px-2.5 text-left',
+    thAmount:
+      'border-b border-dashed border-stone-400 py-2 px-2.5 text-right w-24',
+    trEven: 'bg-[#faf6ee]',
+    trOdd: 'bg-[#f5efe4]',
+    tdIndex:
+      'border-b border-r border-dashed border-stone-300 py-1.5 px-2 text-center font-semibold text-stone-500 tabular-nums',
+    tdItems:
+      'border-b border-r border-dashed border-stone-300 py-1.5 px-2.5 text-stone-900 font-medium leading-snug',
+    tdAmount:
+      'border-b border-dashed border-stone-300 py-1.5 px-2.5 text-right font-semibold text-stone-900 tabular-nums',
+    tfootRow:
+      'bg-[#f3ece0] text-stone-900 font-extrabold text-sm border-t border-dashed border-stone-500',
+    tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-stone-800',
+    tfootAmount: 'py-2.5 px-2.5 text-right tabular-nums text-stone-900',
   },
 };
 
@@ -187,54 +201,56 @@ function shiftMonthKey(monthKey: string, delta: number): string {
 }
 
 function getEntriesSignature(list: Entry[]): string {
-  return list.map((e) => `${e.id}:${e.items}:${e.amount}`).join('|');
+  return list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}`).join('|');
 }
 
 export default function HomeKartApp() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<'log' | 'trends' | 'export'>('log');
-  const [exportTheme, setExportTheme] = useState<ExportThemeKey>('emerald');
 
-  const [trendData, setTrendData] = useState<MonthSummary[]>([]);
-  const [loadingTrends, setLoadingTrends] = useState(false);
-
+  // Entry & Search state
   const [quickInput, setQuickInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
 
+  // Edit & Reorder state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editItems, setEditItems] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [isReordering, setIsReordering] = useState(false);
 
+  // Modals & UI state
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportTheme, setExportTheme] = useState<ExportThemeKey>('emerald');
 
+  // Cross-device Monthly Budget state (synced via /api/settings)
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
+  const [savingBudget, setSavingBudget] = useState(false);
 
+  // 6-Month Trends state (single-query /api/trends)
+  const [trendMonths, setTrendMonths] = useState<TrendMonthData[]>([]);
+  const [loadingTrends, setLoadingTrends] = useState(false);
+
+  // Undo Delete Toast state
   const [deletedBackup, setDeletedBackup] = useState<{
     entry: Entry;
     index: number;
   } | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Change-detection refs so background polling only updates when data changes
+  const lastEntriesSigRef = useRef<string>('');
+  const lastBudgetRef = useRef<number>(0);
+
   const exportCardRef = useRef<HTMLDivElement>(null);
-  const entriesSigRef = useRef<string>('');
-  const budgetRef = useRef<number>(0);
 
-  useEffect(() => {
-    entriesSigRef.current = getEntriesSignature(entries);
-  }, [entries]);
-
-  useEffect(() => {
-    budgetRef.current = monthlyBudget;
-  }, [monthlyBudget]);
-
+  // Load saved export theme preference locally
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
@@ -246,46 +262,61 @@ export default function HomeKartApp() {
     }
   }, []);
 
-  const handleSelectTheme = (theme: ExportThemeKey) => {
-    setExportTheme(theme);
+  const handleSelectTheme = (themeKey: ExportThemeKey) => {
+    setExportTheme(themeKey);
     try {
-      localStorage.setItem('homekart_export_theme', theme);
+      localStorage.setItem('homekart_export_theme', themeKey);
     } catch {
       // Ignore storage errors
     }
   };
 
-  const fetchBudget = useCallback(async () => {
+  // Load monthly budget from Supabase (/api/settings)
+  const fetchBudget = useCallback(async (onlyIfChanged = false) => {
     try {
       const res = await fetch('/api/settings');
       const json = await res.json();
       if (res.ok && typeof json.monthly_budget === 'number') {
-        setMonthlyBudget(json.monthly_budget);
-        budgetRef.current = json.monthly_budget;
-        localStorage.setItem('homekart_monthly_budget', String(json.monthly_budget));
-        return;
-      }
-    } catch {
-      // Fallback to localStorage if offline
-    }
-
-    try {
-      const savedBudget = localStorage.getItem('homekart_monthly_budget');
-      if (savedBudget) {
-        const parsed = Number(savedBudget);
-        if (!isNaN(parsed) && parsed > 0) {
-          setMonthlyBudget(parsed);
-          budgetRef.current = parsed;
+        if (!onlyIfChanged || json.monthly_budget !== lastBudgetRef.current) {
+          lastBudgetRef.current = json.monthly_budget;
+          setMonthlyBudget(json.monthly_budget);
         }
       }
     } catch {
-      // Ignore storage errors
+      // Ignore network errors
     }
   }, []);
 
   useEffect(() => {
-    fetchBudget();
+    fetchBudget(false);
   }, [fetchBudget]);
+
+  // Fetch 6-month trend data in a single API call
+  const fetchTrends = useCallback(async (targetMonthKey: string) => {
+    setLoadingTrends(true);
+    try {
+      const res = await fetch(`/api/trends?month=${encodeURIComponent(targetMonthKey)}`);
+      const json = await res.json();
+      if (res.ok && Array.isArray(json.keys) && json.totals) {
+        const results: TrendMonthData[] = json.keys.map((k: string) => ({
+          monthKey: k,
+          label: formatMonthLabel(k),
+          shortLabel: formatShortMonth(k),
+          total: Number(json.totals[k]?.total || 0),
+          count: Number(json.totals[k]?.count || 0),
+        }));
+        setTrendMonths(results);
+      }
+    } catch {
+      // Ignore trend fetch errors
+    } finally {
+      setLoadingTrends(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchTrends(monthKey);
+  }, [monthKey, fetchTrends]);
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
@@ -297,7 +328,7 @@ export default function HomeKartApp() {
           ...row,
           amount: Number(row.amount),
         }));
-        entriesSigRef.current = getEntriesSignature(normalized);
+        lastEntriesSigRef.current = getEntriesSignature(normalized);
         setEntries(normalized);
       }
     } catch (e) {
@@ -307,140 +338,70 @@ export default function HomeKartApp() {
     }
   }, [monthKey]);
 
-  const fetchTrendData = useCallback(async () => {
-    setLoadingTrends(true);
-    try {
-      const res = await fetch(`/api/trends?month=${encodeURIComponent(monthKey)}`);
-      const json = await res.json();
-      if (res.ok && Array.isArray(json.keys) && json.totals) {
-        const summaries: MonthSummary[] = json.keys.map((k: string) => ({
-          monthKey: k,
-          shortLabel: formatShortMonth(k),
-          fullLabel: formatMonthLabel(k),
-          total: Number(json.totals[k]?.total || 0),
-          count: Number(json.totals[k]?.count || 0),
-        }));
-        setTrendData(summaries);
-      }
-    } catch (err) {
-      console.error('Failed to load trend data', err);
-    } finally {
-      setLoadingTrends(false);
-    }
-  }, [monthKey]);
-
+  // Change-only background sync (runs every 10s when visible; pauses when hidden)
   const silentRefresh = useCallback(async () => {
     if (editingId || isReordering) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
       return;
     }
-    try {
-      const [entriesRes, settingsRes] = await Promise.all([
-        fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`),
-        fetch('/api/settings'),
-      ]);
 
-      const entriesJson = await entriesRes.json();
-      if (entriesRes.ok && Array.isArray(entriesJson.entries)) {
-        const normalized: Entry[] = entriesJson.entries.map((row: Entry) => ({
+    try {
+      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
+      const json = await res.json();
+      if (res.ok && Array.isArray(json.entries)) {
+        const normalized = json.entries.map((row: Entry) => ({
           ...row,
           amount: Number(row.amount),
         }));
         const nextSig = getEntriesSignature(normalized);
-        if (nextSig !== entriesSigRef.current) {
-          entriesSigRef.current = nextSig;
+        if (nextSig !== lastEntriesSigRef.current) {
+          lastEntriesSigRef.current = nextSig;
           setEntries(normalized);
-          fetchTrendData();
+          fetchTrends(monthKey);
         }
       }
-
-      const settingsJson = await settingsRes.json();
-      if (settingsRes.ok && typeof settingsJson.monthly_budget === 'number') {
-        if (settingsJson.monthly_budget !== budgetRef.current) {
-          budgetRef.current = settingsJson.monthly_budget;
-          setMonthlyBudget(settingsJson.monthly_budget);
-          localStorage.setItem(
-            'homekart_monthly_budget',
-            String(settingsJson.monthly_budget)
-          );
-        }
-      }
+      fetchBudget(true);
     } catch {
       // Ignore silent background errors
     }
-  }, [monthKey, editingId, isReordering, fetchTrendData]);
+  }, [monthKey, editingId, isReordering, fetchBudget, fetchTrends]);
 
   useEffect(() => {
     fetchEntries();
   }, [fetchEntries]);
 
   useEffect(() => {
-    fetchTrendData();
-  }, [fetchTrendData]);
-
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-
-    const startPolling = () => {
-      if (interval) clearInterval(interval);
-      interval = setInterval(silentRefresh, 10000);
-    };
-
-    const stopPolling = () => {
-      if (interval) {
-        clearInterval(interval);
-        interval = null;
-      }
-    };
-
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         silentRefresh();
-        startPolling();
-      } else {
-        stopPolling();
       }
     };
 
-    if (document.visibilityState === 'visible') {
-      startPolling();
-    }
-
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    const interval = setInterval(silentRefresh, 10000);
+
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      stopPolling();
+      clearInterval(interval);
     };
   }, [silentRefresh]);
 
   const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
 
-  const liveTrendData = useMemo(() => {
-    if (trendData.length === 0) return [];
-    return trendData.map((m) =>
-      m.monthKey === monthKey
-        ? { ...m, total: totalAmount, count: entries.length }
-        : m
-    );
-  }, [trendData, monthKey, totalAmount, entries.length]);
+  // Previous month comparison derived from trendMonths
+  const prevMonthKey = useMemo(() => shiftMonthKey(monthKey, -1), [monthKey]);
+  const prevMonthData = useMemo(
+    () => trendMonths.find((m) => m.monthKey === prevMonthKey) || null,
+    [trendMonths, prevMonthKey]
+  );
 
-  const prevMonthSummary = useMemo(() => {
-    if (liveTrendData.length < 2) return null;
-    return liveTrendData[liveTrendData.length - 2];
-  }, [liveTrendData]);
+  const monthDiff = prevMonthData ? totalAmount - prevMonthData.total : 0;
+  const monthDiffPercent =
+    prevMonthData && prevMonthData.total > 0
+      ? Math.round((monthDiff / prevMonthData.total) * 100)
+      : null;
 
-  const monthDiff = useMemo(() => {
-    if (!prevMonthSummary || prevMonthSummary.total === 0) return null;
-    const diff = totalAmount - prevMonthSummary.total;
-    const pct = Math.round((diff / prevMonthSummary.total) * 100);
-    return {
-      diff,
-      pct,
-      prevShort: prevMonthSummary.shortLabel,
-      prevTotal: prevMonthSummary.total,
-    };
-  }, [prevMonthSummary, totalAmount]);
-
+  // Filtered entries for instant item search
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return entries;
@@ -452,6 +413,7 @@ export default function HomeKartApp() {
     [filteredEntries]
   );
 
+  // Top 6 frequent staple keywords
   const frequentStaples = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
     for (const entry of entries) {
@@ -508,10 +470,15 @@ export default function HomeKartApp() {
       });
       const json = await res.json();
       if (res.ok && json.entry) {
-        setEntries((prev) => [
-          ...prev,
-          { ...json.entry, amount: Number(json.entry.amount) },
-        ]);
+        setEntries((prev) => {
+          const next = [
+            ...prev,
+            { ...json.entry, amount: Number(json.entry.amount) },
+          ];
+          lastEntriesSigRef.current = getEntriesSignature(next);
+          return next;
+        });
+        fetchTrends(monthKey);
       }
     } catch (err) {
       console.error('Add failed', err);
@@ -531,13 +498,18 @@ export default function HomeKartApp() {
       });
       const json = await res.json();
       if (res.ok && Array.isArray(json.entries)) {
-        setEntries((prev) => [
-          ...prev,
-          ...json.entries.map((row: Entry) => ({
-            ...row,
-            amount: Number(row.amount),
-          })),
-        ]);
+        setEntries((prev) => {
+          const next = [
+            ...prev,
+            ...json.entries.map((row: Entry) => ({
+              ...row,
+              amount: Number(row.amount),
+            })),
+          ];
+          lastEntriesSigRef.current = getEntriesSignature(next);
+          return next;
+        });
+        fetchTrends(monthKey);
       }
     } catch (err) {
       console.error('Bulk paste failed', err);
@@ -563,69 +535,71 @@ export default function HomeKartApp() {
         body: JSON.stringify({ id, items: editItems.trim(), amount: num }),
       });
       if (res.ok) {
-        setEntries((prev) =>
-          prev.map((item) =>
+        setEntries((prev) => {
+          const next = prev.map((item) =>
             item.id === id ? { ...item, items: editItems.trim(), amount: num } : item
-          )
-        );
+          );
+          lastEntriesSigRef.current = getEntriesSignature(next);
+          return next;
+        });
         setEditingId(null);
+        fetchTrends(monthKey);
       }
     } catch (err) {
       console.error('Edit failed', err);
     }
   };
 
+  // Safe row reorder that carries active edit state cleanly and prevents double-tap race conditions
   const moveEntry = async (index: number, direction: -1 | 1) => {
     if (isReordering) return;
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= entries.length) return;
 
+    setIsReordering(true);
+
     const currentEntry = entries[index];
     const targetEntry = entries[targetIndex];
 
-    const movingItems =
+    const parsedEditAmt = parseFloat(editAmount);
+    const activeItems =
       editingId === currentEntry.id && editItems.trim()
         ? editItems.trim()
         : currentEntry.items;
-    const parsedEditAmt = parseFloat(editAmount);
-    const movingAmount =
+    const activeAmount =
       editingId === currentEntry.id && !isNaN(parsedEditAmt)
         ? parsedEditAmt
         : currentEntry.amount;
 
-    const displacedItems = targetEntry.items;
-    const displacedAmount = targetEntry.amount;
-
-    setIsReordering(true);
-
     const updated = [...entries];
     updated[index] = {
       ...currentEntry,
-      items: displacedItems,
-      amount: displacedAmount,
+      items: targetEntry.items,
+      amount: targetEntry.amount,
     };
     updated[targetIndex] = {
       ...targetEntry,
-      items: movingItems,
-      amount: movingAmount,
+      items: activeItems,
+      amount: activeAmount,
     };
+    lastEntriesSigRef.current = getEntriesSignature(updated);
     setEntries(updated);
 
     if (editingId === currentEntry.id) {
       setEditingId(targetEntry.id);
-      setEditItems(movingItems);
-      setEditAmount(String(movingAmount));
+      setEditItems(activeItems);
+      setEditAmount(String(activeAmount));
     }
 
     try {
-      const [res1, res2] = await Promise.all([
+      await Promise.all([
         fetch('/api/entries', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: currentEntry.id,
-            items: displacedItems,
-            amount: displacedAmount,
+            items: targetEntry.items,
+            amount: targetEntry.amount,
           }),
         }),
         fetch('/api/entries', {
@@ -633,27 +607,28 @@ export default function HomeKartApp() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: targetEntry.id,
-            items: movingItems,
-            amount: movingAmount,
+            items: activeItems,
+            amount: activeAmount,
           }),
         }),
       ]);
-
-      if (!res1.ok || !res2.ok) {
-        await fetchEntries();
-      }
     } catch (err) {
       console.error('Reorder failed', err);
-      await fetchEntries();
+      fetchEntries();
     } finally {
       setIsReordering(false);
     }
   };
 
+  // Delete with 5-second Undo Toast
   const deleteEntryWithUndo = async (entry: Entry, index: number) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
 
-    setEntries((prev) => prev.filter((item) => item.id !== entry.id));
+    setEntries((prev) => {
+      const next = prev.filter((item) => item.id !== entry.id);
+      lastEntriesSigRef.current = getEntriesSignature(next);
+      return next;
+    });
     if (editingId === entry.id) setEditingId(null);
     setDeletedBackup({ entry, index });
 
@@ -665,6 +640,7 @@ export default function HomeKartApp() {
       await fetch(`/api/entries?id=${encodeURIComponent(entry.id)}`, {
         method: 'DELETE',
       });
+      fetchTrends(monthKey);
     } catch (err) {
       console.error('Delete failed', err);
     }
@@ -689,43 +665,45 @@ export default function HomeKartApp() {
       });
       const json = await res.json();
       if (res.ok && json.entry) {
-        setEntries((prev) => [
-          ...prev,
-          { ...json.entry, amount: Number(json.entry.amount) },
-        ]);
+        setEntries((prev) => {
+          const next = [
+            ...prev,
+            { ...json.entry, amount: Number(json.entry.amount) },
+          ];
+          lastEntriesSigRef.current = getEntriesSignature(next);
+          return next;
+        });
+        fetchTrends(monthKey);
       }
     } catch (err) {
       console.error('Undo failed', err);
     }
   };
 
+  // Save monthly budget to Supabase so it syncs across Phone & PC
   const saveBudget = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = parseFloat(budgetInput);
-    const nextBudget = !isNaN(val) && val > 0 ? val : 0;
+    const cleanVal = !isNaN(val) && val > 0 ? val : 0;
 
-    setMonthlyBudget(nextBudget);
-    budgetRef.current = nextBudget;
-    setShowBudgetModal(false);
-
+    setSavingBudget(true);
     try {
-      if (nextBudget > 0) {
-        localStorage.setItem('homekart_monthly_budget', String(nextBudget));
-      } else {
-        localStorage.removeItem('homekart_monthly_budget');
-      }
-
-      await fetch('/api/settings', {
+      const res = await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monthly_budget: nextBudget }),
+        body: JSON.stringify({ monthly_budget: cleanVal }),
       });
+      if (res.ok) {
+        lastBudgetRef.current = cleanVal;
+        setMonthlyBudget(cleanVal);
+        setShowBudgetModal(false);
+      }
     } catch (err) {
-      console.error('Failed to sync budget', err);
+      console.error('Failed to save budget', err);
+    } finally {
+      setSavingBudget(false);
     }
   };
-
-  const activeTheme = EXPORT_THEMES[exportTheme];
 
   const handleShareOrDownloadImage = async () => {
     if (!exportCardRef.current) return;
@@ -734,7 +712,6 @@ export default function HomeKartApp() {
     try {
       const dataUrl = await toPng(exportCardRef.current, {
         pixelRatio: 3,
-        backgroundColor: activeTheme.bgHex,
       });
 
       const res = await fetch(dataUrl);
@@ -761,46 +738,53 @@ export default function HomeKartApp() {
   };
 
   const budgetPercent =
-    monthlyBudget > 0 ? Math.min(100, Math.round((totalAmount / monthlyBudget) * 100)) : 0;
+    monthlyBudget > 0
+      ? Math.min(100, Math.round((totalAmount / monthlyBudget) * 100))
+      : 0;
   const budgetRemaining = monthlyBudget - totalAmount;
 
   const maxTrendTotal = useMemo(() => {
-    if (liveTrendData.length === 0) return 1;
-    return Math.max(1, ...liveTrendData.map((m) => m.total));
-  }, [liveTrendData]);
+    const maxVal = Math.max(...trendMonths.map((m) => m.total), 1);
+    return maxVal;
+  }, [trendMonths]);
 
   const sixMonthAverage = useMemo(() => {
-    const activeMonths = liveTrendData.filter((m) => m.total > 0);
-    if (activeMonths.length === 0) return 0;
-    const sum = activeMonths.reduce((acc, m) => acc + m.total, 0);
-    return Math.round(sum / activeMonths.length);
-  }, [liveTrendData]);
+    const active = trendMonths.filter((m) => m.total > 0);
+    if (active.length === 0) return 0;
+    return Math.round(
+      active.reduce((sum, m) => sum + m.total, 0) / active.length
+    );
+  }, [trendMonths]);
 
-  const avgPerTrip = entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
+  const avgPerTrip =
+    entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
+
+  const t = EXPORT_THEMES[exportTheme];
 
   return (
     <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-slate-50 pb-24 shadow-xl">
-      <header className="sticky top-0 z-20 bg-slate-900 text-white px-4 pt-4 pb-3 shadow-md">
-        <div className="flex items-start justify-between">
+      {/* Top Header */}
+      <header className="sticky top-0 z-20 bg-slate-900 text-white px-4 pt-3.5 pb-3 shadow-md">
+        <div className="flex items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-extrabold tracking-wider text-emerald-400">
                 HOMEKART
               </h1>
               <button
-                type="button"
                 onClick={() => {
                   fetchEntries();
-                  fetchTrendData();
-                  fetchBudget();
+                  fetchBudget(false);
+                  fetchTrends(monthKey);
                 }}
                 className="text-slate-400 hover:text-emerald-400 transition"
                 title="Refresh entries"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
+                />
               </button>
               <button
-                type="button"
                 onClick={() => {
                   setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
                   setShowBudgetModal(true);
@@ -812,6 +796,7 @@ export default function HomeKartApp() {
               </button>
             </div>
 
+            {/* One-Tap Month Switcher (< Month >) */}
             <div className="flex items-center gap-1 mt-1">
               <button
                 type="button"
@@ -825,7 +810,7 @@ export default function HomeKartApp() {
                 type="month"
                 value={monthKey}
                 onChange={(e) => setMonthKey(e.target.value)}
-                className="bg-transparent text-xs text-slate-200 font-semibold focus:outline-none px-1"
+                className="bg-transparent text-xs text-slate-200 font-semibold uppercase focus:outline-none px-1"
               />
               <button
                 type="button"
@@ -845,32 +830,32 @@ export default function HomeKartApp() {
             <span className="text-xl font-bold tabular-nums text-white block leading-tight">
               {totalAmount.toLocaleString()}
             </span>
-            {monthDiff && (
+            {/* Month-over-Month Comparison Badge */}
+            {prevMonthData && prevMonthData.total > 0 && (
               <span
-                className={`inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded mt-0.5 tabular-nums ${
-                  monthDiff.diff <= 0
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : 'bg-amber-500/20 text-amber-300'
+                className={`text-[10px] font-semibold inline-block mt-0.5 ${
+                  monthDiff <= 0 ? 'text-emerald-400' : 'text-amber-400'
                 }`}
               >
-                {monthDiff.diff <= 0 ? (
-                  <TrendingDown className="w-2.5 h-2.5" />
-                ) : (
-                  <TrendingUp className="w-2.5 h-2.5" />
-                )}
-                {monthDiff.diff <= 0
-                  ? `${Math.abs(monthDiff.diff).toLocaleString()} less vs ${monthDiff.prevShort}`
-                  : `+${monthDiff.diff.toLocaleString()} vs ${monthDiff.prevShort}`}
+                {monthDiff === 0
+                  ? `Same as ${prevMonthData.shortLabel}`
+                  : monthDiff < 0
+                  ? `↓ ${Math.abs(monthDiff).toLocaleString()} less vs ${prevMonthData.shortLabel}`
+                  : `↑ ${monthDiff.toLocaleString()} more vs ${prevMonthData.shortLabel}`}
               </span>
             )}
           </div>
         </div>
 
+        {/* Cross-Device Monthly Budget Progress Bar */}
         {monthlyBudget > 0 && (
           <div className="mt-2.5 pt-2 border-t border-slate-800">
-            <div className="flex items-center justify-between text-[11px] mb-1">
+            <div className="flex justify-between text-[11px] mb-1">
               <span className="text-slate-400">
-                Budget: <strong className="text-slate-200">{monthlyBudget.toLocaleString()}</strong>
+                Budget:{' '}
+                <strong className="text-slate-200">
+                  {monthlyBudget.toLocaleString()}
+                </strong>
               </span>
               <span
                 className={
@@ -899,9 +884,9 @@ export default function HomeKartApp() {
           </div>
         )}
 
+        {/* 3-Tab Navigation: Entries | Trends | Photo */}
         <div className="grid grid-cols-3 gap-1.5 mt-3 bg-slate-800 p-1 rounded-lg">
           <button
-            type="button"
             onClick={() => setTab('log')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'log'
@@ -913,7 +898,6 @@ export default function HomeKartApp() {
             Entries ({entries.length})
           </button>
           <button
-            type="button"
             onClick={() => setTab('trends')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'trends'
@@ -921,11 +905,10 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <BarChart3 className="w-3.5 h-3.5" />
+            <TrendingUp className="w-3.5 h-3.5" />
             Trends
           </button>
           <button
-            type="button"
             onClick={() => setTab('export')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'export'
@@ -939,8 +922,10 @@ export default function HomeKartApp() {
         </div>
       </header>
 
+      {/* TAB 1: Compact Entry, Search, Staples & List */}
       {tab === 'log' && (
         <main className="flex-1 px-3 pt-3">
+          {/* Compact Smart Input */}
           <form onSubmit={handleQuickAdd} className="flex gap-1.5 mb-2">
             <input
               ref={quickInputRef}
@@ -968,8 +953,9 @@ export default function HomeKartApp() {
             </button>
           </form>
 
+          {/* Quick-Tap Frequent Staples */}
           {frequentStaples.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1 no-scrollbar">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1">
               {frequentStaples.map((staple) => (
                 <button
                   key={staple}
@@ -983,6 +969,7 @@ export default function HomeKartApp() {
             </div>
           )}
 
+          {/* Instant Item Search Bar */}
           {entries.length > 0 && (
             <div className="relative mb-2.5">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1005,13 +992,14 @@ export default function HomeKartApp() {
             </div>
           )}
 
+          {/* Search Filter Summary Banner */}
           {searchQuery.trim() !== '' && (
-            <div className="mb-2 px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between text-xs">
-              <span className="text-amber-900">
+            <div className="flex items-center justify-between bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-1.5 rounded-lg mb-2.5">
+              <span>
                 Found <strong>{filteredEntries.length}</strong>{' '}
                 {filteredEntries.length === 1 ? 'trip' : 'trips'}
               </span>
-              <span className="font-bold text-amber-950 tabular-nums">
+              <span className="font-bold tabular-nums">
                 Subtotal: {filteredTotal.toLocaleString()}
               </span>
             </div>
@@ -1032,7 +1020,7 @@ export default function HomeKartApp() {
             </div>
           ) : filteredEntries.length === 0 ? (
             <div className="text-center py-10 px-4 bg-white rounded-xl border border-slate-200">
-              <p className="text-xs text-slate-500">
+              <p className="text-sm text-slate-500">
                 No items matching &ldquo;{searchQuery}&rdquo;
               </p>
             </div>
@@ -1062,7 +1050,7 @@ export default function HomeKartApp() {
                           placeholder="Items"
                           className="w-full min-w-0 bg-white border border-emerald-500 rounded-md px-2.5 py-1.5 text-base text-slate-900 focus:outline-none"
                         />
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-1.5">
                           <input
                             type="number"
                             inputMode="decimal"
@@ -1086,7 +1074,9 @@ export default function HomeKartApp() {
                                 <button
                                   type="button"
                                   onClick={() => moveEntry(realIndex, 1)}
-                                  disabled={realIndex === entries.length - 1 || isReordering}
+                                  disabled={
+                                    realIndex === entries.length - 1 || isReordering
+                                  }
                                   className="p-1.5 bg-white border border-slate-300 disabled:opacity-30 text-slate-600 rounded-md active:scale-95"
                                   title="Move down"
                                 >
@@ -1155,15 +1145,32 @@ export default function HomeKartApp() {
         </main>
       )}
 
+      {/* TAB 2: Month Comparison & 6-Month Trend View */}
       {tab === 'trends' && (
         <main className="flex-1 px-3 pt-3 space-y-3">
+          {/* Month-over-Month Comparison Card */}
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-              Month Comparison
-            </h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Month Comparison
+              </h2>
+              {monthDiffPercent !== null && (
+                <span
+                  className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                    monthDiff <= 0
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border border-amber-200'
+                  }`}
+                >
+                  {monthDiff === 0
+                    ? '0%'
+                    : `${monthDiff > 0 ? '+' : ''}${monthDiffPercent}%`}
+                </span>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200/80">
+              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
                 <span className="text-[11px] font-medium text-slate-500 block">
                   {formatMonthLabel(monthKey)}
                 </span>
@@ -1175,65 +1182,54 @@ export default function HomeKartApp() {
                 </span>
               </div>
 
-              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200/80">
+              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
                 <span className="text-[11px] font-medium text-slate-500 block">
-                  {prevMonthSummary ? prevMonthSummary.fullLabel : 'Previous Month'}
+                  {formatMonthLabel(prevMonthKey)}
                 </span>
                 <span className="text-lg font-extrabold text-slate-700 tabular-nums mt-0.5 block">
-                  {prevMonthSummary ? prevMonthSummary.total.toLocaleString() : '0'}
+                  {prevMonthData ? prevMonthData.total.toLocaleString() : '—'}
                 </span>
                 <span className="text-[11px] text-slate-400">
-                  {prevMonthSummary
-                    ? `${prevMonthSummary.count} ${
-                        prevMonthSummary.count === 1 ? 'trip' : 'trips'
+                  {prevMonthData
+                    ? `${prevMonthData.count} ${
+                        prevMonthData.count === 1 ? 'trip' : 'trips'
                       }`
                     : 'No data'}
                 </span>
               </div>
             </div>
 
-            {monthDiff ? (
-              <div
-                className={`mt-3 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between ${
-                  monthDiff.diff <= 0
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-amber-50 text-amber-900 border border-amber-200'
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  {monthDiff.diff <= 0 ? (
-                    <TrendingDown className="w-4 h-4 text-emerald-600" />
-                  ) : (
-                    <TrendingUp className="w-4 h-4 text-amber-600" />
-                  )}
-                  {monthDiff.diff <= 0
-                    ? `Down ${Math.abs(monthDiff.diff).toLocaleString()} vs ${monthDiff.prevShort}`
-                    : `Up ${monthDiff.diff.toLocaleString()} vs ${monthDiff.prevShort}`}
-                </span>
-                <span className="tabular-nums font-bold">
-                  {monthDiff.diff > 0 ? `+${monthDiff.pct}%` : `${monthDiff.pct}%`}
+            {prevMonthData && prevMonthData.total > 0 && (
+              <div className="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 flex items-center justify-between">
+                <span>Difference vs {prevMonthData.shortLabel}:</span>
+                <span
+                  className={`font-bold tabular-nums ${
+                    monthDiff <= 0 ? 'text-emerald-600' : 'text-amber-600'
+                  }`}
+                >
+                  {monthDiff === 0
+                    ? '0'
+                    : monthDiff < 0
+                    ? `-${Math.abs(monthDiff).toLocaleString()} (Saved)`
+                    : `+${monthDiff.toLocaleString()} (Higher)`}
                 </span>
               </div>
-            ) : (
-              <p className="text-[11px] text-slate-400 mt-3">
-                Add entries in {prevMonthSummary?.fullLabel || 'last month'} to unlock
-                percentage comparison.
-              </p>
             )}
           </div>
 
+          {/* Quick Stats Row */}
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-              <span className="text-[11px] font-medium text-slate-400 block">
-                Avg. Per Trip ({formatShortMonth(monthKey)})
+              <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+                Avg Per Trip
               </span>
               <span className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5 block">
                 {avgPerTrip.toLocaleString()}
               </span>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-              <span className="text-[11px] font-medium text-slate-400 block">
-                6-Month Average
+              <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+                6-Month Avg
               </span>
               <span className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5 block">
                 {sixMonthAverage.toLocaleString()}
@@ -1241,21 +1237,22 @@ export default function HomeKartApp() {
             </div>
           </div>
 
+          {/* 6-Month Spending Trend Chart */}
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 6-Month Spending Trend
               </h2>
-              <span className="text-[11px] text-slate-400">Tap bar to view month</span>
+              <span className="text-[11px] text-slate-400">Tap bar to open</span>
             </div>
 
-            {loadingTrends && liveTrendData.length === 0 ? (
-              <div className="text-center py-8 text-xs text-slate-400">
-                Loading trend history...
+            {loadingTrends && trendMonths.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                Loading trend data...
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {liveTrendData.map((item) => {
+              <div className="space-y-3">
+                {trendMonths.map((item) => {
                   const isSelected = item.monthKey === monthKey;
                   const widthPct =
                     item.total > 0
@@ -1270,33 +1267,31 @@ export default function HomeKartApp() {
                         setMonthKey(item.monthKey);
                         setTab('log');
                       }}
-                      className="w-full text-left group block"
+                      className="w-full text-left group"
                     >
                       <div className="flex items-center justify-between text-xs mb-1">
                         <span
                           className={`font-semibold ${
-                            isSelected
-                              ? 'text-emerald-700 font-bold'
-                              : 'text-slate-600 group-hover:text-slate-900'
+                            isSelected ? 'text-emerald-700' : 'text-slate-700'
                           }`}
                         >
-                          {item.fullLabel}
+                          {item.label}
                           {isSelected && (
-                            <span className="ml-1.5 text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+                            <span className="ml-1.5 text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">
                               Selected
                             </span>
                           )}
                         </span>
-                        <span className="font-bold text-slate-900 tabular-nums">
+                        <span className="font-bold tabular-nums text-slate-900">
                           {item.total.toLocaleString()}
                         </span>
                       </div>
-                      <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
                             isSelected
                               ? 'bg-emerald-600'
-                              : 'bg-slate-400 group-hover:bg-slate-600'
+                              : 'bg-slate-400 group-hover:bg-emerald-500'
                           }`}
                           style={{ width: `${widthPct}%` }}
                         />
@@ -1310,36 +1305,33 @@ export default function HomeKartApp() {
         </main>
       )}
 
+      {/* TAB 3: High-Contrast Month-End Photo Export */}
       {tab === 'export' && (
-        <main className="flex-1 px-2.5 pt-3">
-          {/* Compact 4-Column Theme Switcher */}
-          <div className="grid grid-cols-4 gap-1.5 mb-3 bg-slate-200/80 p-1 rounded-xl">
+        <main className="flex-1 px-2.5 sm:px-3 pt-3">
+          {/* 4-Column Compact Theme Switcher */}
+          <div className="grid grid-cols-4 gap-1.5 bg-slate-200/80 p-1 rounded-xl mb-3">
             {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
-              const t = EXPORT_THEMES[key];
-              const isActive = exportTheme === key;
+              const item = EXPORT_THEMES[key];
+              const active = exportTheme === key;
               return (
                 <button
                   key={key}
                   type="button"
                   onClick={() => handleSelectTheme(key)}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-1 rounded-lg text-[11px] font-bold transition ${
-                    isActive
-                      ? 'bg-slate-900 text-white shadow-sm'
+                  className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition ${
+                    active
+                      ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: t.dotColor }}
-                  />
-                  <span className="truncate">{t.label}</span>
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                  <span className="truncate">{item.name}</span>
                 </button>
               );
             })}
           </div>
 
           <button
-            type="button"
             onClick={handleShareOrDownloadImage}
             disabled={isExporting || entries.length === 0}
             className="w-full mb-3.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition"
@@ -1348,75 +1340,47 @@ export default function HomeKartApp() {
             {isExporting ? 'Generating Image...' : 'Save to iPhone Photos / Share'}
           </button>
 
-          {/* Full-Width Framed Outer Export Canvas */}
-          <div ref={exportCardRef} className={activeTheme.outerCanvasClass}>
-            <div className={activeTheme.cardClass}>
-              <div className={activeTheme.headerClass}>
-                <div className={activeTheme.brandClass}>HOMEKART</div>
-                <div className={activeTheme.monthClass}>
+          {/* Outer Framed Export Canvas (full width with crisp outer border margin) */}
+          <div
+            ref={exportCardRef}
+            className={`w-full rounded-2xl overflow-hidden ${t.outerCanvas}`}
+          >
+            <div className={t.card}>
+              <div className={t.banner}>
+                <div className={t.brand}>HOMEKART</div>
+                <div className={`${t.month} uppercase tracking-wide`}>
                   {formatMonthLabel(monthKey)}
                 </div>
               </div>
 
               <table className="w-full border-collapse text-xs">
                 <thead>
-                  <tr className={activeTheme.theadRowClass}>
-                    <th
-                      className={`${activeTheme.thClass} border-r border-inherit py-2 px-2 text-center w-9`}
-                    >
-                      #
-                    </th>
-                    <th
-                      className={`${activeTheme.thClass} border-r border-inherit py-2 px-2.5 text-left`}
-                    >
-                      Items
-                    </th>
-                    <th
-                      className={`${activeTheme.thClass} py-2 px-2.5 text-right w-20`}
-                    >
-                      Amount
-                    </th>
+                  <tr className={t.theadRow}>
+                    <th className={t.thIndex}>#</th>
+                    <th className={t.thItems}>Items</th>
+                    <th className={t.thAmount}>Amount</th>
                   </tr>
                 </thead>
                 <tbody>
                   {entries.map((entry, index) => (
                     <tr
                       key={entry.id}
-                      className={
-                        index % 2 === 0
-                          ? activeTheme.rowEvenClass
-                          : activeTheme.rowOddClass
-                      }
+                      className={index % 2 === 0 ? t.trEven : t.trOdd}
                     >
-                      <td
-                        className={`${activeTheme.tdClass} ${activeTheme.tdIndexClass} py-1.5 px-2 text-center font-semibold tabular-nums`}
-                      >
-                        {index + 1}
-                      </td>
-                      <td
-                        className={`${activeTheme.tdClass} ${activeTheme.tdItemClass} py-1.5 px-2.5 font-medium leading-snug`}
-                      >
-                        {entry.items}
-                      </td>
-                      <td
-                        className={`${activeTheme.tdClass} ${activeTheme.tdAmountClass} py-1.5 px-2.5 text-right font-semibold tabular-nums`}
-                      >
+                      <td className={t.tdIndex}>{index + 1}</td>
+                      <td className={t.tdItems}>{entry.items}</td>
+                      <td className={t.tdAmount}>
                         {entry.amount.toLocaleString()}
                       </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className={activeTheme.tfootRowClass}>
-                    <td
-                      colSpan={2}
-                      className={`py-2.5 px-3 text-left ${activeTheme.tfootLabelClass}`}
-                    >
+                  <tr className={t.tfootRow}>
+                    <td colSpan={2} className={t.tfootLabel}>
                       Total
                     </td>
-                    <td
-                      className={`py-2.5 px-2.5 text-right tabular-nums ${activeTheme.tfootValueClass}`}
-                    >
+                    <td className={t.tfootAmount}>
                       {totalAmount.toLocaleString()}
                     </td>
                   </tr>
@@ -1427,15 +1391,16 @@ export default function HomeKartApp() {
         </main>
       )}
 
+      {/* 5-Second Undo Delete Toast */}
       {deletedBackup && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 border border-slate-700">
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
           <span className="text-xs truncate">
             Deleted <strong>{deletedBackup.entry.items}</strong>
           </span>
           <button
             type="button"
             onClick={handleUndoDelete}
-            className="shrink-0 flex items-center gap-1 bg-emerald-500 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-lg active:scale-95 transition"
+            className="shrink-0 flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg active:scale-95 transition"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Undo
@@ -1443,9 +1408,13 @@ export default function HomeKartApp() {
         </div>
       )}
 
+      {/* Cross-Device Monthly Budget Modal */}
       {showBudgetModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
-          <div className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl">
+          <form
+            onSubmit={saveBudget}
+            className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl"
+          >
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-base font-bold text-slate-900">
                 Monthly Grocery Budget
@@ -1459,38 +1428,38 @@ export default function HomeKartApp() {
               </button>
             </div>
             <p className="text-xs text-slate-500 mb-3">
-              Set a monthly target to sync across your iPhone and PC (leave blank
-              or 0 to hide).
+              Synced across your iPhone and PC. Leave blank or 0 to hide the
+              budget bar.
             </p>
-            <form onSubmit={saveBudget}>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={budgetInput}
-                onChange={(e) => setBudgetInput(e.target.value)}
-                placeholder="e.g. 3000"
-                className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
-              />
-              <div className="flex gap-2 mt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowBudgetModal(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow"
-                >
-                  Save Budget
-                </button>
-              </div>
-            </form>
-          </div>
+            <input
+              type="number"
+              inputMode="decimal"
+              value={budgetInput}
+              onChange={(e) => setBudgetInput(e.target.value)}
+              placeholder="e.g. 3000"
+              className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
+            />
+            <div className="flex gap-2 mt-3">
+              <button
+                type="button"
+                onClick={() => setShowBudgetModal(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingBudget}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold shadow"
+              >
+                {savingBudget ? 'Saving...' : 'Save Budget'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
+      {/* Bulk Paste Modal */}
       {showPasteModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
           <div className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl">
@@ -1499,7 +1468,6 @@ export default function HomeKartApp() {
                 Paste from Apple Notes
               </h2>
               <button
-                type="button"
                 onClick={() => setShowPasteModal(false)}
                 className="p-1 text-slate-400 hover:text-slate-600"
               >
@@ -1514,19 +1482,17 @@ export default function HomeKartApp() {
               rows={7}
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
-              placeholder="Apples, banana, noodles 87&#10;Honey, yoghurt 122&#10;Butter 40"
+              placeholder={`Apples, banana, noodles 87\nHoney, yoghurt 122\nButter 40`}
               className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
             />
             <div className="flex gap-2 mt-3">
               <button
-                type="button"
                 onClick={() => setShowPasteModal(false)}
                 className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
               >
                 Cancel
               </button>
               <button
-                type="button"
                 onClick={handleBulkPaste}
                 className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow"
               >
