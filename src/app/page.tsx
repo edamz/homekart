@@ -48,6 +48,7 @@ interface ExportThemeConfig {
   label: string;
   dotColor: string;
   bgHex: string;
+  wrapperClass: string;
   cardClass: string;
   headerClass: string;
   brandClass: string;
@@ -69,7 +70,8 @@ const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
   emerald: {
     label: 'Emerald',
     dotColor: '#10b981',
-    bgHex: '#ffffff',
+    bgHex: '#e2e8f0',
+    wrapperClass: 'p-5 bg-slate-200 rounded-2xl',
     cardClass: 'bg-white border-2 border-slate-900 rounded-xl shadow-lg overflow-hidden',
     headerClass:
       'bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between border-b-2 border-emerald-500',
@@ -91,7 +93,8 @@ const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
   classic: {
     label: 'Classic',
     dotColor: '#0f172a',
-    bgHex: '#ffffff',
+    bgHex: '#e2e8f0',
+    wrapperClass: 'p-5 bg-slate-200 rounded-2xl',
     cardClass: 'bg-white border-2 border-slate-900 rounded-xl shadow-lg overflow-hidden',
     headerClass:
       'bg-white text-slate-900 px-4 py-3.5 flex items-center justify-between border-b-2 border-slate-900',
@@ -114,7 +117,8 @@ const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
   midnight: {
     label: 'Midnight',
     dotColor: '#34d399',
-    bgHex: '#020617',
+    bgHex: '#0f172a',
+    wrapperClass: 'p-5 bg-slate-900 rounded-2xl',
     cardClass: 'bg-slate-950 border-2 border-slate-800 rounded-xl shadow-lg overflow-hidden',
     headerClass:
       'bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between border-b-2 border-emerald-500',
@@ -137,7 +141,8 @@ const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
   receipt: {
     label: 'Receipt',
     dotColor: '#d97706',
-    bgHex: '#faf6ee',
+    bgHex: '#e7e0d2',
+    wrapperClass: 'p-5 bg-[#e7e0d2] rounded-2xl',
     cardClass:
       'bg-[#faf6ee] border-2 border-stone-800 rounded-xl shadow-lg overflow-hidden font-mono',
     headerClass:
@@ -181,6 +186,10 @@ function shiftMonthKey(monthKey: string, delta: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
+function buildEntriesFingerprint(list: Entry[]): string {
+  return list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}`).join('|');
+}
+
 export default function HomeKartApp() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
@@ -215,6 +224,16 @@ export default function HomeKartApp() {
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const exportCardRef = useRef<HTMLDivElement>(null);
+  const entriesFingerprintRef = useRef<string>('');
+  const budgetRef = useRef<number>(0);
+
+  useEffect(() => {
+    entriesFingerprintRef.current = buildEntriesFingerprint(entries);
+  }, [entries]);
+
+  useEffect(() => {
+    budgetRef.current = monthlyBudget;
+  }, [monthlyBudget]);
 
   useEffect(() => {
     try {
@@ -241,7 +260,9 @@ export default function HomeKartApp() {
       const res = await fetch('/api/settings');
       const json = await res.json();
       if (res.ok && typeof json.monthly_budget === 'number') {
-        setMonthlyBudget(json.monthly_budget);
+        if (json.monthly_budget !== budgetRef.current) {
+          setMonthlyBudget(json.monthly_budget);
+        }
         localStorage.setItem('homekart_monthly_budget', String(json.monthly_budget));
         return;
       }
@@ -270,9 +291,12 @@ export default function HomeKartApp() {
       const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
       const json = await res.json();
       if (res.ok && Array.isArray(json.entries)) {
-        setEntries(
-          json.entries.map((row: Entry) => ({ ...row, amount: Number(row.amount) }))
-        );
+        const normalized: Entry[] = json.entries.map((row: Entry) => ({
+          ...row,
+          amount: Number(row.amount),
+        }));
+        entriesFingerprintRef.current = buildEntriesFingerprint(normalized);
+        setEntries(normalized);
       }
     } catch (e) {
       console.error('Failed to fetch entries', e);
@@ -303,6 +327,7 @@ export default function HomeKartApp() {
     }
   }, [monthKey]);
 
+  // Only triggers state updates & re-renders when entries or budget actually changed
   const silentRefresh = useCallback(async () => {
     if (editingId || isReordering) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
@@ -316,22 +341,32 @@ export default function HomeKartApp() {
 
       const entriesJson = await entriesRes.json();
       if (entriesRes.ok && Array.isArray(entriesJson.entries)) {
-        setEntries(
-          entriesJson.entries.map((row: Entry) => ({
-            ...row,
-            amount: Number(row.amount),
-          }))
-        );
+        const normalized: Entry[] = entriesJson.entries.map((row: Entry) => ({
+          ...row,
+          amount: Number(row.amount),
+        }));
+        const nextFingerprint = buildEntriesFingerprint(normalized);
+        if (nextFingerprint !== entriesFingerprintRef.current) {
+          entriesFingerprintRef.current = nextFingerprint;
+          setEntries(normalized);
+          fetchTrendData();
+        }
       }
 
       const settingsJson = await settingsRes.json();
       if (settingsRes.ok && typeof settingsJson.monthly_budget === 'number') {
-        setMonthlyBudget(settingsJson.monthly_budget);
+        if (settingsJson.monthly_budget !== budgetRef.current) {
+          setMonthlyBudget(settingsJson.monthly_budget);
+          localStorage.setItem(
+            'homekart_monthly_budget',
+            String(settingsJson.monthly_budget)
+          );
+        }
       }
     } catch {
       // Ignore silent background errors
     }
-  }, [monthKey, editingId, isReordering]);
+  }, [monthKey, editingId, isReordering, fetchTrendData]);
 
   useEffect(() => {
     fetchEntries();
@@ -341,6 +376,7 @@ export default function HomeKartApp() {
     fetchTrendData();
   }, [fetchTrendData]);
 
+  // Smart polling every 10s when visible; pauses when hidden
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | null = null;
 
@@ -1274,7 +1310,6 @@ export default function HomeKartApp() {
 
       {tab === 'export' && (
         <main className="flex-1 px-3 pt-3">
-          {/* Compact 4-Column Theme Switcher */}
           <div className="grid grid-cols-4 gap-1.5 mb-3 bg-slate-200/80 p-1 rounded-xl">
             {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
               const t = EXPORT_THEMES[key];
@@ -1310,78 +1345,81 @@ export default function HomeKartApp() {
             {isExporting ? 'Generating Image...' : 'Save to iPhone Photos / Share'}
           </button>
 
-          <div ref={exportCardRef} className={activeTheme.cardClass}>
-            <div className={activeTheme.headerClass}>
-              <div className={activeTheme.brandClass}>HOMEKART</div>
-              <div className={activeTheme.monthClass}>
-                {formatMonthLabel(monthKey)}
+          {/* Framed Outer Export Canvas with Padding & Rounded Card */}
+          <div ref={exportCardRef} className={activeTheme.wrapperClass}>
+            <div className={activeTheme.cardClass}>
+              <div className={activeTheme.headerClass}>
+                <div className={activeTheme.brandClass}>HOMEKART</div>
+                <div className={activeTheme.monthClass}>
+                  {formatMonthLabel(monthKey)}
+                </div>
               </div>
-            </div>
 
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr className={activeTheme.theadRowClass}>
-                  <th
-                    className={`${activeTheme.thClass} border-r border-inherit py-2 px-2 text-center w-9`}
-                  >
-                    #
-                  </th>
-                  <th
-                    className={`${activeTheme.thClass} border-r border-inherit py-2 px-2.5 text-left`}
-                  >
-                    Items
-                  </th>
-                  <th
-                    className={`${activeTheme.thClass} py-2 px-2.5 text-right w-20`}
-                  >
-                    Amount
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((entry, index) => (
-                  <tr
-                    key={entry.id}
-                    className={
-                      index % 2 === 0
-                        ? activeTheme.rowEvenClass
-                        : activeTheme.rowOddClass
-                    }
-                  >
-                    <td
-                      className={`${activeTheme.tdClass} ${activeTheme.tdIndexClass} py-1.5 px-2 text-center font-semibold tabular-nums`}
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className={activeTheme.theadRowClass}>
+                    <th
+                      className={`${activeTheme.thClass} border-r border-inherit py-2 px-2 text-center w-9`}
                     >
-                      {index + 1}
+                      #
+                    </th>
+                    <th
+                      className={`${activeTheme.thClass} border-r border-inherit py-2 px-2.5 text-left`}
+                    >
+                      Items
+                    </th>
+                    <th
+                      className={`${activeTheme.thClass} py-2 px-2.5 text-right w-20`}
+                    >
+                      Amount
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map((entry, index) => (
+                    <tr
+                      key={entry.id}
+                      className={
+                        index % 2 === 0
+                          ? activeTheme.rowEvenClass
+                          : activeTheme.rowOddClass
+                      }
+                    >
+                      <td
+                        className={`${activeTheme.tdClass} ${activeTheme.tdIndexClass} py-1.5 px-2 text-center font-semibold tabular-nums`}
+                      >
+                        {index + 1}
+                      </td>
+                      <td
+                        className={`${activeTheme.tdClass} ${activeTheme.tdItemClass} py-1.5 px-2.5 font-medium leading-snug`}
+                      >
+                        {entry.items}
+                      </td>
+                      <td
+                        className={`${activeTheme.tdClass} ${activeTheme.tdAmountClass} py-1.5 px-2.5 text-right font-semibold tabular-nums`}
+                      >
+                        {entry.amount.toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className={activeTheme.tfootRowClass}>
+                    <td
+                      colSpan={2}
+                      className={`py-2.5 px-3 text-left ${activeTheme.tfootLabelClass}`}
+                    >
+                      Total
                     </td>
                     <td
-                      className={`${activeTheme.tdClass} ${activeTheme.tdItemClass} py-1.5 px-2.5 font-medium leading-snug`}
+                      className={`py-2.5 px-2.5 text-right tabular-nums ${activeTheme.tfootValueClass}`}
                     >
-                      {entry.items}
-                    </td>
-                    <td
-                      className={`${activeTheme.tdClass} ${activeTheme.tdAmountClass} py-1.5 px-2.5 text-right font-semibold tabular-nums`}
-                    >
-                      {entry.amount.toLocaleString()}
+                      {totalAmount.toLocaleString()}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className={activeTheme.tfootRowClass}>
-                  <td
-                    colSpan={2}
-                    className={`py-2.5 px-3 text-left ${activeTheme.tfootLabelClass}`}
-                  >
-                    Total
-                  </td>
-                  <td
-                    className={`py-2.5 px-2.5 text-right tabular-nums ${activeTheme.tfootValueClass}`}
-                  >
-                    {totalAmount.toLocaleString()}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                </tfoot>
+              </table>
+            </div>
           </div>
         </main>
       )}
