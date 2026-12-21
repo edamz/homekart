@@ -265,3 +265,4 @@ export default function HomeKartApp() {
       const json = await res.json();
       if (res.ok && typeof json.monthly_budget === 'number') {
         lastBudgetRef.current = json.monthly_budget;
+      }
