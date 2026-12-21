@@ -132,3 +132,122 @@
     </div>
   </>
 )}
+      {/* Paste modal */}
+      {showPasteModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-neutral-900 rounded-xl p-4 w-full max-w-md space-y-3">
+            <h3 className="font-semibold">Paste items</h3>
+            <textarea
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              rows={8}
+              placeholder="One item per line, e.g. Rice 5kg 250"
+              className="w-full bg-neutral-800 rounded-lg p-2 text-sm outline-none"
+            />
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => {
+                  setShowPasteModal(false);
+                  setPasteText('');
+                }}
+                className="px-4 py-2 rounded-lg bg-neutral-800 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handlePasteImport}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-sm font-medium"
+              >
+                Import
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Trash modal */}
+      {showTrashModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-neutral-900 rounded-xl p-4 w-full max-w-md space-y-3 max-h-[80vh] overflow-auto">
+            <div className="flex justify-between items-center">
+              <h3 className="font-semibold">Trash</h3>
+              <button
+                onClick={() => setShowTrashModal(false)}
+                className="p-1 text-neutral-400"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {trashEntries.length === 0 ? (
+              <p className="text-sm text-neutral-500 py-4 text-center">
+                Trash is empty.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {trashEntries.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="bg-neutral-800 rounded-lg p-2 flex items-center gap-2"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <p className="truncate text-sm">{entry.items}</p>
+                      <p className="text-xs text-neutral-400">
+                        MVR {entry.amount.toLocaleString()}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleRestoreFromTrash(entry.id)}
+                      disabled={trashBusyId === entry.id}
+                      className="text-xs px-2 py-1 rounded bg-emerald-600 disabled:opacity-50"
+                    >
+                      Restore
+                    </button>
+                    <button
+                      onClick={() => handlePermanentDelete(entry.id)}
+                      disabled={trashBusyId === entry.id}
+                      className="text-xs px-2 py-1 rounded bg-red-600 disabled:opacity-50"
+                    >
+                      Delete
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Budget modal */}
+      {showBudgetModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-neutral-900 rounded-xl p-4 w-full max-w-sm space-y-3">
+            <h3 className="font-semibold">Monthly budget</h3>
+            <input
+              value={budgetInput}
+              onChange={(e) => setBudgetInput(e.target.value)}
+              type="number"
+              placeholder="e.g. 5000"
+              className="w-full bg-neutral-800 rounded-lg px-3 py-2 text-sm outline-none"
+            />
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => setShowBudgetModal(false)}
+                className="px-4 py-2 rounded-lg bg-neutral-800 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveBudget}
+                disabled={savingBudget}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-sm font-medium disabled:opacity-50"
+              >
+                {savingBudget ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
