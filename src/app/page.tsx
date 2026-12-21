@@ -85,6 +85,7 @@ export default function HomeKartApp() {
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
 
+  // Monthly Budget synced across devices via Supabase (with localStorage fallback)
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
@@ -97,7 +98,20 @@ export default function HomeKartApp() {
 
   const exportCardRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // Fetch synced monthly budget from Supabase on load
+  const fetchBudget = useCallback(async () => {
+    try {
+      const res = await fetch('/api/settings');
+      const json = await res.json();
+      if (res.ok && typeof json.monthly_budget === 'number') {
+        setMonthlyBudget(json.monthly_budget);
+        localStorage.setItem('homekart_monthly_budget', String(json.monthly_budget));
+        return;
+      }
+    } catch {
+      // Fallback to localStorage if offline
+    }
+
     try {
       const savedBudget = localStorage.getItem('homekart_monthly_budget');
       if (savedBudget) {
@@ -108,6 +122,10 @@ export default function HomeKartApp() {
       // Ignore storage errors
     }
   }, []);
+
+  useEffect(() => {
+    fetchBudget();
+  }, [fetchBudget]);
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
@@ -163,12 +181,24 @@ export default function HomeKartApp() {
   const silentRefresh = useCallback(async () => {
     if (editingId || isReordering) return;
     try {
-      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
-      const json = await res.json();
-      if (res.ok && Array.isArray(json.entries)) {
+      const [entriesRes, settingsRes] = await Promise.all([
+        fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`),
+        fetch('/api/settings'),
+      ]);
+
+      const entriesJson = await entriesRes.json();
+      if (entriesRes.ok && Array.isArray(entriesJson.entries)) {
         setEntries(
-          json.entries.map((row: Entry) => ({ ...row, amount: Number(row.amount) }))
+          entriesJson.entries.map((row: Entry) => ({
+            ...row,
+            amount: Number(row.amount),
+          }))
         );
+      }
+
+      const settingsJson = await settingsRes.json();
+      if (settingsRes.ok && typeof settingsJson.monthly_budget === 'number') {
+        setMonthlyBudget(settingsJson.monthly_budget);
       }
     } catch {
       // Ignore silent background errors
@@ -183,6 +213,7 @@ export default function HomeKartApp() {
     fetchTrendData();
   }, [fetchTrendData]);
 
+  // Auto-update on focus + every 10 seconds
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -191,7 +222,7 @@ export default function HomeKartApp() {
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    const interval = setInterval(silentRefresh, 15000);
+    const interval = setInterval(silentRefresh, 10000);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -369,7 +400,6 @@ export default function HomeKartApp() {
     const currentEntry = entries[index];
     const targetEntry = entries[targetIndex];
 
-    // Preserve any unsaved text/amount edits currently typed in the open edit box
     const movingItems =
       editingId === currentEntry.id && editItems.trim()
         ? editItems.trim()
@@ -385,7 +415,6 @@ export default function HomeKartApp() {
 
     setIsReordering(true);
 
-    // Swap contents between the two adjacent rows and follow the moved row with editingId
     const updated = [...entries];
     updated[index] = {
       ...currentEntry,
@@ -487,17 +516,30 @@ export default function HomeKartApp() {
     }
   };
 
-  const saveBudget = (e: React.FormEvent) => {
+  // Save monthly budget to Supabase so it syncs across iPhone and PC browsers
+  const saveBudget = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = parseFloat(budgetInput);
-    if (!isNaN(val) && val > 0) {
-      setMonthlyBudget(val);
-      localStorage.setItem('homekart_monthly_budget', String(val));
-    } else {
-      setMonthlyBudget(0);
-      localStorage.removeItem('homekart_monthly_budget');
-    }
+    const nextBudget = !isNaN(val) && val > 0 ? val : 0;
+
+    setMonthlyBudget(nextBudget);
     setShowBudgetModal(false);
+
+    try {
+      if (nextBudget > 0) {
+        localStorage.setItem('homekart_monthly_budget', String(nextBudget));
+      } else {
+        localStorage.removeItem('homekart_monthly_budget');
+      }
+
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monthly_budget: nextBudget }),
+      });
+    } catch (err) {
+      console.error('Failed to sync budget', err);
+    }
   };
 
   const handleShareOrDownloadImage = async () => {
@@ -565,6 +607,7 @@ export default function HomeKartApp() {
                 onClick={() => {
                   fetchEntries();
                   fetchTrendData();
+                  fetchBudget();
                 }}
                 className="text-slate-400 hover:text-emerald-400 transition"
                 title="Refresh entries"
@@ -1189,8 +1232,8 @@ export default function HomeKartApp() {
               </button>
             </div>
             <p className="text-xs text-slate-500 mb-3">
-              Set a monthly target to track remaining balance in the header (leave
-              blank or 0 to hide).
+              Set a monthly target to sync across your iPhone and PC (leave blank
+              or 0 to hide).
             </p>
             <form onSubmit={saveBudget}>
               <input
