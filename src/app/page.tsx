@@ -29,8 +29,7 @@ function formatMonthLabel(monthKey: string) {
   return new Date(year, month - 1, 1).toLocaleDateString('en-US', {
     month: 'long',
     year: 'numeric',
-  })
-    .toUpperCase();
+  });
 }
 
 export default function HomeKartApp() {
@@ -63,9 +62,37 @@ export default function HomeKartApp() {
     }
   }, [monthKey]);
 
+  const silentRefresh = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
+      const json = await res.json();
+      if (res.ok && Array.isArray(json.entries)) {
+        setEntries(json.entries.map((row: Entry) => ({ ...row, amount: Number(row.amount) })));
+      }
+    } catch {
+      // Ignore silent background errors
+    }
+  }, [monthKey]);
+
   useEffect(() => {
     fetchEntries();
   }, [fetchEntries]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        silentRefresh();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const interval = setInterval(silentRefresh, 15000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      clearInterval(interval);
+    };
+  }, [silentRefresh]);
 
   const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
 
@@ -314,7 +341,7 @@ export default function HomeKartApp() {
                     editingId === entry.id ? 'bg-emerald-50/60' : ''
                   }`}
                 >
-                  <span className="w-6 shrink-0 pt-0.5 text-center text-xs font-bold text-slate-400 tabular-nums">
+                  <span className="w-6 shrink-0 pt-1 text-center text-xs font-bold text-slate-400 tabular-nums">
                     {idx + 1}
                   </span>
 
@@ -413,12 +440,12 @@ export default function HomeKartApp() {
             className="bg-white border-2 border-slate-900 shadow-lg overflow-hidden"
           >
             <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b-2 border-emerald-500">
-                <div className="text-base font-black tracking-widest text-emerald-400">
-                  HOMEKART
-                </div>
-                <div className="text-xs font-semibold text-slate-200 text-right">
-                  {formatMonthLabel(monthKey)}
-                </div>
+              <div className="text-base font-black tracking-widest text-emerald-400">
+                HOMEKART
+              </div>
+              <div className="text-xs font-semibold text-slate-200 text-right">
+                {formatMonthLabel(monthKey)}
+              </div>
             </div>
 
             <table className="w-full border-collapse text-xs">
