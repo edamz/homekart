@@ -53,10 +53,10 @@ interface ExportThemeConfig {
   brandClass: string;
   monthClass: string;
   theadRowClass: string;
-  thBorderClass: string;
+  thClass: string;
   rowEvenClass: string;
   rowOddClass: string;
-  tdBorderClass: string;
+  tdClass: string;
   tdIndexClass: string;
   tdItemClass: string;
   tdAmountClass: string;
@@ -77,12 +77,12 @@ const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
     monthClass: 'text-xs font-semibold text-slate-200 text-right',
     theadRowClass:
       'bg-emerald-700 text-white font-bold uppercase tracking-wider text-[11px]',
-    thBorderClass: 'border-b border-r border-emerald-600',
+    thClass: 'border-b border-emerald-600',
     rowEvenClass: 'bg-white',
     rowOddClass: 'bg-slate-50',
-    tdBorderClass: 'border-b border-r border-slate-200',
-    tdIndexClass: 'text-slate-500',
-    tdItemClass: 'text-slate-900',
+    tdClass: 'border-b border-slate-200',
+    tdIndexClass: 'text-slate-500 border-r border-slate-200',
+    tdItemClass: 'text-slate-900 border-r border-slate-200',
     tdAmountClass: 'text-slate-900',
     tfootRowClass: 'bg-slate-900 text-white font-extrabold text-sm',
     tfootLabelClass: 'tracking-wider uppercase text-emerald-400',
@@ -99,12 +99,12 @@ const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
     monthClass: 'text-xs font-bold text-slate-600 text-right',
     theadRowClass:
       'bg-slate-100 text-slate-900 font-bold uppercase tracking-wider text-[11px]',
-    thBorderClass: 'border-b-2 border-r border-slate-900',
+    thClass: 'border-b-2 border-slate-900',
     rowEvenClass: 'bg-white',
     rowOddClass: 'bg-slate-50/60',
-    tdBorderClass: 'border-b border-r border-slate-300',
-    tdIndexClass: 'text-slate-500',
-    tdItemClass: 'text-slate-900',
+    tdClass: 'border-b border-slate-300',
+    tdIndexClass: 'text-slate-500 border-r border-slate-300',
+    tdItemClass: 'text-slate-900 border-r border-slate-300',
     tdAmountClass: 'text-slate-900',
     tfootRowClass:
       'bg-slate-100 text-slate-900 font-extrabold text-sm border-t-2 border-slate-900',
@@ -122,12 +122,12 @@ const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
     monthClass: 'text-xs font-semibold text-slate-300 text-right',
     theadRowClass:
       'bg-slate-900/90 text-emerald-400 font-bold uppercase tracking-wider text-[11px]',
-    thBorderClass: 'border-b border-r border-slate-800',
+    thClass: 'border-b border-slate-800',
     rowEvenClass: 'bg-slate-950',
     rowOddClass: 'bg-slate-900/60',
-    tdBorderClass: 'border-b border-r border-slate-800',
-    tdIndexClass: 'text-slate-500',
-    tdItemClass: 'text-slate-100',
+    tdClass: 'border-b border-slate-800',
+    tdIndexClass: 'text-slate-500 border-r border-slate-800',
+    tdItemClass: 'text-slate-100 border-r border-slate-800',
     tdAmountClass: 'text-white',
     tfootRowClass:
       'bg-slate-900 text-white font-extrabold text-sm border-t-2 border-emerald-500',
@@ -146,12 +146,12 @@ const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
     monthClass: 'text-xs font-bold text-stone-700 text-right',
     theadRowClass:
       'bg-[#f2eadb] text-stone-800 font-bold uppercase tracking-wider text-[11px]',
-    thBorderClass: 'border-b border-dashed border-r border-stone-400',
+    thClass: 'border-b border-dashed border-stone-400',
     rowEvenClass: 'bg-[#faf6ee]',
     rowOddClass: 'bg-[#f5efe3]',
-    tdBorderClass: 'border-b border-dashed border-r border-stone-300',
-    tdIndexClass: 'text-stone-500',
-    tdItemClass: 'text-stone-900',
+    tdClass: 'border-b border-dashed border-stone-300',
+    tdIndexClass: 'text-stone-500 border-r border-dashed border-stone-300',
+    tdItemClass: 'text-stone-900 border-r border-dashed border-stone-300',
     tdAmountClass: 'text-stone-900',
     tfootRowClass:
       'bg-stone-900 text-[#faf6ee] font-extrabold text-sm border-t-2 border-stone-900',
@@ -1274,7 +1274,7 @@ export default function HomeKartApp() {
 
       {tab === 'export' && (
         <main className="flex-1 px-3 pt-3">
-          {/* Compact 4-Column Theme Switcher (Fits 100% without horizontal scrollbar) */}
+          {/* Compact 4-Column Theme Switcher */}
           <div className="grid grid-cols-4 gap-1.5 mb-3 bg-slate-200/80 p-1 rounded-xl">
             {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
               const t = EXPORT_THEMES[key];
@@ -1322,14 +1322,18 @@ export default function HomeKartApp() {
               <thead>
                 <tr className={activeTheme.theadRowClass}>
                   <th
-                    className={`${activeTheme.thBorderClass} py-2 px-2 text-center w-9`}
+                    className={`${activeTheme.thClass} border-r border-inherit py-2 px-2 text-center w-9`}
                   >
                     #
                   </th>
-                  <th className={`${activeTheme.thBorderClass} py-2 px-2.5 text-left`}>
+                  <th
+                    className={`${activeTheme.thClass} border-r border-inherit py-2 px-2.5 text-left`}
+                  >
                     Items
                   </th>
-                  <th className="border-b border-inherit py-2 px-2.5 text-right w-20">
+                  <th
+                    className={`${activeTheme.thClass} py-2 px-2.5 text-right w-20`}
+                  >
                     Amount
                   </th>
                 </tr>
@@ -1345,17 +1349,17 @@ export default function HomeKartApp() {
                     }
                   >
                     <td
-                      className={`${activeTheme.tdBorderClass} ${activeTheme.tdIndexClass} py-1.5 px-2 text-center font-semibold tabular-nums`}
+                      className={`${activeTheme.tdClass} ${activeTheme.tdIndexClass} py-1.5 px-2 text-center font-semibold tabular-nums`}
                     >
                       {index + 1}
                     </td>
                     <td
-                      className={`${activeTheme.tdBorderClass} ${activeTheme.tdItemClass} py-1.5 px-2.5 font-medium leading-snug`}
+                      className={`${activeTheme.tdClass} ${activeTheme.tdItemClass} py-1.5 px-2.5 font-medium leading-snug`}
                     >
                       {entry.items}
                     </td>
                     <td
-                      className={`border-b border-inherit ${activeTheme.tdAmountClass} py-1.5 px-2.5 text-right font-semibold tabular-nums`}
+                      className={`${activeTheme.tdClass} ${activeTheme.tdAmountClass} py-1.5 px-2.5 text-right font-semibold tabular-nums`}
                     >
                       {entry.amount.toLocaleString()}
                     </td>
