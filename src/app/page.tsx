@@ -322,4 +322,3 @@ export default function HomeKartApp() {
       activeMonths.reduce((a, b) => a + b, 0) / activeMonths.length
     );
   }, [last6MonthKeys, trendTotals]);
-
