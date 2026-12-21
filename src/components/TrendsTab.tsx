@@ -11,17 +11,17 @@ interface TrendsTabProps {
   prevMonthStats: { total: number; count: number };
   monthDiff: number;
   monthDiffPercent: number | null;
-  sixMonthAverage: number;
   last6MonthKeys: string[];
   trendTotals: Record<string, { total: number; count: number }>;
   maxTrendTotal: number;
+  sixMonthAverage: number;
   loadingTrends: boolean;
-  formatMonthLabel: (key: string) => string;
-  formatShortMonth: (key: string) => string;
-  onSelectMonth: (key: string) => void;
+  formatMonthLabel: (k: string) => string;
+  formatShortMonth: (k: string) => string;
+  onSelectMonth: (k: string) => void;
 }
 
-export default function TrendsTab({
+export function TrendsTab({
   monthKey,
   prevMonthKey,
   totalAmount,
@@ -29,10 +29,10 @@ export default function TrendsTab({
   prevMonthStats,
   monthDiff,
   monthDiffPercent,
-  sixMonthAverage,
   last6MonthKeys,
   trendTotals,
   maxTrendTotal,
+  sixMonthAverage,
   loadingTrends,
   formatMonthLabel,
   formatShortMonth,
@@ -93,12 +93,8 @@ export default function TrendsTab({
               {monthDiff === 0
                 ? 'Exact same spend as last month'
                 : monthDiff < 0
-                ? `${Math.abs(monthDiff).toLocaleString()} less than ${formatShortMonth(
-                    prevMonthKey
-                  )}`
-                : `${monthDiff.toLocaleString()} more than ${formatShortMonth(
-                    prevMonthKey
-                  )}`}
+                ? `${Math.abs(monthDiff).toLocaleString()} less than ${formatShortMonth(prevMonthKey)}`
+                : `${monthDiff.toLocaleString()} more than ${formatShortMonth(prevMonthKey)}`}
             </span>
             {monthDiffPercent !== null && monthDiff !== 0 && (
               <span className="tabular-nums font-bold">
@@ -119,9 +115,7 @@ export default function TrendsTab({
             Avg Per Trip ({formatShortMonth(monthKey)})
           </span>
           <span className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5 block">
-            {entriesCount > 0
-              ? Math.round(totalAmount / entriesCount).toLocaleString()
-              : 0}
+            {entriesCount > 0 ? Math.round(totalAmount / entriesCount).toLocaleString() : 0}
           </span>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
@@ -147,10 +141,7 @@ export default function TrendsTab({
             const stat = trendTotals[k] || { total: 0, count: 0 };
             const widthPct =
               maxTrendTotal > 0
-                ? Math.max(
-                    stat.total > 0 ? 6 : 0,
-                    Math.round((stat.total / maxTrendTotal) * 100)
-                  )
+                ? Math.max(stat.total > 0 ? 6 : 0, Math.round((stat.total / maxTrendTotal) * 100))
                 : 0;
             const isSelected = k === monthKey;
 
