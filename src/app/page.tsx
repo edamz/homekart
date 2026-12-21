@@ -46,6 +46,7 @@ type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
 
 interface ExportThemeConfig {
   label: string;
+  dotColor: string;
   bgHex: string;
   cardClass: string;
   headerClass: string;
@@ -66,89 +67,95 @@ interface ExportThemeConfig {
 
 const EXPORT_THEMES: Record<ExportThemeKey, ExportThemeConfig> = {
   emerald: {
-    label: 'Emerald Slate',
+    label: 'Emerald',
+    dotColor: '#10b981',
     bgHex: '#ffffff',
-    cardClass: 'bg-white border-2 border-slate-900 shadow-lg overflow-hidden',
+    cardClass: 'bg-white border-2 border-slate-900 rounded-xl shadow-lg overflow-hidden',
     headerClass:
-      'bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b-2 border-emerald-500',
+      'bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between border-b-2 border-emerald-500',
     brandClass: 'text-base font-black tracking-widest text-emerald-400',
     monthClass: 'text-xs font-semibold text-slate-200 text-right',
     theadRowClass:
       'bg-emerald-700 text-white font-bold uppercase tracking-wider text-[11px]',
-    thBorderClass: 'border-b border-r border-slate-300',
+    thBorderClass: 'border-b border-r border-emerald-600',
     rowEvenClass: 'bg-white',
     rowOddClass: 'bg-slate-50',
-    tdBorderClass: 'border-b border-r border-slate-300',
-    tdIndexClass: 'text-slate-600',
+    tdBorderClass: 'border-b border-r border-slate-200',
+    tdIndexClass: 'text-slate-500',
     tdItemClass: 'text-slate-900',
     tdAmountClass: 'text-slate-900',
     tfootRowClass: 'bg-slate-900 text-white font-extrabold text-sm',
-    tfootLabelClass: 'tracking-wide uppercase text-emerald-400',
+    tfootLabelClass: 'tracking-wider uppercase text-emerald-400',
     tfootValueClass: 'text-white',
   },
   classic: {
-    label: 'Classic Ledger',
+    label: 'Classic',
+    dotColor: '#0f172a',
     bgHex: '#ffffff',
-    cardClass: 'bg-white border-2 border-black shadow-lg overflow-hidden',
+    cardClass: 'bg-white border-2 border-slate-900 rounded-xl shadow-lg overflow-hidden',
     headerClass:
-      'bg-white text-black px-4 py-3 flex items-center justify-between border-b-2 border-black',
-    brandClass: 'text-base font-black tracking-widest text-black',
-    monthClass: 'text-xs font-bold text-slate-700 text-right',
+      'bg-white text-slate-900 px-4 py-3.5 flex items-center justify-between border-b-2 border-slate-900',
+    brandClass: 'text-base font-black tracking-widest text-slate-900',
+    monthClass: 'text-xs font-bold text-slate-600 text-right',
     theadRowClass:
-      'bg-slate-100 text-black font-bold uppercase tracking-wider text-[11px]',
-    thBorderClass: 'border-b-2 border-r border-black',
+      'bg-slate-100 text-slate-900 font-bold uppercase tracking-wider text-[11px]',
+    thBorderClass: 'border-b-2 border-r border-slate-900',
     rowEvenClass: 'bg-white',
-    rowOddClass: 'bg-slate-50/70',
-    tdBorderClass: 'border-b border-r border-slate-400',
-    tdIndexClass: 'text-slate-600',
-    tdItemClass: 'text-black',
-    tdAmountClass: 'text-black',
-    tfootRowClass: 'bg-slate-100 text-black font-extrabold text-sm border-t-2 border-black',
-    tfootLabelClass: 'tracking-wide uppercase text-black',
-    tfootValueClass: 'text-black',
+    rowOddClass: 'bg-slate-50/60',
+    tdBorderClass: 'border-b border-r border-slate-300',
+    tdIndexClass: 'text-slate-500',
+    tdItemClass: 'text-slate-900',
+    tdAmountClass: 'text-slate-900',
+    tfootRowClass:
+      'bg-slate-100 text-slate-900 font-extrabold text-sm border-t-2 border-slate-900',
+    tfootLabelClass: 'tracking-wider uppercase text-slate-900',
+    tfootValueClass: 'text-slate-900',
   },
   midnight: {
-    label: 'Midnight Dark',
-    bgHex: '#0f172a',
-    cardClass: 'bg-slate-900 border-2 border-slate-700 shadow-lg overflow-hidden',
+    label: 'Midnight',
+    dotColor: '#34d399',
+    bgHex: '#020617',
+    cardClass: 'bg-slate-950 border-2 border-slate-800 rounded-xl shadow-lg overflow-hidden',
     headerClass:
-      'bg-slate-950 text-white px-4 py-3 flex items-center justify-between border-b-2 border-emerald-500',
+      'bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between border-b-2 border-emerald-500',
     brandClass: 'text-base font-black tracking-widest text-emerald-400',
     monthClass: 'text-xs font-semibold text-slate-300 text-right',
     theadRowClass:
-      'bg-slate-800 text-emerald-300 font-bold uppercase tracking-wider text-[11px]',
-    thBorderClass: 'border-b border-r border-slate-700',
-    rowEvenClass: 'bg-slate-900',
-    rowOddClass: 'bg-slate-800/60',
-    tdBorderClass: 'border-b border-r border-slate-700/80',
-    tdIndexClass: 'text-slate-400',
+      'bg-slate-900/90 text-emerald-400 font-bold uppercase tracking-wider text-[11px]',
+    thBorderClass: 'border-b border-r border-slate-800',
+    rowEvenClass: 'bg-slate-950',
+    rowOddClass: 'bg-slate-900/60',
+    tdBorderClass: 'border-b border-r border-slate-800',
+    tdIndexClass: 'text-slate-500',
     tdItemClass: 'text-slate-100',
     tdAmountClass: 'text-white',
-    tfootRowClass: 'bg-slate-950 text-white font-extrabold text-sm border-t-2 border-emerald-500',
-    tfootLabelClass: 'tracking-wide uppercase text-emerald-400',
+    tfootRowClass:
+      'bg-slate-900 text-white font-extrabold text-sm border-t-2 border-emerald-500',
+    tfootLabelClass: 'tracking-wider uppercase text-emerald-400',
     tfootValueClass: 'text-emerald-300',
   },
   receipt: {
-    label: 'Warm Receipt',
-    bgHex: '#fdfbf7',
+    label: 'Receipt',
+    dotColor: '#d97706',
+    bgHex: '#faf6ee',
     cardClass:
-      'bg-[#fdfbf7] border-2 border-stone-800 shadow-lg overflow-hidden font-mono',
+      'bg-[#faf6ee] border-2 border-stone-800 rounded-xl shadow-lg overflow-hidden font-mono',
     headerClass:
-      'bg-[#f5f0e6] text-stone-900 px-4 py-3 flex items-center justify-between border-b-2 border-dashed border-stone-400',
+      'bg-[#f2eadb] text-stone-900 px-4 py-3.5 flex items-center justify-between border-b-2 border-dashed border-stone-400',
     brandClass: 'text-base font-black tracking-widest text-stone-900',
     monthClass: 'text-xs font-bold text-stone-700 text-right',
     theadRowClass:
-      'bg-[#f5f0e6] text-stone-800 font-bold uppercase tracking-wider text-[11px]',
-    thBorderClass: 'border-b border-r border-stone-300',
-    rowEvenClass: 'bg-[#fdfbf7]',
-    rowOddClass: 'bg-[#f8f4ec]',
-    tdBorderClass: 'border-b border-r border-stone-300',
+      'bg-[#f2eadb] text-stone-800 font-bold uppercase tracking-wider text-[11px]',
+    thBorderClass: 'border-b border-dashed border-r border-stone-400',
+    rowEvenClass: 'bg-[#faf6ee]',
+    rowOddClass: 'bg-[#f5efe3]',
+    tdBorderClass: 'border-b border-dashed border-r border-stone-300',
     tdIndexClass: 'text-stone-500',
     tdItemClass: 'text-stone-900',
     tdAmountClass: 'text-stone-900',
     tfootRowClass:
-      'bg-stone-900 text-[#fdfbf7] font-extrabold text-sm border-t-2 border-stone-900',
-    tfootLabelClass: 'tracking-wide uppercase text-amber-300',
+      'bg-stone-900 text-[#faf6ee] font-extrabold text-sm border-t-2 border-stone-900',
+    tfootLabelClass: 'tracking-wider uppercase text-amber-300',
     tfootValueClass: 'text-white',
   },
 };
@@ -209,7 +216,6 @@ export default function HomeKartApp() {
 
   const exportCardRef = useRef<HTMLDivElement>(null);
 
-  // Load saved budget & export theme
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
@@ -275,7 +281,6 @@ export default function HomeKartApp() {
     }
   }, [monthKey]);
 
-  // Single-query 6-month trend fetch via /api/trends
   const fetchTrendData = useCallback(async () => {
     setLoadingTrends(true);
     try {
@@ -336,7 +341,6 @@ export default function HomeKartApp() {
     fetchTrendData();
   }, [fetchTrendData]);
 
-  // Smart polling: pauses automatically when tab/app is hidden, polls every 10s when visible
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | null = null;
 
@@ -1269,9 +1273,9 @@ export default function HomeKartApp() {
       )}
 
       {tab === 'export' && (
-        <main className="flex-1 px-3 pt-4">
-          {/* Theme Switcher Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-2.5 mb-2 no-scrollbar">
+        <main className="flex-1 px-3 pt-3">
+          {/* Compact 4-Column Theme Switcher (Fits 100% without horizontal scrollbar) */}
+          <div className="grid grid-cols-4 gap-1.5 mb-3 bg-slate-200/80 p-1 rounded-xl">
             {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
               const t = EXPORT_THEMES[key];
               const isActive = exportTheme === key;
@@ -1280,13 +1284,17 @@ export default function HomeKartApp() {
                   key={key}
                   type="button"
                   onClick={() => handleSelectTheme(key)}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition border ${
+                  className={`flex items-center justify-center gap-1.5 py-2 px-1 rounded-lg text-[11px] font-bold transition ${
                     isActive
-                      ? 'bg-slate-900 text-emerald-400 border-slate-900 shadow-sm'
-                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {t.label}
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: t.dotColor }}
+                  />
+                  <span className="truncate">{t.label}</span>
                 </button>
               );
             })}
