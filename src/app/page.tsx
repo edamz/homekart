@@ -312,9 +312,8 @@ export default function HomeKartApp() {
     }
   };
 
-  const handleBulkPaste = async () => {
-    const lines = pasteText.split('
-');
+  const lines = pasteText.split(/\r?\n/);
+
     try {
       const res = await fetch('/api/entries', {
         method: 'POST',
