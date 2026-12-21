@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
+export const dynamic = 'force-dynamic';
+
 function shiftMonthKey(monthKey: string, delta: number): string {
   const [year, month] = monthKey.split('-').map(Number);
   const date = new Date(year, month - 1 + delta, 1);
@@ -23,7 +25,8 @@ export async function GET(request: Request) {
     const { data, error } = await supabase
       .from('homekart_entries')
       .select('month_key, amount')
-      .in('month_key', keys);
+      .in('month_key', keys)
+      .is('deleted_at', null);
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -41,10 +44,12 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ keys, totals: totalsMap });
+    return NextResponse.json(
+      { keys, totals: totalsMap },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Server error';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
-
