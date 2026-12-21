@@ -1,14 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { toPng } from 'html-to-image';
 import {
   Plus,
   Trash2,
   Edit3,
   Check,
   X,
-  Share,
   ClipboardPaste,
   FileSpreadsheet,
   List,
@@ -23,10 +21,12 @@ import {
   BarChart3,
   TrendingUp,
   TrendingDown,
-  Palette,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 import { ExportTheme, THEME_CONFIG } from '@/lib/themes';
+import TrendsTab from '@/components/TrendsTab';
+import ExportTab from '@/components/ExportTab';
+import { TrashModal, BudgetModal, PasteModal } from '@/components/AppModals';
 
 interface Entry {
   id: string;
@@ -76,7 +76,6 @@ export default function HomeKartApp() {
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [loading, setLoading] = useState(true);
-  const [isExporting, setIsExporting] = useState(false);
 
   const [trashEntries, setTrashEntries] = useState<Entry[]>([]);
   const [showTrashModal, setShowTrashModal] = useState(false);
@@ -101,7 +100,6 @@ export default function HomeKartApp() {
   const lastEntriesSigRef = useRef<string>('');
   const lastBudgetRef = useRef<number>(0);
   const lastTrashSigRef = useRef<string>('');
-  const exportCardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -109,21 +107,17 @@ export default function HomeKartApp() {
       if (savedTheme && THEME_CONFIG[savedTheme]) {
         setExportTheme(savedTheme);
       }
-    } catch {
-      // Ignore storage errors
-    }
+    } catch {}
   }, []);
 
   const handleSelectTheme = (theme: ExportTheme) => {
     setExportTheme(theme);
     try {
       localStorage.setItem('homekart_export_theme', theme);
-    } catch {
-      // Ignore storage errors
-    }
+    } catch {}
   };
 
-  const buildEntriesSignature = (list: Entry[]) =>
+  const buildSig = (list: Entry[]) =>
     list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}`).join('|');
 
   const fetchBudget = useCallback(async () => {
@@ -134,29 +128,25 @@ export default function HomeKartApp() {
         lastBudgetRef.current = json.monthly_budget;
         setMonthlyBudget(json.monthly_budget);
       }
-    } catch {
-      // Ignore silent errors
-    }
+    } catch {}
   }, []);
 
-  const fetchTrash = useCallback(async (forceUpdate = false) => {
+  const fetchTrash = useCallback(async (force = false) => {
     try {
       const res = await fetch('/api/entries?trash=true');
       const json = await res.json();
       if (res.ok && Array.isArray(json.entries)) {
-        const normalized: Entry[] = json.entries.map((row: Entry) => ({
-          ...row,
-          amount: Number(row.amount),
+        const normalized: Entry[] = json.entries.map((r: Entry) => ({
+          ...r,
+          amount: Number(r.amount),
         }));
-        const sig = buildEntriesSignature(normalized);
-        if (forceUpdate || sig !== lastTrashSigRef.current) {
+        const sig = buildSig(normalized);
+        if (force || sig !== lastTrashSigRef.current) {
           lastTrashSigRef.current = sig;
           setTrashEntries(normalized);
         }
       }
-    } catch {
-      // Ignore silent errors
-    }
+    } catch {}
   }, []);
 
   const fetchTrends = useCallback(async (targetMonth: string) => {
@@ -164,12 +154,8 @@ export default function HomeKartApp() {
     try {
       const res = await fetch(`/api/trends?month=${encodeURIComponent(targetMonth)}`);
       const json = await res.json();
-      if (res.ok && json.totals) {
-        setTrendTotals(json.totals);
-      }
-    } catch {
-      // Ignore trend errors
-    } finally {
+      if (res.ok && json.totals) setTrendTotals(json.totals);
+    } catch {} finally {
       setLoadingTrends(false);
     }
   }, []);
@@ -180,83 +166,75 @@ export default function HomeKartApp() {
       const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
       const json = await res.json();
       if (res.ok && Array.isArray(json.entries)) {
-        const normalized: Entry[] = json.entries.map((row: Entry) => ({
-          ...row,
-          amount: Number(row.amount),
+        const normalized: Entry[] = json.entries.map((r: Entry) => ({
+          ...r,
+          amount: Number(r.amount),
         }));
-        lastEntriesSigRef.current = buildEntriesSignature(normalized);
+        lastEntriesSigRef.current = buildSig(normalized);
         setEntries(normalized);
       }
-    } catch (e) {
-      console.error('Failed to fetch entries', e);
-    } finally {
+    } catch {} finally {
       setLoading(false);
     }
   }, [monthKey]);
 
   const silentRefresh = useCallback(async () => {
     if (editingId || isReordering) return;
-    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-      return;
-    }
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
 
     try {
-      const [entriesRes, settingsRes, trashRes] = await Promise.all([
+      const [eRes, sRes, tRes] = await Promise.all([
         fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`),
         fetch('/api/settings'),
         fetch('/api/entries?trash=true'),
       ]);
 
-      let entriesChanged = false;
+      let changed = false;
 
-      if (entriesRes.ok) {
-        const json = await entriesRes.json();
-        if (Array.isArray(json.entries)) {
-          const normalized: Entry[] = json.entries.map((row: Entry) => ({
-            ...row,
-            amount: Number(row.amount),
+      if (eRes.ok) {
+        const j = await eRes.json();
+        if (Array.isArray(j.entries)) {
+          const norm: Entry[] = j.entries.map((r: Entry) => ({
+            ...r,
+            amount: Number(r.amount),
           }));
-          const newSig = buildEntriesSignature(normalized);
-          if (newSig !== lastEntriesSigRef.current) {
-            lastEntriesSigRef.current = newSig;
-            setEntries(normalized);
-            entriesChanged = true;
+          const sig = buildSig(norm);
+          if (sig !== lastEntriesSigRef.current) {
+            lastEntriesSigRef.current = sig;
+            setEntries(norm);
+            changed = true;
           }
         }
       }
 
-      if (settingsRes.ok) {
-        const sJson = await settingsRes.json();
+      if (sRes.ok) {
+        const sj = await sRes.json();
         if (
-          typeof sJson.monthly_budget === 'number' &&
-          sJson.monthly_budget !== lastBudgetRef.current
+          typeof sj.monthly_budget === 'number' &&
+          sj.monthly_budget !== lastBudgetRef.current
         ) {
-          lastBudgetRef.current = sJson.monthly_budget;
-          setMonthlyBudget(sJson.monthly_budget);
+          lastBudgetRef.current = sj.monthly_budget;
+          setMonthlyBudget(sj.monthly_budget);
         }
       }
 
-      if (trashRes.ok) {
-        const tJson = await trashRes.json();
-        if (Array.isArray(tJson.entries)) {
-          const normalizedTrash: Entry[] = tJson.entries.map((row: Entry) => ({
-            ...row,
-            amount: Number(row.amount),
+      if (tRes.ok) {
+        const tj = await tRes.json();
+        if (Array.isArray(tj.entries)) {
+          const normT: Entry[] = tj.entries.map((r: Entry) => ({
+            ...r,
+            amount: Number(r.amount),
           }));
-          const newTrashSig = buildEntriesSignature(normalizedTrash);
-          if (newTrashSig !== lastTrashSigRef.current) {
-            lastTrashSigRef.current = newTrashSig;
-            setTrashEntries(normalizedTrash);
+          const tSig = buildSig(normT);
+          if (tSig !== lastTrashSigRef.current) {
+            lastTrashSigRef.current = tSig;
+            setTrashEntries(normT);
           }
         }
       }
 
-      if (entriesChanged) {
-        fetchTrends(monthKey);
-      }
-    } catch {
-      // Ignore silent errors
-    }
+      if (changed) fetchTrends(monthKey);
+    } catch {}
   }, [monthKey, editingId, isReordering, fetchTrends]);
 
   useEffect(() => {
@@ -267,17 +245,13 @@ export default function HomeKartApp() {
   }, [fetchEntries, fetchBudget, fetchTrends, fetchTrash, monthKey]);
 
   useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        silentRefresh();
-      }
+    const onVis = () => {
+      if (document.visibilityState === 'visible') silentRefresh();
     };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('visibilitychange', onVis);
     const interval = setInterval(silentRefresh, 10000);
-
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('visibilitychange', onVis);
       clearInterval(interval);
     };
   }, [silentRefresh]);
@@ -314,12 +288,29 @@ export default function HomeKartApp() {
   }, [last6MonthKeys, trendTotals]);
 
   const sixMonthAverage = useMemo(() => {
-    const activeMonths = last6MonthKeys
-      .map((k) => trendTotals[k]?.total || 0)
-      .filter((v) => v > 0);
-    if (activeMonths.length === 0) return 0;
-    return Math.round(
-      activeMonths.reduce((a, b) => a + b, 0) / activeMonths.length
-    );
+    const active = last6MonthKeys.map((k) => trendTotals[k]?.total || 0).filter((v) => v > 0);
+    return active.length > 0
+      ? Math.round(active.reduce((a, b) => a + b, 0) / active.length)
+      : 0;
   }, [last6MonthKeys, trendTotals]);
 
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return q ? entries.filter((e) => e.items.toLowerCase().includes(q)) : entries;
+  }, [entries, searchQuery]);
+
+  const filteredTotal = useMemo(
+    () => filteredEntries.reduce((sum, item) => sum + item.amount, 0),
+    [filteredEntries]
+  );
+
+  const frequentStaples = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const entry of entries) {
+      const parts = entry.items
+        .split(/[,&+/]/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 2 && s.length <= 22);
+      for (const part of parts) {
+        const key = part.toLowerCase();
+        const existing = counts.get(key);
