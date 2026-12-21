@@ -190,7 +190,7 @@ export default function HomeKartApp() {
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    const interval = setInterval(silentRefresh, 15000);
+    const interval = setInterval(silentRefresh, 10000);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
