@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { toPng } from 'html-to-image';
 import {
   Plus,
   Trash2,
   Edit3,
   Check,
   X,
+  Share,
   ClipboardPaste,
   FileSpreadsheet,
   List,
@@ -21,12 +23,12 @@ import {
   BarChart3,
   TrendingUp,
   TrendingDown,
+  Palette,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 import { ExportTheme, THEME_CONFIG } from '@/lib/themes';
-import TrendsTab from '@/components/TrendsTab';
-import ExportTab from '@/components/ExportTab';
-import { TrashModal, BudgetModal, PasteModal } from '@/components/AppModals';
+import { TrendsTab } from '@/components/TrendsTab';
+import { TrashModal, BudgetModal, PasteModal } from '@/components/Modals';
 
 interface Entry {
   id: string;
@@ -76,6 +78,7 @@ export default function HomeKartApp() {
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [loading, setLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
 
   const [trashEntries, setTrashEntries] = useState<Entry[]>([]);
   const [showTrashModal, setShowTrashModal] = useState(false);
@@ -100,13 +103,12 @@ export default function HomeKartApp() {
   const lastEntriesSigRef = useRef<string>('');
   const lastBudgetRef = useRef<number>(0);
   const lastTrashSigRef = useRef<string>('');
+  const exportCardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportTheme | null;
-      if (savedTheme && THEME_CONFIG[savedTheme]) {
-        setExportTheme(savedTheme);
-      }
+      if (savedTheme && THEME_CONFIG[savedTheme]) setExportTheme(savedTheme);
     } catch {}
   }, []);
 
@@ -136,14 +138,14 @@ export default function HomeKartApp() {
       const res = await fetch('/api/entries?trash=true');
       const json = await res.json();
       if (res.ok && Array.isArray(json.entries)) {
-        const normalized: Entry[] = json.entries.map((r: Entry) => ({
+        const norm: Entry[] = json.entries.map((r: Entry) => ({
           ...r,
           amount: Number(r.amount),
         }));
-        const sig = buildSig(normalized);
+        const sig = buildSig(norm);
         if (force || sig !== lastTrashSigRef.current) {
           lastTrashSigRef.current = sig;
-          setTrashEntries(normalized);
+          setTrashEntries(norm);
         }
       }
     } catch {}
@@ -166,14 +168,16 @@ export default function HomeKartApp() {
       const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
       const json = await res.json();
       if (res.ok && Array.isArray(json.entries)) {
-        const normalized: Entry[] = json.entries.map((r: Entry) => ({
+        const norm: Entry[] = json.entries.map((r: Entry) => ({
           ...r,
           amount: Number(r.amount),
         }));
-        lastEntriesSigRef.current = buildSig(normalized);
-        setEntries(normalized);
+        lastEntriesSigRef.current = buildSig(norm);
+        setEntries(norm);
       }
-    } catch {} finally {
+    } catch (e) {
+      console.error('Failed to fetch entries', e);
+    } finally {
       setLoading(false);
     }
   }, [monthKey]);
@@ -192,9 +196,9 @@ export default function HomeKartApp() {
       let changed = false;
 
       if (eRes.ok) {
-        const j = await eRes.json();
-        if (Array.isArray(j.entries)) {
-          const norm: Entry[] = j.entries.map((r: Entry) => ({
+        const json = await eRes.json();
+        if (Array.isArray(json.entries)) {
+          const norm: Entry[] = json.entries.map((r: Entry) => ({
             ...r,
             amount: Number(r.amount),
           }));
@@ -208,27 +212,27 @@ export default function HomeKartApp() {
       }
 
       if (sRes.ok) {
-        const sj = await sRes.json();
+        const sJson = await sRes.json();
         if (
-          typeof sj.monthly_budget === 'number' &&
-          sj.monthly_budget !== lastBudgetRef.current
+          typeof sJson.monthly_budget === 'number' &&
+          sJson.monthly_budget !== lastBudgetRef.current
         ) {
-          lastBudgetRef.current = sj.monthly_budget;
-          setMonthlyBudget(sj.monthly_budget);
+          lastBudgetRef.current = sJson.monthly_budget;
+          setMonthlyBudget(sJson.monthly_budget);
         }
       }
 
       if (tRes.ok) {
-        const tj = await tRes.json();
-        if (Array.isArray(tj.entries)) {
-          const normT: Entry[] = tj.entries.map((r: Entry) => ({
+        const tJson = await tRes.json();
+        if (Array.isArray(tJson.entries)) {
+          const normTrash: Entry[] = tJson.entries.map((r: Entry) => ({
             ...r,
             amount: Number(r.amount),
           }));
-          const tSig = buildSig(normT);
+          const tSig = buildSig(normTrash);
           if (tSig !== lastTrashSigRef.current) {
             lastTrashSigRef.current = tSig;
-            setTrashEntries(normT);
+            setTrashEntries(normTrash);
           }
         }
       }
@@ -274,24 +278,18 @@ export default function HomeKartApp() {
       : null;
 
   const last6MonthKeys = useMemo(
-    () => [-5, -4, -3, -2, -1, 0].map((offset) => shiftMonthKey(monthKey, offset)),
+    () => [-5, -4, -3, -2, -1, 0].map((o) => shiftMonthKey(monthKey, o)),
     [monthKey]
   );
 
-  const maxTrendTotal = useMemo(() => {
-    let max = 0;
-    for (const k of last6MonthKeys) {
-      const val = trendTotals[k]?.total || 0;
-      if (val > max) max = val;
-    }
-    return max;
-  }, [last6MonthKeys, trendTotals]);
+  const maxTrendTotal = useMemo(
+    () => Math.max(0, ...last6MonthKeys.map((k) => trendTotals[k]?.total || 0)),
+    [last6MonthKeys, trendTotals]
+  );
 
   const sixMonthAverage = useMemo(() => {
     const active = last6MonthKeys.map((k) => trendTotals[k]?.total || 0).filter((v) => v > 0);
-    return active.length > 0
-      ? Math.round(active.reduce((a, b) => a + b, 0) / active.length)
-      : 0;
+    return active.length ? Math.round(active.reduce((a, b) => a + b, 0) / active.length) : 0;
   }, [last6MonthKeys, trendTotals]);
 
   const filteredEntries = useMemo(() => {
@@ -300,7 +298,7 @@ export default function HomeKartApp() {
   }, [entries, searchQuery]);
 
   const filteredTotal = useMemo(
-    () => filteredEntries.reduce((sum, item) => sum + item.amount, 0),
+    () => filteredEntries.reduce((sum, i) => sum + i.amount, 0),
     [filteredEntries]
   );
 
@@ -312,5 +310,3 @@ export default function HomeKartApp() {
         .map((s) => s.trim())
         .filter((s) => s.length >= 2 && s.length <= 22);
       for (const part of parts) {
-        const key = part.toLowerCase();
-        const existing = counts.get(key);
