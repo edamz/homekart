@@ -20,6 +20,9 @@ import {
   ArrowUp,
   ArrowDown,
   RotateCcw,
+  BarChart3,
+  TrendingUp,
+  TrendingDown,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 
@@ -31,11 +34,26 @@ interface Entry {
   created_at?: string;
 }
 
+interface MonthSummary {
+  monthKey: string;
+  shortLabel: string;
+  fullLabel: string;
+  total: number;
+  count: number;
+}
+
 function formatMonthLabel(monthKey: string) {
   const [year, month] = monthKey.split('-').map(Number);
   return new Date(year, month - 1, 1).toLocaleDateString('en-US', {
     month: 'long',
     year: 'numeric',
+  });
+}
+
+function formatShortMonth(monthKey: string) {
+  const [year, month] = monthKey.split('-').map(Number);
+  return new Date(year, month - 1, 1).toLocaleDateString('en-US', {
+    month: 'short',
   });
 }
 
@@ -48,7 +66,11 @@ function shiftMonthKey(monthKey: string, delta: number): string {
 export default function HomeKartApp() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
-  const [tab, setTab] = useState<'log' | 'export'>('log');
+  const [tab, setTab] = useState<'log' | 'trends' | 'export'>('log');
+
+  // 6-Month Trend & Comparison Data
+  const [trendData, setTrendData] = useState<MonthSummary[]>([]);
+  const [loadingTrends, setLoadingTrends] = useState(false);
 
   // Entry & Search state
   const [quickInput, setQuickInput] = useState('');
@@ -80,7 +102,6 @@ export default function HomeKartApp() {
 
   const exportCardRef = useRef<HTMLDivElement>(null);
 
-  // Load saved monthly budget from localStorage
   useEffect(() => {
     try {
       const savedBudget = localStorage.getItem('homekart_monthly_budget');
@@ -110,6 +131,41 @@ export default function HomeKartApp() {
     }
   }, [monthKey]);
 
+  // Fetch last 6 months (ending at selected monthKey) for comparison & trend chart
+  const fetchTrendData = useCallback(async () => {
+    setLoadingTrends(true);
+    try {
+      const keys = [-5, -4, -3, -2, -1, 0].map((offset) =>
+        shiftMonthKey(monthKey, offset)
+      );
+      const responses = await Promise.all(
+        keys.map((k) =>
+          fetch(`/api/entries?month=${encodeURIComponent(k)}`).then((r) => r.json())
+        )
+      );
+
+      const summaries: MonthSummary[] = keys.map((k, idx) => {
+        const list: Entry[] = Array.isArray(responses[idx]?.entries)
+          ? responses[idx].entries
+          : [];
+        const total = list.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+        return {
+          monthKey: k,
+          shortLabel: formatShortMonth(k),
+          fullLabel: formatMonthLabel(k),
+          total,
+          count: list.length,
+        };
+      });
+
+      setTrendData(summaries);
+    } catch (err) {
+      console.error('Failed to load trend data', err);
+    } finally {
+      setLoadingTrends(false);
+    }
+  }, [monthKey]);
+
   const silentRefresh = useCallback(async () => {
     if (editingId) return;
     try {
@@ -130,6 +186,10 @@ export default function HomeKartApp() {
   }, [fetchEntries]);
 
   useEffect(() => {
+    fetchTrendData();
+  }, [fetchTrendData]);
+
+  useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         silentRefresh();
@@ -146,6 +206,34 @@ export default function HomeKartApp() {
   }, [silentRefresh]);
 
   const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
+
+  // Keep trendData's current month synced live with entries state
+  const liveTrendData = useMemo(() => {
+    if (trendData.length === 0) return [];
+    return trendData.map((m) =>
+      m.monthKey === monthKey
+        ? { ...m, total: totalAmount, count: entries.length }
+        : m
+    );
+  }, [trendData, monthKey, totalAmount, entries.length]);
+
+  // Previous month comparison metrics
+  const prevMonthSummary = useMemo(() => {
+    if (liveTrendData.length < 2) return null;
+    return liveTrendData[liveTrendData.length - 2];
+  }, [liveTrendData]);
+
+  const monthDiff = useMemo(() => {
+    if (!prevMonthSummary || prevMonthSummary.total === 0) return null;
+    const diff = totalAmount - prevMonthSummary.total;
+    const pct = Math.round((diff / prevMonthSummary.total) * 100);
+    return {
+      diff,
+      pct,
+      prevShort: prevMonthSummary.shortLabel,
+      prevTotal: prevMonthSummary.total,
+    };
+  }, [prevMonthSummary, totalAmount]);
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -225,7 +313,8 @@ export default function HomeKartApp() {
   };
 
   const handleBulkPaste = async () => {
-    const lines = pasteText.split('\n');
+    const lines = pasteText.split('
+');
     try {
       const res = await fetch('/api/entries', {
         method: 'POST',
@@ -427,11 +516,26 @@ export default function HomeKartApp() {
     monthlyBudget > 0 ? Math.min(100, Math.round((totalAmount / monthlyBudget) * 100)) : 0;
   const budgetRemaining = monthlyBudget - totalAmount;
 
+  // Trend chart helpers
+  const maxTrendTotal = useMemo(() => {
+    if (liveTrendData.length === 0) return 1;
+    return Math.max(1, ...liveTrendData.map((m) => m.total));
+  }, [liveTrendData]);
+
+  const sixMonthAverage = useMemo(() => {
+    const activeMonths = liveTrendData.filter((m) => m.total > 0);
+    if (activeMonths.length === 0) return 0;
+    const sum = activeMonths.reduce((acc, m) => acc + m.total, 0);
+    return Math.round(sum / activeMonths.length);
+  }, [liveTrendData]);
+
+  const avgPerTrip = entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
+
   return (
     <div className="min-h-screen max-w-md mx-auto flex flex-col bg-slate-50 pb-24 shadow-xl">
       {/* Top Header */}
       <header className="sticky top-0 z-20 bg-slate-900 text-white px-4 pt-4 pb-3 shadow-md">
-        <div className="flex items-center justify-between">
+        <div className="flex items-start justify-between">
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-extrabold tracking-wider text-emerald-400">
@@ -439,7 +543,10 @@ export default function HomeKartApp() {
               </h1>
               <button
                 type="button"
-                onClick={fetchEntries}
+                onClick={() => {
+                  fetchEntries();
+                  fetchTrendData();
+                }}
                 className="text-slate-400 hover:text-emerald-400 transition"
                 title="Refresh entries"
               >
@@ -485,13 +592,32 @@ export default function HomeKartApp() {
             </div>
           </div>
 
+          {/* Monthly Total + Month-over-Month Badge */}
           <div className="text-right">
             <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
               Monthly Total
             </span>
-            <span className="text-xl font-bold tabular-nums text-white">
+            <span className="text-xl font-bold tabular-nums text-white block leading-tight">
               {totalAmount.toLocaleString()}
             </span>
+            {monthDiff && (
+              <span
+                className={`inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded mt-0.5 tabular-nums ${
+                  monthDiff.diff <= 0
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-amber-500/20 text-amber-300'
+                }`}
+              >
+                {monthDiff.diff <= 0 ? (
+                  <TrendingDown className="w-2.5 h-2.5" />
+                ) : (
+                  <TrendingUp className="w-2.5 h-2.5" />
+                )}
+                {monthDiff.diff <= 0
+                  ? `${Math.abs(monthDiff.diff).toLocaleString()} less vs ${monthDiff.prevShort}`
+                  : `+${monthDiff.diff.toLocaleString()} vs ${monthDiff.prevShort}`}
+              </span>
+            )}
           </div>
         </div>
 
@@ -529,12 +655,12 @@ export default function HomeKartApp() {
           </div>
         )}
 
-        {/* Navigation Tabs */}
-        <div className="grid grid-cols-2 gap-2 mt-3 bg-slate-800 p-1 rounded-lg">
+        {/* Navigation Tabs (Entries | Trends | Month-End Photo) */}
+        <div className="grid grid-cols-3 gap-1.5 mt-3 bg-slate-800 p-1 rounded-lg">
           <button
             type="button"
             onClick={() => setTab('log')}
-            className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-md transition ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'log'
                 ? 'bg-emerald-600 text-white shadow'
                 : 'text-slate-300 hover:text-white'
@@ -545,15 +671,27 @@ export default function HomeKartApp() {
           </button>
           <button
             type="button"
+            onClick={() => setTab('trends')}
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+              tab === 'trends'
+                ? 'bg-emerald-600 text-white shadow'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            Trends
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('export')}
-            className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-md transition ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'export'
                 ? 'bg-emerald-600 text-white shadow'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
-            Month-End Photo
+            Photo
           </button>
         </div>
       </header>
@@ -778,7 +916,166 @@ export default function HomeKartApp() {
         </main>
       )}
 
-      {/* TAB 2: High-Contrast Month-End Photo Export */}
+      {/* TAB 2: Month-over-Month Comparison & 6-Month Trend View */}
+      {tab === 'trends' && (
+        <main className="flex-1 px-3 pt-3 space-y-3">
+          {/* Month-over-Month Comparison Card */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+              Month Comparison
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200/80">
+                <span className="text-[11px] font-medium text-slate-500 block">
+                  {formatMonthLabel(monthKey)}
+                </span>
+                <span className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5 block">
+                  {totalAmount.toLocaleString()}
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {entries.length} {entries.length === 1 ? 'trip' : 'trips'}
+                </span>
+              </div>
+
+              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200/80">
+                <span className="text-[11px] font-medium text-slate-500 block">
+                  {prevMonthSummary ? prevMonthSummary.fullLabel : 'Previous Month'}
+                </span>
+                <span className="text-lg font-extrabold text-slate-700 tabular-nums mt-0.5 block">
+                  {prevMonthSummary ? prevMonthSummary.total.toLocaleString() : '0'}
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {prevMonthSummary
+                    ? `${prevMonthSummary.count} ${
+                        prevMonthSummary.count === 1 ? 'trip' : 'trips'
+                      }`
+                    : 'No data'}
+                </span>
+              </div>
+            </div>
+
+            {monthDiff ? (
+              <div
+                className={`mt-3 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between ${
+                  monthDiff.diff <= 0
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-900 border border-amber-200'
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  {monthDiff.diff <= 0 ? (
+                    <TrendingDown className="w-4 h-4 text-emerald-600" />
+                  ) : (
+                    <TrendingUp className="w-4 h-4 text-amber-600" />
+                  )}
+                  {monthDiff.diff <= 0
+                    ? `Down ${Math.abs(monthDiff.diff).toLocaleString()} vs ${monthDiff.prevShort}`
+                    : `Up ${monthDiff.diff.toLocaleString()} vs ${monthDiff.prevShort}`}
+                </span>
+                <span className="tabular-nums font-bold">
+                  {monthDiff.diff > 0 ? `+${monthDiff.pct}%` : `${monthDiff.pct}%`}
+                </span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-400 mt-3">
+                Add entries in {prevMonthSummary?.fullLabel || 'last month'} to unlock
+                percentage comparison.
+              </p>
+            )}
+          </div>
+
+          {/* Compact Key Averages */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+              <span className="text-[11px] font-medium text-slate-400 block">
+                Avg. Per Trip ({formatShortMonth(monthKey)})
+              </span>
+              <span className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5 block">
+                {avgPerTrip.toLocaleString()}
+              </span>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+              <span className="text-[11px] font-medium text-slate-400 block">
+                6-Month Average
+              </span>
+              <span className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5 block">
+                {sixMonthAverage.toLocaleString()}
+              </span>
+            </div>
+          </div>
+
+          {/* 6-Month Spending Trend Chart */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                6-Month Spending Trend
+              </h2>
+              <span className="text-[11px] text-slate-400">Tap bar to view month</span>
+            </div>
+
+            {loadingTrends && liveTrendData.length === 0 ? (
+              <div className="text-center py-8 text-xs text-slate-400">
+                Loading trend history...
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {liveTrendData.map((item) => {
+                  const isSelected = item.monthKey === monthKey;
+                  const widthPct =
+                    item.total > 0
+                      ? Math.max(6, Math.round((item.total / maxTrendTotal) * 100))
+                      : 0;
+
+                  return (
+                    <button
+                      key={item.monthKey}
+                      type="button"
+                      onClick={() => {
+                        setMonthKey(item.monthKey);
+                        setTab('log');
+                      }}
+                      className="w-full text-left group block"
+                    >
+                      <div className="flex items-center justify-between text-xs mb-1">
+                        <span
+                          className={`font-semibold ${
+                            isSelected
+                              ? 'text-emerald-700 font-bold'
+                              : 'text-slate-600 group-hover:text-slate-900'
+                          }`}
+                        >
+                          {item.fullLabel}
+                          {isSelected && (
+                            <span className="ml-1.5 text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+                              Selected
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-bold text-slate-900 tabular-nums">
+                          {item.total.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            isSelected
+                              ? 'bg-emerald-600'
+                              : 'bg-slate-400 group-hover:bg-slate-600'
+                          }`}
+                          style={{ width: `${widthPct}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </main>
+      )}
+
+      {/* TAB 3: High-Contrast Month-End Photo Export */}
       {tab === 'export' && (
         <main className="flex-1 px-3 pt-4">
           <button
