@@ -68,32 +68,26 @@ export default function HomeKartApp() {
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<'log' | 'trends' | 'export'>('log');
 
-  // 6-Month Trend & Comparison Data
   const [trendData, setTrendData] = useState<MonthSummary[]>([]);
   const [loadingTrends, setLoadingTrends] = useState(false);
 
-  // Entry & Search state
   const [quickInput, setQuickInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
 
-  // Edit state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editItems, setEditItems] = useState('');
   const [editAmount, setEditAmount] = useState('');
 
-  // Modals & UI state
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
 
-  // Monthly Budget state (persisted in localStorage)
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
 
-  // Undo Delete Toast state
   const [deletedBackup, setDeletedBackup] = useState<{
     entry: Entry;
     index: number;
@@ -131,7 +125,6 @@ export default function HomeKartApp() {
     }
   }, [monthKey]);
 
-  // Fetch last 6 months (ending at selected monthKey) for comparison & trend chart
   const fetchTrendData = useCallback(async () => {
     setLoadingTrends(true);
     try {
@@ -207,7 +200,6 @@ export default function HomeKartApp() {
 
   const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
 
-  // Keep trendData's current month synced live with entries state
   const liveTrendData = useMemo(() => {
     if (trendData.length === 0) return [];
     return trendData.map((m) =>
@@ -217,7 +209,6 @@ export default function HomeKartApp() {
     );
   }, [trendData, monthKey, totalAmount, entries.length]);
 
-  // Previous month comparison metrics
   const prevMonthSummary = useMemo(() => {
     if (liveTrendData.length < 2) return null;
     return liveTrendData[liveTrendData.length - 2];
@@ -312,8 +303,8 @@ export default function HomeKartApp() {
     }
   };
 
-  const lines = pasteText.split(/\r?\n/);
-
+  const handleBulkPaste = async () => {
+    const lines = pasteText.split(/\r?\n/);
     try {
       const res = await fetch('/api/entries', {
         method: 'POST',
@@ -515,7 +506,6 @@ export default function HomeKartApp() {
     monthlyBudget > 0 ? Math.min(100, Math.round((totalAmount / monthlyBudget) * 100)) : 0;
   const budgetRemaining = monthlyBudget - totalAmount;
 
-  // Trend chart helpers
   const maxTrendTotal = useMemo(() => {
     if (liveTrendData.length === 0) return 1;
     return Math.max(1, ...liveTrendData.map((m) => m.total));
@@ -532,7 +522,6 @@ export default function HomeKartApp() {
 
   return (
     <div className="min-h-screen max-w-md mx-auto flex flex-col bg-slate-50 pb-24 shadow-xl">
-      {/* Top Header */}
       <header className="sticky top-0 z-20 bg-slate-900 text-white px-4 pt-4 pb-3 shadow-md">
         <div className="flex items-start justify-between">
           <div>
@@ -564,7 +553,6 @@ export default function HomeKartApp() {
               </button>
             </div>
 
-            {/* One-Tap Month Switcher (< Month >) */}
             <div className="flex items-center gap-1 mt-1">
               <button
                 type="button"
@@ -591,7 +579,6 @@ export default function HomeKartApp() {
             </div>
           </div>
 
-          {/* Monthly Total + Month-over-Month Badge */}
           <div className="text-right">
             <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
               Monthly Total
@@ -620,7 +607,6 @@ export default function HomeKartApp() {
           </div>
         </div>
 
-        {/* Optional Monthly Budget Progress Bar */}
         {monthlyBudget > 0 && (
           <div className="mt-2.5 pt-2 border-t border-slate-800">
             <div className="flex items-center justify-between text-[11px] mb-1">
@@ -654,7 +640,6 @@ export default function HomeKartApp() {
           </div>
         )}
 
-        {/* Navigation Tabs (Entries | Trends | Month-End Photo) */}
         <div className="grid grid-cols-3 gap-1.5 mt-3 bg-slate-800 p-1 rounded-lg">
           <button
             type="button"
@@ -695,10 +680,8 @@ export default function HomeKartApp() {
         </div>
       </header>
 
-      {/* TAB 1: Compact Entry, Search, Staples & List */}
       {tab === 'log' && (
         <main className="flex-1 px-3 pt-3">
-          {/* Compact Smart Input */}
           <form onSubmit={handleQuickAdd} className="flex gap-1.5 mb-2">
             <input
               ref={quickInputRef}
@@ -726,7 +709,6 @@ export default function HomeKartApp() {
             </button>
           </form>
 
-          {/* Quick-Tap Frequent Staples */}
           {frequentStaples.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1 no-scrollbar">
               {frequentStaples.map((staple) => (
@@ -742,7 +724,6 @@ export default function HomeKartApp() {
             </div>
           )}
 
-          {/* Instant Item Search Bar */}
           {entries.length > 0 && (
             <div className="relative mb-2.5">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -765,7 +746,6 @@ export default function HomeKartApp() {
             </div>
           )}
 
-          {/* Search Filter Summary Banner */}
           {searchQuery.trim() !== '' && (
             <div className="mb-2 px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between text-xs">
               <span className="text-amber-900">
@@ -915,10 +895,8 @@ export default function HomeKartApp() {
         </main>
       )}
 
-      {/* TAB 2: Month-over-Month Comparison & 6-Month Trend View */}
       {tab === 'trends' && (
         <main className="flex-1 px-3 pt-3 space-y-3">
-          {/* Month-over-Month Comparison Card */}
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
               Month Comparison
@@ -984,7 +962,6 @@ export default function HomeKartApp() {
             )}
           </div>
 
-          {/* Compact Key Averages */}
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
               <span className="text-[11px] font-medium text-slate-400 block">
@@ -1004,7 +981,6 @@ export default function HomeKartApp() {
             </div>
           </div>
 
-          {/* 6-Month Spending Trend Chart */}
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -1074,7 +1050,6 @@ export default function HomeKartApp() {
         </main>
       )}
 
-      {/* TAB 3: High-Contrast Month-End Photo Export */}
       {tab === 'export' && (
         <main className="flex-1 px-3 pt-4">
           <button
@@ -1150,7 +1125,6 @@ export default function HomeKartApp() {
         </main>
       )}
 
-      {/* 5-Second Undo Delete Toast */}
       {deletedBackup && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 border border-slate-700">
           <span className="text-xs truncate">
@@ -1167,7 +1141,6 @@ export default function HomeKartApp() {
         </div>
       )}
 
-      {/* Monthly Budget Modal */}
       {showBudgetModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
           <div className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl">
@@ -1216,7 +1189,6 @@ export default function HomeKartApp() {
         </div>
       )}
 
-      {/* Bulk Paste Modal */}
       {showPasteModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
           <div className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl">
@@ -1240,7 +1212,7 @@ export default function HomeKartApp() {
               rows={7}
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
-              placeholder={`Apples, banana, noodles 87\nHoney, yoghurt 122\nButter 40`}
+              placeholder="Apples, banana, noodles 87&#10;Honey, yoghurt 122&#10;Butter 40"
               className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
             />
             <div className="flex gap-2 mt-3">
