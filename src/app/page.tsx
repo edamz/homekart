@@ -266,3 +266,7 @@ export default function HomeKartApp() {
       if (res.ok && typeof json.monthly_budget === 'number') {
         lastBudgetRef.current = json.monthly_budget;
       }
+  } catch (error) {
+    // handle error
+  }
+}, []);
