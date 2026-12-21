@@ -78,6 +78,7 @@ export default function HomeKartApp() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editItems, setEditItems] = useState('');
   const [editAmount, setEditAmount] = useState('');
+  const [isReordering, setIsReordering] = useState(false);
 
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
@@ -160,7 +161,7 @@ export default function HomeKartApp() {
   }, [monthKey]);
 
   const silentRefresh = useCallback(async () => {
-    if (editingId) return;
+    if (editingId || isReordering) return;
     try {
       const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
       const json = await res.json();
@@ -172,7 +173,7 @@ export default function HomeKartApp() {
     } catch {
       // Ignore silent background errors
     }
-  }, [monthKey, editingId]);
+  }, [monthKey, editingId, isReordering]);
 
   useEffect(() => {
     fetchEntries();
@@ -190,7 +191,7 @@ export default function HomeKartApp() {
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    const interval = setInterval(silentRefresh, 10000);
+    const interval = setInterval(silentRefresh, 15000);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -361,34 +362,58 @@ export default function HomeKartApp() {
   };
 
   const moveEntry = async (index: number, direction: -1 | 1) => {
+    if (isReordering) return;
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= entries.length) return;
 
     const currentEntry = entries[index];
     const targetEntry = entries[targetIndex];
 
+    // Preserve any unsaved text/amount edits currently typed in the open edit box
+    const movingItems =
+      editingId === currentEntry.id && editItems.trim()
+        ? editItems.trim()
+        : currentEntry.items;
+    const parsedEditAmt = parseFloat(editAmount);
+    const movingAmount =
+      editingId === currentEntry.id && !isNaN(parsedEditAmt)
+        ? parsedEditAmt
+        : currentEntry.amount;
+
+    const displacedItems = targetEntry.items;
+    const displacedAmount = targetEntry.amount;
+
+    setIsReordering(true);
+
+    // Swap contents between the two adjacent rows and follow the moved row with editingId
     const updated = [...entries];
     updated[index] = {
       ...currentEntry,
-      items: targetEntry.items,
-      amount: targetEntry.amount,
+      items: displacedItems,
+      amount: displacedAmount,
     };
     updated[targetIndex] = {
       ...targetEntry,
-      items: currentEntry.items,
-      amount: currentEntry.amount,
+      items: movingItems,
+      amount: movingAmount,
     };
     setEntries(updated);
 
+    if (editingId === currentEntry.id) {
+      setEditingId(targetEntry.id);
+      setEditItems(movingItems);
+      setEditAmount(String(movingAmount));
+    }
+
     try {
-      await Promise.all([
+      const [res1, res2] = await Promise.all([
         fetch('/api/entries', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: currentEntry.id,
-            items: targetEntry.items,
-            amount: targetEntry.amount,
+            items: displacedItems,
+            amount: displacedAmount,
           }),
         }),
         fetch('/api/entries', {
@@ -396,14 +421,20 @@ export default function HomeKartApp() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: targetEntry.id,
-            items: currentEntry.items,
-            amount: currentEntry.amount,
+            items: movingItems,
+            amount: movingAmount,
           }),
         }),
       ]);
+
+      if (!res1.ok || !res2.ok) {
+        await fetchEntries();
+      }
     } catch (err) {
       console.error('Reorder failed', err);
-      fetchEntries();
+      await fetchEntries();
+    } finally {
+      setIsReordering(false);
     }
   };
 
@@ -818,7 +849,7 @@ export default function HomeKartApp() {
                                 <button
                                   type="button"
                                   onClick={() => moveEntry(realIndex, -1)}
-                                  disabled={realIndex === 0}
+                                  disabled={realIndex === 0 || isReordering}
                                   className="p-1.5 bg-white border border-slate-300 disabled:opacity-30 text-slate-600 rounded-md active:scale-95"
                                   title="Move up"
                                 >
@@ -827,7 +858,7 @@ export default function HomeKartApp() {
                                 <button
                                   type="button"
                                   onClick={() => moveEntry(realIndex, 1)}
-                                  disabled={realIndex === entries.length - 1}
+                                  disabled={realIndex === entries.length - 1 || isReordering}
                                   className="p-1.5 bg-white border border-slate-300 disabled:opacity-30 text-slate-600 rounded-md active:scale-95"
                                   title="Move down"
                                 >
@@ -838,7 +869,8 @@ export default function HomeKartApp() {
                             <button
                               type="button"
                               onClick={() => saveEdit(entry.id)}
-                              className="flex items-center gap-1 bg-emerald-600 text-white px-2.5 py-1.5 rounded-md text-xs font-semibold shadow-sm active:scale-95"
+                              disabled={isReordering}
+                              className="flex items-center gap-1 bg-emerald-600 disabled:opacity-50 text-white px-2.5 py-1.5 rounded-md text-xs font-semibold shadow-sm active:scale-95"
                               aria-label="Save"
                             >
                               <Check className="w-4 h-4" />
