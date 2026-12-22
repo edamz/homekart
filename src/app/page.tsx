@@ -1,250 +1,380 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { EXPORT_THEMES, THEME_LIST, type ThemeId } from '@/lib/themes';
+import { Trash2, ClipboardPaste, Wallet, ListOrdered, BarChart3, ImageDown } from 'lucide-react';
+import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
+import { ExportTheme } from '@/lib/themes';
+import ExportTab from '@/components/ExportTab';
 import TrendsTab from '@/components/TrendsTab';
-import {
-  BudgetModal,
-  BulkPasteModal,
-  RecycleBinModal,
-  type EntryItem,
-} from '@/components/Modals';
+import { TrashModal, BudgetModal, PasteModal } from '@/components/AppModals';
+
+interface Entry {
+  id: string;
+  month_key: string;
+  items: string;
+  amount: number;
+  created_at?: string;
+  deleted_at?: string | null;
+}
+
+function formatMonthLabel(key: string): string {
+  const [y, m] = key.split('-').map(Number);
+  if (!y || !m) return key;
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  return d.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState<'list' | 'trends'>('list');
-  const [entries, setEntries] = useState<EntryItem[]>([]);
-  const [deletedEntries, setDeletedEntries] = useState<EntryItem[]>([]);
-  const [budget, setBudget] = useState<number>(5000);
-  const [themeId, setThemeId] = useState<ThemeId>('emerald');
+  const [monthKey, setMonthKey] = useState<string>(() => getMaldivesMonthKey());
+  const [tab, setTab] = useState<'entries' | 'trends' | 'export'>('entries');
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [trashedEntries, setTrashedEntries] = useState<Entry[]>([]);
+  const [budget, setBudget] = useState<number>(0);
+  const [exportTheme, setExportTheme] = useState<ExportTheme>('emerald');
 
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
+  const [quickInput, setQuickInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const [binOpen, setBinOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [budgetInput, setBudgetInput] = useState('');
+  const [savingBudget, setSavingBudget] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState('');
 
-  const loadEntries = useCallback(async () => {
-    const res = await fetch('/api/entries?includeDeleted=true', { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
-    const all: EntryItem[] = data.entries || [];
-    setEntries(all.filter((e) => !e.deleted_at));
-    setDeletedEntries(all.filter((e) => Boolean(e.deleted_at)));
+  const fetchEntries = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [activeRes, trashRes] = await Promise.all([
+        fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`, { cache: 'no-store' }),
+        fetch('/api/entries?trashed=true', { cache: 'no-store' }),
+      ]);
+      if (activeRes.ok) {
+        const json = await activeRes.json();
+        setEntries(json.entries ?? []);
+      }
+      if (trashRes.ok) {
+        const json = await trashRes.json();
+        setTrashedEntries(json.entries ?? []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [monthKey]);
+
+  const fetchBudget = useCallback(async () => {
+    const res = await fetch('/api/settings', { cache: 'no-store' });
+    if (res.ok) {
+      const json = await res.json();
+      const b = Number(json.monthly_budget) || 0;
+      setBudget(b);
+      setBudgetInput(b > 0 ? String(b) : '');
+    }
   }, []);
 
   useEffect(() => {
-    loadEntries();
-  }, [loadEntries]);
+    fetchEntries();
+  }, [fetchEntries]);
 
-  const handleAddEntry = async (e: React.FormEvent) => {
+  useEffect(() => {
+    fetchBudget();
+  }, [fetchBudget]);
+
+  const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    const parsed = parseSmartLine(quickInput);
+    if (!parsed) return;
+
     await fetch('/api/entries', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), amount: parseFloat(amount) || 0 }),
+      body: JSON.stringify({ month_key: monthKey, items: parsed.items, amount: parsed.amount }),
     });
-    setTitle('');
-    setAmount('');
-    await loadEntries();
+    setQuickInput('');
+    await fetchEntries();
   };
 
   const handleSoftDelete = async (id: string) => {
-    await fetch(`/api/entries?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    await loadEntries();
+    setBusyId(id);
+    try {
+      await fetch(`/api/entries?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await fetchEntries();
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleRestore = async (id: string) => {
-    await fetch('/api/entries', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, action: 'restore' }),
-    });
-    await loadEntries();
+  const handleRestore = async (entry: Entry) => {
+    setBusyId(entry.id);
+    try {
+      await fetch('/api/entries', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entry.id, action: 'restore' }),
+      });
+      await fetchEntries();
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleBulkImport = async (items: Array<{ title: string; amount: number; category: string }>) => {
+  const handlePermanentDelete = async (id: string) => {
+    setBusyId(id);
+    try {
+      await fetch(`/api/entries?id=${encodeURIComponent(id)}&permanent=true`, { method: 'DELETE' });
+      await fetchEntries();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    setBusyId('ALL');
+    try {
+      await fetch('/api/entries?emptyTrash=true', { method: 'DELETE' });
+      await fetchEntries();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveBudget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingBudget(true);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monthly_budget: Number(budgetInput) || 0 }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setBudget(Number(json.monthly_budget) || 0);
+        setBudgetOpen(false);
+      }
+    } finally {
+      setSavingBudget(false);
+    }
+  };
+
+  const handleBulkImport = async () => {
+    const parsedLines = pasteText
+      .split(/\r?\n/)
+      .map((line) => parseSmartLine(line.replace(/^[-•*\s]+/, '')))
+      .filter((x): x is { items: string; amount: number } => x !== null)
+      .map((item) => ({ month_key: monthKey, items: item.items, amount: item.amount }));
+
+    if (parsedLines.length === 0) return;
+
     await fetch('/api/entries', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items }),
+      body: JSON.stringify({ entries: parsedLines }),
     });
-    await loadEntries();
+    setPasteText('');
+    setPasteOpen(false);
+    await fetchEntries();
   };
 
-  const totalSpent = entries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const theme = EXPORT_THEMES[themeId];
+  const totalAmount = entries.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const budgetPct = budget > 0 ? Math.min(100, Math.round((totalAmount / budget) * 100)) : 0;
 
   return (
-    <main className="min-h-screen bg-slate-50 py-8 px-4">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen flex flex-col max-w-2xl mx-auto bg-slate-100 pb-8">
+      <header className="sticky top-0 z-20 bg-emerald-700 text-white px-3 pt-3 pb-2.5 shadow">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">HomeKart</h1>
-            <p className="text-xs text-slate-500">Household expense & list manager</p>
+            <h1 className="text-lg font-extrabold tracking-wide leading-tight">HOMEKART</h1>
+            <p className="text-[11px] text-emerald-100">{formatMonthLabel(monthKey)}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="month"
+              value={monthKey}
+              onChange={(e) => setMonthKey(e.target.value)}
+              className="bg-emerald-800 text-white text-xs rounded-lg px-2 py-1.5 border border-emerald-500/50"
+            />
             <button
+              type="button"
               onClick={() => setPasteOpen(true)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="p-2 rounded-lg bg-emerald-800 hover:bg-emerald-600"
+              title="Bulk Paste"
             >
-              Bulk Paste
+              <ClipboardPaste className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={() => setBudgetOpen(true)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="p-2 rounded-lg bg-emerald-800 hover:bg-emerald-600"
+              title="Monthly Budget"
             >
-              Budget: MVR {budget.toFixed(0)}
+              <Wallet className="w-4 h-4" />
             </button>
             <button
-              onClick={() => setBinOpen(true)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              type="button"
+              onClick={() => setTrashOpen(true)}
+              className="relative p-2 rounded-lg bg-emerald-800 hover:bg-emerald-600"
+              title="Recycle Bin"
             >
-              Recycle Bin ({deletedEntries.length})
+              <Trash2 className="w-4 h-4" />
+              {trashedEntries.length > 0 && (
+                <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                  {trashedEntries.length}
+                </span>
+              )}
             </button>
           </div>
-        </header>
-
-        <div className="flex gap-2 border-b border-slate-200 pb-2">
-          <button
-            onClick={() => setActiveTab('list')}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${
-              activeTab === 'list' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            Entries
-          </button>
-          <button
-            onClick={() => setActiveTab('trends')}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${
-              activeTab === 'trends' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            6-Month Trends
-          </button>
         </div>
 
-        {activeTab === 'list' ? (
-          <div className="space-y-6">
-            <form onSubmit={handleAddEntry} className="flex flex-wrap gap-2">
-              <input
-                type="text"
-                placeholder="Item name"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                required
-              />
-              <input
-                type="number"
-                step="0.01"
-                placeholder="Amount"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="w-32 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
-              >
-                Add
-              </button>
-            </form>
-
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Export Frame Theme</span>
-              <div className="flex gap-1.5">
-                {THEME_LIST.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setThemeId(t.id)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium border ${
-                      themeId === t.id
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-600 border-slate-300'
-                    }`}
-                  >
-                    {t.name}
-                  </button>
-                ))}
+        <div className="mt-2.5 flex items-center justify-between bg-emerald-800/70 rounded-xl px-3 py-2">
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-emerald-200">Total Spent</div>
+            <div className="text-xl font-black tabular-nums">MVR {totalAmount.toLocaleString()}</div>
+          </div>
+          {budget > 0 && (
+            <div className="text-right w-36">
+              <div className="text-[11px] text-emerald-100 tabular-nums">
+                {budgetPct}% of {budget.toLocaleString()}
+              </div>
+              <div className="mt-1 h-1.5 bg-emerald-950/60 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${totalAmount > budget ? 'bg-rose-400' : 'bg-emerald-300'}`}
+                  style={{ width: `${budgetPct}%` }}
+                />
               </div>
             </div>
+          )}
+        </div>
 
-            <section className={theme.containerClass}>
-              <div className={`flex items-center justify-between ${theme.headerClass}`}>
-                <div>
-                  <h2 className="text-lg font-bold">HomeKart Summary</h2>
-                  <p className={`text-xs ${theme.mutedTextClass}`}>{entries.length} active items</p>
-                </div>
-                <div className="text-right">
-                  <p className={`text-lg font-bold ${theme.accentClass}`}>MVR {totalSpent.toFixed(2)}</p>
-                  <p className={`text-xs ${theme.mutedTextClass}`}>
-                    of MVR {budget.toFixed(2)} budget
-                  </p>
-                </div>
-              </div>
+        <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTab('entries')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold ${
+              tab === 'entries' ? 'bg-white text-emerald-800 shadow' : 'bg-emerald-800/60 text-emerald-100'
+            }`}
+          >
+            <ListOrdered className="w-3.5 h-3.5" /> Entries
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('trends')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold ${
+              tab === 'trends' ? 'bg-white text-emerald-800 shadow' : 'bg-emerald-800/60 text-emerald-100'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" /> Trends
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('export')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold ${
+              tab === 'export' ? 'bg-white text-emerald-800 shadow' : 'bg-emerald-800/60 text-emerald-100'
+            }`}
+          >
+            <ImageDown className="w-3.5 h-3.5" /> Export
+          </button>
+        </div>
+      </header>
 
-              <div className="space-y-2">
-                {entries.length === 0 ? (
-                  <p className={`text-center py-6 text-sm ${theme.mutedTextClass}`}>
-                    No entries yet. Add one above or use Bulk Paste.
-                  </p>
-                ) : (
-                  entries.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className={`flex items-center justify-between ${theme.cardClass}`}
+      {tab === 'entries' && (
+        <main className="flex-1 px-2.5 pt-3 space-y-3">
+          <form onSubmit={handleQuickAdd} className="flex gap-2">
+            <input
+              type="text"
+              value={quickInput}
+              onChange={(e) => setQuickInput(e.target.value)}
+              placeholder="e.g. Eggs, chicken 210"
+              className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm focus:outline-none focus:border-emerald-600"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 text-sm shadow-sm"
+            >
+              Add
+            </button>
+          </form>
+
+          {loading ? (
+            <div className="text-center py-8 text-sm text-slate-500">Loading entries...</div>
+          ) : entries.length === 0 ? (
+            <div className="text-center py-10 bg-white rounded-xl border border-slate-200 text-sm text-slate-500">
+              No entries for {formatMonthLabel(monthKey)}.
+            </div>
+          ) : (
+            <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-sm">
+              {entries.map((entry, idx) => (
+                <div key={entry.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-xs font-bold text-slate-400 w-5 text-center tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="text-sm font-medium text-slate-800 truncate">{entry.items}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="text-sm font-bold text-slate-900 tabular-nums">
+                      {entry.amount.toLocaleString()}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyId === entry.id}
+                      onClick={() => handleSoftDelete(entry.id)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                      title="Move to Recycle Bin"
                     >
-                      <div>
-                        <p className={`text-sm font-medium ${theme.textClass}`}>{entry.title}</p>
-                        <p className={`text-xs ${theme.mutedTextClass}`}>
-                          {new Date(entry.created_at).toLocaleString()}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className={`text-sm font-semibold ${theme.accentClass}`}>
-                          MVR {Number(entry.amount).toFixed(2)}
-                        </span>
-                        <button
-                          onClick={() => handleSoftDelete(entry.id)}
-                          className="text-xs text-rose-500 hover:text-rose-700"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      )}
 
-              <div className={theme.footerClass}>
-                Generated with HomeKart • {theme.name} theme
-              </div>
-            </section>
-          </div>
-        ) : (
+      {tab === 'trends' && (
+        <main className="flex-1 px-2.5 pt-3">
           <TrendsTab currency="MVR" />
-        )}
-      </div>
+        </main>
+      )}
 
-      <RecycleBinModal
-        open={binOpen}
-        onClose={() => setBinOpen(false)}
-        deletedEntries={deletedEntries}
+      {tab === 'export' && (
+        <ExportTab
+          entries={entries}
+          monthKey={monthKey}
+          totalAmount={totalAmount}
+          exportTheme={exportTheme}
+          onSelectTheme={setExportTheme}
+          formatMonthLabel={formatMonthLabel}
+        />
+      )}
+
+      <TrashModal
+        open={trashOpen}
+        entries={trashedEntries}
+        busyId={busyId}
+        formatMonthLabel={formatMonthLabel}
+        onClose={() => setTrashOpen(false)}
         onRestore={handleRestore}
+        onPermanentDelete={handlePermanentDelete}
+        onEmptyTrash={handleEmptyTrash}
       />
       <BudgetModal
         open={budgetOpen}
+        value={budgetInput}
+        saving={savingBudget}
+        onChange={setBudgetInput}
         onClose={() => setBudgetOpen(false)}
-        currentBudget={budget}
-        onSave={setBudget}
+        onSubmit={handleSaveBudget}
       />
-      <BulkPasteModal
+      <PasteModal
         open={pasteOpen}
+        value={pasteText}
+        onChange={setPasteText}
         onClose={() => setPasteOpen(false)}
         onImport={handleBulkImport}
       />
-    </main>
+    </div>
   );
 }
