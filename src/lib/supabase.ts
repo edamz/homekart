@@ -1,23 +1,41 @@
-no import { createClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 
 export function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url || !serviceKey) {
-    throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
+    throw new Error('Missing Supabase environment variables');
   }
 
   return createClient(url, serviceKey, {
-    auth: { persistSession: false },
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
   });
 }
 
-export function parseSmartLine(line: string): { items: string; amount: number } | null {
+export function getMaldivesMonthKey(date: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Indian/Maldives',
+    year: 'numeric',
+    month: '2-digit',
+  });
+  const parts = formatter.formatToParts(date);
+  const year = parts.find((p) => p.type === 'year')?.value;
+  const month = parts.find((p) => p.type === 'month')?.value;
+  return `${year}-${month}`;
+}
+
+export function parseSmartLine(
+  line: string
+): { items: string; amount: number } | null {
   const trimmed = line.trim();
   if (!trimmed) return null;
 
-  const cleanNumber = (raw: string): number => parseFloat(raw.replace(/,/g, ''));
+  const cleanNumber = (raw: string): number =>
+    parseFloat(raw.replace(/,/g, ''));
 
   // Trailing amount: "Eggs, chicken 210", "Eggs, chicken: 210", "Eggs, chicken - 210", "210 MVR", "210/-"
   const trailingMatch = trimmed.match(
@@ -46,15 +64,4 @@ export function parseSmartLine(line: string): { items: string; amount: number } 
   }
 
   return null;
-}
-export function getMaldivesMonthKey(date: Date = new Date()): string {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Indian/Maldives',
-    year: 'numeric',
-    month: '2-digit',
-  });
-  const parts = formatter.formatToParts(date);
-  const year = parts.find((p) => p.type === 'year')?.value;
-  const month = parts.find((p) => p.type === 'month')?.value;
-  return `${year}-${month}`;
 }
