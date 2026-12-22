@@ -22,6 +22,8 @@ import {
   RotateCcw,
   TrendingUp,
   Settings,
+  Copy,
+  AlertTriangle,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 
@@ -239,6 +241,14 @@ export default function HomeKartApp() {
   const [showTrashModal, setShowTrashModal] = useState(false);
   const [trashedEntries, setTrashedEntries] = useState<Entry[]>([]);
   const [loadingTrash, setLoadingTrash] = useState(false);
+  const [trashFilterMonth, setTrashFilterMonth] = useState<string>('ALL');
+  const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Duplicate warning, error banner & export copy feedback
+  const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [copiedFormat, setCopiedFormat] = useState<'text' | 'csv' | null>(null);
 
   // 6-Month Trends state (single-query /api/trends)
   const [trendMonths, setTrendMonths] = useState<TrendMonthData[]>([]);
@@ -334,7 +344,11 @@ export default function HomeKartApp() {
     try {
       const res = await fetch('/api/entries?trash=true', { cache: 'no-store' });
       const json = await res.json();
-      if (res.ok && Array.isArray(json.entries)) {
+      if (!res.ok) {
+        setErrorBanner(json.error || 'Could not load Recycle Bin.');
+        return;
+      }
+      if (Array.isArray(json.entries)) {
         setTrashedEntries(
           json.entries.map((row: Entry) => ({
             ...row,
@@ -342,8 +356,8 @@ export default function HomeKartApp() {
           }))
         );
       }
-    } catch (e) {
-      console.error('Failed to fetch trash', e);
+    } catch {
+      setErrorBanner('Offline or unreachable while loading Recycle Bin.');
     } finally {
       setLoadingTrash(false);
     }
@@ -360,13 +374,16 @@ export default function HomeKartApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, restore: true }),
       });
-      if (res.ok) {
-        setTrashedEntries((prev) => prev.filter((item) => item.id !== id));
-        await fetchEntries();
-        fetchTrends(monthKey);
+      if (!res.ok) {
+        setErrorBanner('Failed to restore entry.');
+        return;
       }
-    } catch (err) {
-      console.error('Restore failed', err);
+      setErrorBanner(null);
+      setTrashedEntries((prev) => prev.filter((item) => item.id !== id));
+      await fetchEntries();
+      fetchTrends(monthKey);
+    } catch {
+      setErrorBanner('Offline or unreachable while restoring entry.');
     }
   };
 
@@ -376,11 +393,15 @@ export default function HomeKartApp() {
         `/api/entries?id=${encodeURIComponent(id)}&permanent=true`,
         { method: 'DELETE' }
       );
-      if (res.ok) {
-        setTrashedEntries((prev) => prev.filter((item) => item.id !== id));
+      if (!res.ok) {
+        setErrorBanner('Failed to permanently delete entry.');
+        return;
       }
-    } catch (err) {
-      console.error('Permanent delete failed', err);
+      setErrorBanner(null);
+      setConfirmDeleteId(null);
+      setTrashedEntries((prev) => prev.filter((item) => item.id !== id));
+    } catch {
+      setErrorBanner('Offline or unreachable while deleting entry.');
     }
   };
 
@@ -389,11 +410,15 @@ export default function HomeKartApp() {
       const res = await fetch('/api/entries?empty_trash=true', {
         method: 'DELETE',
       });
-      if (res.ok) {
-        setTrashedEntries([]);
+      if (!res.ok) {
+        setErrorBanner('Failed to empty Recycle Bin.');
+        return;
       }
-    } catch (err) {
-      console.error('Empty trash failed', err);
+      setErrorBanner(null);
+      setConfirmEmptyTrash(false);
+      setTrashedEntries([]);
+    } catch {
+      setErrorBanner('Offline or unreachable while emptying Recycle Bin.');
     }
   };
 
@@ -409,12 +434,45 @@ export default function HomeKartApp() {
     });
   };
 
+  const findDuplicateEntry = (items: string, amount: number) => {
+    const normItems = items.trim().toLowerCase();
+    return entries.find(
+      (e) => e.items.trim().toLowerCase() === normItems && Number(e.amount) === Number(amount)
+    );
+  };
+
+  const handleCopyExport = async (format: 'text' | 'csv') => {
+    const content =
+      format === 'csv'
+        ? [
+            'Index,Items,Amount,Month',
+            ...entries.map(
+              (e, idx) =>
+                `${idx + 1},"${e.items.replace(/"/g, '""')}",${Number(e.amount)},${e.month_key}`
+            ),
+          ].join('\n')
+        : [
+            `HOMEKART — ${formatMonthLabel(monthKey)}`,
+            ...entries.map((e, idx) => `${idx + 1}. ${e.items} — ${e.amount.toLocaleString()}`),
+            `Total: ${totalAmount.toLocaleString()}`,
+          ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedFormat(format);
+      setTimeout(() => setCopiedFormat(null), 2000);
+    } catch {
+      setErrorBanner('Could not copy to clipboard.');
+    }
+  };
+
   const fetchEntries = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
       const json = await res.json();
-      if (res.ok && Array.isArray(json.entries)) {
+      if (!res.ok) { setErrorBanner(json.error || 'Failed to load entries.'); }
+      if (res.ok && Array.isArray(json.entries)) { setErrorBanner(null);
         const normalized = json.entries.map((row: Entry) => ({
           ...row,
           amount: Number(row.amount),
@@ -548,6 +606,13 @@ export default function HomeKartApp() {
     const parsed = parseSmartLine(quickInput);
     if (!parsed) return;
 
+    const dup = findDuplicateEntry(parsed.items, parsed.amount);
+    if (dup) {
+      setDuplicateWarning(`Possible duplicate in ${formatMonthLabel(monthKey)}: "${dup.items}" (${dup.amount.toLocaleString()})`);
+    } else {
+      setDuplicateWarning(null);
+    }
+
     setQuickInput('');
     try {
       const res = await fetch('/api/entries', {
@@ -578,6 +643,15 @@ export default function HomeKartApp() {
 
   const handleBulkPaste = async () => {
     const lines = pasteText.split(/\r?\n/);
+    const dupCount = lines
+      .map((l) => parseSmartLine(l))
+      .filter((p): p is { items: string; amount: number } => Boolean(p && findDuplicateEntry(p.items, p.amount)))
+      .length;
+    if (dupCount > 0) {
+      setDuplicateWarning(`${dupCount} pasted ${dupCount === 1 ? 'line matches' : 'lines match'} an existing entry this month.`);
+    } else {
+      setDuplicateWarning(null);
+    }
     try {
       const res = await fetch('/api/entries', {
         method: 'POST',
@@ -891,6 +965,8 @@ export default function HomeKartApp() {
                 <button
                   onClick={() => {
                     fetchTrash();
+                    setConfirmDeleteId(null);
+                    setConfirmEmptyTrash(false);
                     setShowTrashModal(true);
                   }}
                   className="relative text-slate-400 hover:text-emerald-400 transition"
@@ -1035,6 +1111,25 @@ export default function HomeKartApp() {
       {/* TAB 1: Compact Entry, Search, Staples & List */}
       {tab === 'log' && (
         <main className="flex-1 px-3 pt-3">
+          {errorBanner && (
+            <div className="mb-2 flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 text-rose-800 text-xs px-3 py-2 rounded-lg">
+              <span>{errorBanner}</span>
+              <button type="button" onClick={() => setErrorBanner(null)} className="text-rose-500 hover:text-rose-700">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+          {duplicateWarning && (
+            <div className="mb-2 flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-2 rounded-lg">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                <span className="truncate">{duplicateWarning}</span>
+              </span>
+              <button type="button" onClick={() => setDuplicateWarning(null)} className="text-amber-600 hover:text-amber-800 shrink-0">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           {/* Compact Smart Input */}
           <form onSubmit={handleQuickAdd} className="flex gap-1.5 mb-2">
             <input
@@ -1444,11 +1539,31 @@ export default function HomeKartApp() {
           <button
             onClick={handleShareOrDownloadImage}
             disabled={isExporting || entries.length === 0}
-            className="w-full mb-3.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            className="w-full mb-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition"
           >
             <Share className="w-4 h-4" />
             {isExporting ? 'Generating Image...' : 'Save to iPhone Photos / Share'}
           </button>
+          <div className="grid grid-cols-2 gap-1.5 mb-3.5">
+            <button
+              type="button"
+              onClick={() => handleCopyExport('text')}
+              disabled={entries.length === 0}
+              className="py-2 px-3 rounded-xl bg-white border border-slate-300 disabled:opacity-40 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              {copiedFormat === 'text' ? 'Copied Text' : 'Copy Text'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCopyExport('csv')}
+              disabled={entries.length === 0}
+              className="py-2 px-3 rounded-xl bg-white border border-slate-300 disabled:opacity-40 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              {copiedFormat === 'csv' ? 'Copied CSV' : 'Copy CSV'}
+            </button>
+          </div>
 
           {/* Outer Framed Export Canvas (full width with crisp outer border margin) */}
           <div
@@ -1585,6 +1700,8 @@ export default function HomeKartApp() {
                 onClick={() => {
                   setShowSettingsModal(false);
                   fetchTrash();
+                  setConfirmDeleteId(null);
+                  setConfirmEmptyTrash(false);
                   setShowTrashModal(true);
                 }}
                 className="w-full py-2 px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
@@ -1647,66 +1764,113 @@ export default function HomeKartApp() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-xs text-slate-500 mb-3">
+            <p className="text-xs text-slate-500 mb-2">
               Deleted entries are excluded from monthly totals, budgets, and
               6-month trends.
             </p>
+
+            {/* Month Filter */}
+            <div className="flex items-center gap-1.5 mb-2.5">
+              <select
+                value={trashFilterMonth}
+                onChange={(e) => setTrashFilterMonth(e.target.value)}
+                className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 bg-white"
+              >
+                <option value="ALL">All months</option>
+                {Array.from(new Set(trashedEntries.map((e) => e.month_key))).map((mk) => (
+                  <option key={mk} value={mk}>
+                    {formatMonthLabel(mk)}
+                  </option>
+                ))}
+              </select>
+              {trashFilterMonth !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setTrashFilterMonth('ALL')}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-600"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
 
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
               {loadingTrash ? (
                 <div className="py-8 text-center text-xs text-slate-400">
                   Loading deleted entries...
                 </div>
-              ) : trashedEntries.length === 0 ? (
+              ) : trashedEntries.filter((e) => trashFilterMonth === 'ALL' || e.month_key === trashFilterMonth).length === 0 ? (
                 <div className="py-10 text-center text-xs text-slate-400">
                   Recycle Bin is empty.
                 </div>
               ) : (
-                trashedEntries.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-2.5 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-slate-800 truncate">
-                        {item.items}
-                      </p>
-                      <p className="text-[11px] text-slate-400 tabular-nums">
-                        {item.month_key} • {item.amount.toLocaleString()}
-                      </p>
+                trashedEntries
+                  .filter((e) => trashFilterMonth === 'ALL' || e.month_key === trashFilterMonth)
+                  .map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-slate-800 truncate">
+                          {item.items}
+                        </p>
+                        <p className="text-[11px] text-slate-400 tabular-nums">
+                          {item.month_key} • {item.amount.toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreEntry(item.id)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Restore
+                        </button>
+                        {confirmDeleteId === item.id ? (
+                          <button
+                            type="button"
+                            onClick={() => handlePermanentDelete(item.id)}
+                            className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold"
+                          >
+                            Confirm
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            title="Delete forever"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleRestoreEntry(item.id)}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        Restore
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handlePermanentDelete(item.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        title="Delete forever"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  ))
               )}
             </div>
 
             <div className="flex gap-2 mt-3">
               {trashedEntries.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleEmptyTrash}
-                  className="flex-1 py-2.5 rounded-xl border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                >
-                  Empty Bin
-                </button>
+                confirmEmptyTrash ? (
+                  <button
+                    type="button"
+                    onClick={handleEmptyTrash}
+                    className="flex-1 py-2.5 rounded-xl bg-rose-600 text-xs font-semibold text-white"
+                  >
+                    Confirm Empty Bin
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmEmptyTrash(true)}
+                    className="flex-1 py-2.5 rounded-xl border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  >
+                    Empty Bin
+                  </button>
+                )
               )}
               <button
                 type="button"
