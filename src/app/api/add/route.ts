@@ -1,21 +1,23 @@
 import { NextResponse } from 'next/server';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
 import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 
 async function saveEntry(rawEntry: string | null, secret: string | null, monthKeyParam?: string | null) {
   const expectedSecret = process.env.SHORTCUT_API_SECRET;
   if (expectedSecret && secret !== expectedSecret) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
   }
 
   if (!rawEntry || typeof rawEntry !== 'string') {
-    return NextResponse.json({ error: 'Missing entry text' }, { status: 400 });
+    return NextResponse.json({ error: 'Missing entry text' }, { status: 400, headers: NO_STORE });
   }
 
   const parsed = parseSmartLine(rawEntry);
   if (!parsed) {
     return NextResponse.json(
       { error: 'Format must end with price, e.g. "Eggs, chicken 210"' },
-      { status: 400 }
+      { status: 400, headers: NO_STORE }
     );
   }
 
@@ -29,7 +31,7 @@ async function saveEntry(rawEntry: string | null, secret: string | null, monthKe
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE });
   }
 
   return NextResponse.json({
@@ -55,6 +57,6 @@ export async function POST(request: Request) {
     const body = await request.json();
     return saveEntry(body?.entry, apiKey, body?.month_key);
   } catch {
-    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid request' }, { status: 400, headers: NO_STORE });
   }
 }
