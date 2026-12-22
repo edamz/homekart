@@ -16,20 +16,34 @@ export function getSupabaseAdmin() {
 export function parseSmartLine(line: string): { items: string; amount: number } | null {
   const trimmed = line.trim();
   if (!trimmed) return null;
-  const match = trimmed.match(/^(.*?)[\s:-]+(\d+(?:\.\d+)?)$/);
-  if (!match) return null;
-  const items = match[1].replace(/[,\.\s]+$/, '').trim();
-  const amount = parseFloat(match[2]);
-  if (!items || isNaN(amount)) return null;
-  return { items, amount };
-}
 
-export function getMaldivesMonthKey(): string {
-  const now = new Date();
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Indian/Maldives',
-    year: 'numeric',
-    month: '2-digit',
-  });
-  return formatter.format(now);
+  const cleanNumber = (raw: string): number => parseFloat(raw.replace(/,/g, ''));
+
+  // Trailing amount: "Eggs, chicken 210", "Eggs, chicken: 210", "Eggs, chicken - 210", "210 MVR", "210/-"
+  const trailingMatch = trimmed.match(
+    /^(.*?)(?:[\s:\-–—]+|(?:\s*(?:mvr|rf|usd|\$)))?(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:mvr|rf|usd|\$)|\s*\/-)?$/i
+  );
+  if (trailingMatch) {
+    const items = trailingMatch[1]
+      .replace(/[,\.\s:\-–—]+$/, '')
+      .replace(/^(?:mvr|rf|usd|\$)\s*/i, '')
+      .trim();
+    const amount = cleanNumber(trailingMatch[2]);
+    if (items && !isNaN(amount)) return { items, amount };
+  }
+
+  // Leading amount: "210 Eggs, chicken", "MVR 210 Eggs, chicken", "210 - Eggs, chicken"
+  const leadingMatch = trimmed.match(
+    /^(?:(?:mvr|rf|usd|\$)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:mvr|rf|usd|\$)|\s*\/-)?[\s:\-–—]+(.+)$/i
+  );
+  if (leadingMatch) {
+    const amount = cleanNumber(leadingMatch[1]);
+    const items = leadingMatch[2]
+      .replace(/^(?:mvr|rf|usd|\$)\s*/i, '')
+      .replace(/[,\.\s]+$/, '')
+      .trim();
+    if (items && !isNaN(amount)) return { items, amount };
+  }
+
+  return null;
 }
