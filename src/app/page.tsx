@@ -21,6 +21,7 @@ import {
   ArrowDown,
   RotateCcw,
   TrendingUp,
+  Settings,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 
@@ -227,11 +228,17 @@ export default function HomeKartApp() {
   const [isExporting, setIsExporting] = useState(false);
   const [exportTheme, setExportTheme] = useState<ExportThemeKey>('emerald');
 
-  // Cross-device Monthly Budget state (synced via /api/settings)
+  // Cross-device Monthly Budget & Settings state
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
-  const [showBudgetModal, setShowBudgetModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
+  const [autoHideBinIcon, setAutoHideBinIcon] = useState<boolean>(false);
+
+  // Recycle Bin state
+  const [showTrashModal, setShowTrashModal] = useState(false);
+  const [trashedEntries, setTrashedEntries] = useState<Entry[]>([]);
+  const [loadingTrash, setLoadingTrash] = useState(false);
 
   // 6-Month Trends state (single-query /api/trends)
   const [trendMonths, setTrendMonths] = useState<TrendMonthData[]>([]);
@@ -256,6 +263,10 @@ export default function HomeKartApp() {
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
       if (savedTheme && EXPORT_THEMES[savedTheme]) {
         setExportTheme(savedTheme);
+      }
+      const savedAutoHide = localStorage.getItem('homekart_autohide_bin');
+      if (savedAutoHide === 'true') {
+        setAutoHideBinIcon(true);
       }
     } catch {
       // Ignore storage errors
@@ -317,6 +328,86 @@ export default function HomeKartApp() {
   useEffect(() => {
     fetchTrends(monthKey);
   }, [monthKey, fetchTrends]);
+
+  const fetchTrash = useCallback(async () => {
+    setLoadingTrash(true);
+    try {
+      const res = await fetch('/api/entries?trash=true', { cache: 'no-store' });
+      const json = await res.json();
+      if (res.ok && Array.isArray(json.entries)) {
+        setTrashedEntries(
+          json.entries.map((row: Entry) => ({
+            ...row,
+            amount: Number(row.amount),
+          }))
+        );
+      }
+    } catch (e) {
+      console.error('Failed to fetch trash', e);
+    } finally {
+      setLoadingTrash(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchTrash();
+  }, [fetchTrash]);
+
+  const handleRestoreEntry = async (id: string) => {
+    try {
+      const res = await fetch('/api/entries', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, restore: true }),
+      });
+      if (res.ok) {
+        setTrashedEntries((prev) => prev.filter((item) => item.id !== id));
+        await fetchEntries();
+        fetchTrends(monthKey);
+      }
+    } catch (err) {
+      console.error('Restore failed', err);
+    }
+  };
+
+  const handlePermanentDelete = async (id: string) => {
+    try {
+      const res = await fetch(
+        `/api/entries?id=${encodeURIComponent(id)}&permanent=true`,
+        { method: 'DELETE' }
+      );
+      if (res.ok) {
+        setTrashedEntries((prev) => prev.filter((item) => item.id !== id));
+      }
+    } catch (err) {
+      console.error('Permanent delete failed', err);
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    try {
+      const res = await fetch('/api/entries?empty_trash=true', {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setTrashedEntries([]);
+      }
+    } catch (err) {
+      console.error('Empty trash failed', err);
+    }
+  };
+
+  const toggleAutoHideBin = () => {
+    setAutoHideBinIcon((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('homekart_autohide_bin', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
@@ -640,6 +731,7 @@ export default function HomeKartApp() {
       await fetch(`/api/entries?id=${encodeURIComponent(entry.id)}`, {
         method: 'DELETE',
       });
+      fetchTrash();
       fetchTrends(monthKey);
     } catch (err) {
       console.error('Delete failed', err);
@@ -696,7 +788,7 @@ export default function HomeKartApp() {
       if (res.ok) {
         lastBudgetRef.current = cleanVal;
         setMonthlyBudget(cleanVal);
-        setShowBudgetModal(false);
+        setShowSettingsModal(false);
       }
     } catch (err) {
       console.error('Failed to save budget', err);
@@ -787,13 +879,31 @@ export default function HomeKartApp() {
               <button
                 onClick={() => {
                   setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
-                  setShowBudgetModal(true);
+                  fetchTrash();
+                  setShowSettingsModal(true);
                 }}
                 className="text-slate-400 hover:text-emerald-400 transition"
-                title="Set Monthly Budget"
+                title="Settings"
               >
-                <Target className="w-3.5 h-3.5" />
+                <Settings className="w-3.5 h-3.5" />
               </button>
+              {(!autoHideBinIcon || trashedEntries.length > 0) && (
+                <button
+                  onClick={() => {
+                    fetchTrash();
+                    setShowTrashModal(true);
+                  }}
+                  className="relative text-slate-400 hover:text-emerald-400 transition"
+                  title="Recycle Bin"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {trashedEntries.length > 0 && (
+                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-bold flex items-center justify-center leading-none">
+                      {trashedEntries.length}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
             {/* One-Tap Month Switcher (< Month >) */}
@@ -1408,54 +1518,205 @@ export default function HomeKartApp() {
         </div>
       )}
 
-      {/* Cross-Device Monthly Budget Modal */}
-      {showBudgetModal && (
+      {/* Settings Modal */}
+      {showSettingsModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
           <form
             onSubmit={saveBudget}
-            className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl"
+            className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-4"
           >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">Settings</h2>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Monthly Budget
+              </label>
+              <p className="text-[11px] text-slate-500 mb-2">
+                Synced across your iPhone and PC. Leave blank or 0 to hide the
+                budget bar.
+              </p>
+              <input
+                type="number"
+                inputMode="decimal"
+                value={budgetInput}
+                onChange={(e) => setBudgetInput(e.target.value)}
+                placeholder="e.g. 3000"
+                className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="block text-xs font-bold text-slate-700">
+                    Recycle Bin Icon
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Auto-hide when empty
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleAutoHideBin}
+                  aria-pressed={autoHideBinIcon}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                    autoHideBinIcon ? 'bg-emerald-600' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                      autoHideBinIcon ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  fetchTrash();
+                  setShowTrashModal(true);
+                }}
+                className="w-full py-2 px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Open Recycle Bin ({trashedEntries.length})
+              </button>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100">
+              <span className="block text-xs font-bold text-slate-700 mb-2">
+                Default Export Theme
+              </span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
+                  const item = EXPORT_THEMES[key];
+                  const active = exportTheme === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleSelectTheme(key)}
+                      className={`py-1.5 px-1 rounded-full text-[11px] font-semibold border transition ${
+                        active
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {item.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingBudget}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold shadow"
+            >
+              {savingBudget ? 'Saving...' : 'Save Settings'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Recycle Bin Modal */}
+      {showTrashModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+          <div className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl max-h-[80vh] flex flex-col">
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-base font-bold text-slate-900">
-                Monthly Grocery Budget
+                Recycle Bin ({trashedEntries.length})
               </h2>
               <button
                 type="button"
-                onClick={() => setShowBudgetModal(false)}
+                onClick={() => setShowTrashModal(false)}
                 className="p-1 text-slate-400 hover:text-slate-600"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <p className="text-xs text-slate-500 mb-3">
-              Synced across your iPhone and PC. Leave blank or 0 to hide the
-              budget bar.
+              Deleted entries are excluded from monthly totals, budgets, and
+              6-month trends.
             </p>
-            <input
-              type="number"
-              inputMode="decimal"
-              value={budgetInput}
-              onChange={(e) => setBudgetInput(e.target.value)}
-              placeholder="e.g. 3000"
-              className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
-            />
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              {loadingTrash ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  Loading deleted entries...
+                </div>
+              ) : trashedEntries.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  Recycle Bin is empty.
+                </div>
+              ) : (
+                trashedEntries.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-slate-800 truncate">
+                        {item.items}
+                      </p>
+                      <p className="text-[11px] text-slate-400 tabular-nums">
+                        {item.month_key} • {item.amount.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleRestoreEntry(item.id)}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Restore
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePermanentDelete(item.id)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        title="Delete forever"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
             <div className="flex gap-2 mt-3">
+              {trashedEntries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleEmptyTrash}
+                  className="flex-1 py-2.5 rounded-xl border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                >
+                  Empty Bin
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setShowBudgetModal(false)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
+                onClick={() => setShowTrashModal(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold"
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={savingBudget}
-                className="flex-1 py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold shadow"
-              >
-                {savingBudget ? 'Saving...' : 'Save Budget'}
+                Close
               </button>
             </div>
-          </form>
+          </div>
         </div>
       )}
 
