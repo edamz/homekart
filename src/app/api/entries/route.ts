@@ -42,8 +42,8 @@ export async function GET(req: NextRequest) {
       .select('*')
       .eq('month_key', monthKey)
       .is('deleted_at', null)
-      .order('entry_date', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false });
+      .order('entry_date', { ascending: true, nullsFirst: true })
+      .order('created_at', { ascending: true });
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
