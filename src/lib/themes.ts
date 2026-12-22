@@ -1,4 +1,5 @@
 export type ExportTheme = 'emerald' | 'classic' | 'midnight' | 'receipt';
+export type ThemeId = ExportTheme;
 
 export interface ThemeConfig {
   label: string;
@@ -98,3 +99,74 @@ export const THEME_CONFIG: Record<ExportTheme, ThemeConfig> = {
     footerAmount: 'py-2.5 px-2.5 text-right font-black text-sm tabular-nums',
   },
 };
+
+export interface ExportThemeSummary {
+  id: ExportTheme;
+  name: string;
+  label: string;
+  dot: string;
+  containerClass: string;
+  headerClass: string;
+  cardClass: string;
+  textClass: string;
+  mutedTextClass: string;
+  accentClass: string;
+  footerClass: string;
+}
+
+export const EXPORT_THEMES: Record<ExportTheme, ExportThemeSummary> = {
+  emerald: {
+    id: 'emerald',
+    name: 'Emerald',
+    label: THEME_CONFIG.emerald.label,
+    dot: THEME_CONFIG.emerald.dot,
+    containerClass: 'bg-emerald-50 border-2 border-emerald-200 text-emerald-950 rounded-2xl p-6',
+    headerClass: 'border-b border-emerald-200 pb-4 mb-4',
+    cardClass: 'bg-white border border-emerald-100 rounded-xl p-4 shadow-sm',
+    textClass: 'text-emerald-950',
+    mutedTextClass: 'text-emerald-700',
+    accentClass: 'text-emerald-600',
+    footerClass: 'border-t border-emerald-200 pt-3 mt-4 text-emerald-700 text-xs',
+  },
+  classic: {
+    id: 'classic',
+    name: 'Classic',
+    label: THEME_CONFIG.classic.label,
+    dot: THEME_CONFIG.classic.dot,
+    containerClass: 'bg-white border-2 border-slate-200 text-slate-900 rounded-2xl p-6',
+    headerClass: 'border-b border-slate-200 pb-4 mb-4',
+    cardClass: 'bg-slate-50 border border-slate-200 rounded-xl p-4',
+    textClass: 'text-slate-900',
+    mutedTextClass: 'text-slate-500',
+    accentClass: 'text-slate-800',
+    footerClass: 'border-t border-slate-200 pt-3 mt-4 text-slate-500 text-xs',
+  },
+  midnight: {
+    id: 'midnight',
+    name: 'Midnight',
+    label: THEME_CONFIG.midnight.label,
+    dot: THEME_CONFIG.midnight.dot,
+    containerClass: 'bg-slate-950 border-2 border-slate-800 text-slate-100 rounded-2xl p-6',
+    headerClass: 'border-b border-slate-800 pb-4 mb-4',
+    cardClass: 'bg-slate-900 border border-slate-800 rounded-xl p-4',
+    textClass: 'text-slate-100',
+    mutedTextClass: 'text-slate-400',
+    accentClass: 'text-indigo-400',
+    footerClass: 'border-t border-slate-800 pt-3 mt-4 text-slate-400 text-xs',
+  },
+  receipt: {
+    id: 'receipt',
+    name: 'Receipt',
+    label: THEME_CONFIG.receipt.label,
+    dot: THEME_CONFIG.receipt.dot,
+    containerClass: 'bg-stone-50 border-2 border-dashed border-stone-400 text-stone-900 rounded-none p-6 font-mono',
+    headerClass: 'border-b border-dashed border-stone-400 pb-4 mb-4 text-center',
+    cardClass: 'bg-transparent border-b border-dotted border-stone-300 py-2',
+    textClass: 'text-stone-900',
+    mutedTextClass: 'text-stone-600',
+    accentClass: 'text-stone-950 font-bold',
+    footerClass: 'border-t border-dashed border-stone-400 pt-3 mt-4 text-stone-600 text-xs text-center',
+  },
+};
+
+export const THEME_LIST: ExportThemeSummary[] = Object.values(EXPORT_THEMES);
