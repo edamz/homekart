@@ -1,312 +1,250 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { toPng } from 'html-to-image';
+import React, { useCallback, useEffect, useState } from 'react';
+import { EXPORT_THEMES, THEME_LIST, type ThemeId } from '@/lib/themes';
+import TrendsTab from '@/components/TrendsTab';
 import {
-  Plus,
-  Trash2,
-  Edit3,
-  Check,
-  X,
-  Share,
-  ClipboardPaste,
-  FileSpreadsheet,
-  List,
-  RefreshCw,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  Target,
-  ArrowUp,
-  ArrowDown,
-  RotateCcw,
-  BarChart3,
-  TrendingUp,
-  TrendingDown,
-  Palette,
-} from 'lucide-react';
-import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
-import { ExportTheme, THEME_CONFIG } from '@/lib/themes';
-import { TrendsTab } from '@/components/TrendsTab';
-import { TrashModal, BudgetModal, PasteModal } from '@/components/Modals';
+  BudgetModal,
+  BulkPasteModal,
+  RecycleBinModal,
+  type EntryItem,
+} from '@/components/Modals';
 
-interface Entry {
-  id: string;
-  month_key: string;
-  items: string;
-  amount: number;
-  created_at?: string;
-  deleted_at?: string | null;
-}
+export default function HomePage() {
+  const [activeTab, setActiveTab] = useState<'list' | 'trends'>('list');
+  const [entries, setEntries] = useState<EntryItem[]>([]);
+  const [deletedEntries, setDeletedEntries] = useState<EntryItem[]>([]);
+  const [budget, setBudget] = useState<number>(5000);
+  const [themeId, setThemeId] = useState<ThemeId>('emerald');
 
-function formatMonthLabel(monthKey: string) {
-  const [year, month] = monthKey.split('-').map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
-}
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
 
-function formatShortMonth(monthKey: string) {
-  const [year, month] = monthKey.split('-').map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString('en-US', {
-    month: 'short',
-  });
-}
+  const [binOpen, setBinOpen] = useState(false);
+  const [budgetOpen, setBudgetOpen] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
 
-function shiftMonthKey(monthKey: string, delta: number): string {
-  const [year, month] = monthKey.split('-').map(Number);
-  const date = new Date(year, month - 1 + delta, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
-
-export default function HomeKartApp() {
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
-  const [tab, setTab] = useState<'log' | 'trends' | 'export'>('log');
-  const [exportTheme, setExportTheme] = useState<ExportTheme>('emerald');
-
-  const [quickInput, setQuickInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const quickInputRef = useRef<HTMLInputElement>(null);
-
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editItems, setEditItems] = useState('');
-  const [editAmount, setEditAmount] = useState('');
-  const [isReordering, setIsReordering] = useState(false);
-
-  const [showPasteModal, setShowPasteModal] = useState(false);
-  const [pasteText, setPasteText] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [isExporting, setIsExporting] = useState(false);
-
-  const [trashEntries, setTrashEntries] = useState<Entry[]>([]);
-  const [showTrashModal, setShowTrashModal] = useState(false);
-  const [trashBusyId, setTrashBusyId] = useState<string | null>(null);
-
-  const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
-  const [showBudgetModal, setShowBudgetModal] = useState(false);
-  const [budgetInput, setBudgetInput] = useState('');
-  const [savingBudget, setSavingBudget] = useState(false);
-
-  const [trendTotals, setTrendTotals] = useState<
-    Record<string, { total: number; count: number }>
-  >({});
-  const [loadingTrends, setLoadingTrends] = useState(false);
-
-  const [deletedBackup, setDeletedBackup] = useState<{
-    entry: Entry;
-    index: number;
-  } | null>(null);
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const lastEntriesSigRef = useRef<string>('');
-  const lastBudgetRef = useRef<number>(0);
-  const lastTrashSigRef = useRef<string>('');
-  const exportCardRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    try {
-      const savedTheme = localStorage.getItem('homekart_export_theme') as ExportTheme | null;
-      if (savedTheme && THEME_CONFIG[savedTheme]) setExportTheme(savedTheme);
-    } catch {}
+  const loadEntries = useCallback(async () => {
+    const res = await fetch('/api/entries?includeDeleted=true', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const all: EntryItem[] = data.entries || [];
+    setEntries(all.filter((e) => !e.deleted_at));
+    setDeletedEntries(all.filter((e) => Boolean(e.deleted_at)));
   }, []);
 
-  const handleSelectTheme = (theme: ExportTheme) => {
-    setExportTheme(theme);
-    try {
-      localStorage.setItem('homekart_export_theme', theme);
-    } catch {}
+  useEffect(() => {
+    loadEntries();
+  }, [loadEntries]);
+
+  const handleAddEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    await fetch('/api/entries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title.trim(), amount: parseFloat(amount) || 0 }),
+    });
+    setTitle('');
+    setAmount('');
+    await loadEntries();
   };
 
-  const buildSig = (list: Entry[]) =>
-    list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}`).join('|');
+  const handleSoftDelete = async (id: string) => {
+    await fetch(`/api/entries?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await loadEntries();
+  };
 
-  const fetchBudget = useCallback(async () => {
-    try {
-      const res = await fetch('/api/settings');
-      const json = await res.json();
-      if (res.ok && typeof json.monthly_budget === 'number') {
-        lastBudgetRef.current = json.monthly_budget;
-        setMonthlyBudget(json.monthly_budget);
-      }
-    } catch {}
-  }, []);
+  const handleRestore = async (id: string) => {
+    await fetch('/api/entries', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, action: 'restore' }),
+    });
+    await loadEntries();
+  };
 
-  const fetchTrash = useCallback(async (force = false) => {
-    try {
-      const res = await fetch('/api/entries?trash=true');
-      const json = await res.json();
-      if (res.ok && Array.isArray(json.entries)) {
-        const norm: Entry[] = json.entries.map((r: Entry) => ({
-          ...r,
-          amount: Number(r.amount),
-        }));
-        const sig = buildSig(norm);
-        if (force || sig !== lastTrashSigRef.current) {
-          lastTrashSigRef.current = sig;
-          setTrashEntries(norm);
-        }
-      }
-    } catch {}
-  }, []);
+  const handleBulkImport = async (items: Array<{ title: string; amount: number; category: string }>) => {
+    await fetch('/api/entries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+    });
+    await loadEntries();
+  };
 
-  const fetchTrends = useCallback(async (targetMonth: string) => {
-    setLoadingTrends(true);
-    try {
-      const res = await fetch(`/api/trends?month=${encodeURIComponent(targetMonth)}`);
-      const json = await res.json();
-      if (res.ok && json.totals) setTrendTotals(json.totals);
-    } catch {} finally {
-      setLoadingTrends(false);
-    }
-  }, []);
+  const totalSpent = entries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const theme = EXPORT_THEMES[themeId];
 
-  const fetchEntries = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
-      const json = await res.json();
-      if (res.ok && Array.isArray(json.entries)) {
-        const norm: Entry[] = json.entries.map((r: Entry) => ({
-          ...r,
-          amount: Number(r.amount),
-        }));
-        lastEntriesSigRef.current = buildSig(norm);
-        setEntries(norm);
-      }
-    } catch (e) {
-      console.error('Failed to fetch entries', e);
-    } finally {
-      setLoading(false);
-    }
-  }, [monthKey]);
+  return (
+    <main className="min-h-screen bg-slate-50 py-8 px-4">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">HomeKart</h1>
+            <p className="text-xs text-slate-500">Household expense & list manager</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setPasteOpen(true)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Bulk Paste
+            </button>
+            <button
+              onClick={() => setBudgetOpen(true)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Budget: MVR {budget.toFixed(0)}
+            </button>
+            <button
+              onClick={() => setBinOpen(true)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Recycle Bin ({deletedEntries.length})
+            </button>
+          </div>
+        </header>
 
-  const silentRefresh = useCallback(async () => {
-    if (editingId || isReordering) return;
-    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        <div className="flex gap-2 border-b border-slate-200 pb-2">
+          <button
+            onClick={() => setActiveTab('list')}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${
+              activeTab === 'list' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            Entries
+          </button>
+          <button
+            onClick={() => setActiveTab('trends')}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${
+              activeTab === 'trends' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            6-Month Trends
+          </button>
+        </div>
 
-    try {
-      const [eRes, sRes, tRes] = await Promise.all([
-        fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`),
-        fetch('/api/settings'),
-        fetch('/api/entries?trash=true'),
-      ]);
+        {activeTab === 'list' ? (
+          <div className="space-y-6">
+            <form onSubmit={handleAddEntry} className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                placeholder="Item name"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                required
+              />
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Amount"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-32 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+              >
+                Add
+              </button>
+            </form>
 
-      let changed = false;
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">Export Frame Theme</span>
+              <div className="flex gap-1.5">
+                {THEME_LIST.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => setThemeId(t.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-medium border ${
+                      themeId === t.id
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-      if (eRes.ok) {
-        const json = await eRes.json();
-        if (Array.isArray(json.entries)) {
-          const norm: Entry[] = json.entries.map((r: Entry) => ({
-            ...r,
-            amount: Number(r.amount),
-          }));
-          const sig = buildSig(norm);
-          if (sig !== lastEntriesSigRef.current) {
-            lastEntriesSigRef.current = sig;
-            setEntries(norm);
-            changed = true;
-          }
-        }
-      }
+            <section className={theme.containerClass}>
+              <div className={`flex items-center justify-between ${theme.headerClass}`}>
+                <div>
+                  <h2 className="text-lg font-bold">HomeKart Summary</h2>
+                  <p className={`text-xs ${theme.mutedTextClass}`}>{entries.length} active items</p>
+                </div>
+                <div className="text-right">
+                  <p className={`text-lg font-bold ${theme.accentClass}`}>MVR {totalSpent.toFixed(2)}</p>
+                  <p className={`text-xs ${theme.mutedTextClass}`}>
+                    of MVR {budget.toFixed(2)} budget
+                  </p>
+                </div>
+              </div>
 
-      if (sRes.ok) {
-        const sJson = await sRes.json();
-        if (
-          typeof sJson.monthly_budget === 'number' &&
-          sJson.monthly_budget !== lastBudgetRef.current
-        ) {
-          lastBudgetRef.current = sJson.monthly_budget;
-          setMonthlyBudget(sJson.monthly_budget);
-        }
-      }
+              <div className="space-y-2">
+                {entries.length === 0 ? (
+                  <p className={`text-center py-6 text-sm ${theme.mutedTextClass}`}>
+                    No entries yet. Add one above or use Bulk Paste.
+                  </p>
+                ) : (
+                  entries.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className={`flex items-center justify-between ${theme.cardClass}`}
+                    >
+                      <div>
+                        <p className={`text-sm font-medium ${theme.textClass}`}>{entry.title}</p>
+                        <p className={`text-xs ${theme.mutedTextClass}`}>
+                          {new Date(entry.created_at).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className={`text-sm font-semibold ${theme.accentClass}`}>
+                          MVR {Number(entry.amount).toFixed(2)}
+                        </span>
+                        <button
+                          onClick={() => handleSoftDelete(entry.id)}
+                          className="text-xs text-rose-500 hover:text-rose-700"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
 
-      if (tRes.ok) {
-        const tJson = await tRes.json();
-        if (Array.isArray(tJson.entries)) {
-          const normTrash: Entry[] = tJson.entries.map((r: Entry) => ({
-            ...r,
-            amount: Number(r.amount),
-          }));
-          const tSig = buildSig(normTrash);
-          if (tSig !== lastTrashSigRef.current) {
-            lastTrashSigRef.current = tSig;
-            setTrashEntries(normTrash);
-          }
-        }
-      }
+              <div className={theme.footerClass}>
+                Generated with HomeKart • {theme.name} theme
+              </div>
+            </section>
+          </div>
+        ) : (
+          <TrendsTab currency="MVR" />
+        )}
+      </div>
 
-      if (changed) fetchTrends(monthKey);
-    } catch {}
-  }, [monthKey, editingId, isReordering, fetchTrends]);
-
-  useEffect(() => {
-    fetchEntries();
-    fetchBudget();
-    fetchTrends(monthKey);
-    fetchTrash(true);
-  }, [fetchEntries, fetchBudget, fetchTrends, fetchTrash, monthKey]);
-
-  useEffect(() => {
-    const onVis = () => {
-      if (document.visibilityState === 'visible') silentRefresh();
-    };
-    document.addEventListener('visibilitychange', onVis);
-    const interval = setInterval(silentRefresh, 10000);
-    return () => {
-      document.removeEventListener('visibilitychange', onVis);
-      clearInterval(interval);
-    };
-  }, [silentRefresh]);
-
-  const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
-
-  useEffect(() => {
-    setTrendTotals((prev) => ({
-      ...prev,
-      [monthKey]: { total: totalAmount, count: entries.length },
-    }));
-  }, [monthKey, totalAmount, entries.length]);
-
-  const prevMonthKey = useMemo(() => shiftMonthKey(monthKey, -1), [monthKey]);
-  const prevMonthStats = trendTotals[prevMonthKey] || { total: 0, count: 0 };
-  const monthDiff = totalAmount - prevMonthStats.total;
-  const monthDiffPercent =
-    prevMonthStats.total > 0
-      ? Math.round((Math.abs(monthDiff) / prevMonthStats.total) * 100)
-      : null;
-
-  const last6MonthKeys = useMemo(
-    () => [-5, -4, -3, -2, -1, 0].map((o) => shiftMonthKey(monthKey, o)),
-    [monthKey]
+      <RecycleBinModal
+        open={binOpen}
+        onClose={() => setBinOpen(false)}
+        deletedEntries={deletedEntries}
+        onRestore={handleRestore}
+      />
+      <BudgetModal
+        open={budgetOpen}
+        onClose={() => setBudgetOpen(false)}
+        currentBudget={budget}
+        onSave={setBudget}
+      />
+      <BulkPasteModal
+        open={pasteOpen}
+        onClose={() => setPasteOpen(false)}
+        onImport={handleBulkImport}
+      />
+    </main>
   );
-
-  const maxTrendTotal = useMemo(
-    () => Math.max(0, ...last6MonthKeys.map((k) => trendTotals[k]?.total || 0)),
-    [last6MonthKeys, trendTotals]
-  );
-
-  const sixMonthAverage = useMemo(() => {
-    const active = last6MonthKeys.map((k) => trendTotals[k]?.total || 0).filter((v) => v > 0);
-    return active.length ? Math.round(active.reduce((a, b) => a + b, 0) / active.length) : 0;
-  }, [last6MonthKeys, trendTotals]);
-
-  const filteredEntries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return q ? entries.filter((e) => e.items.toLowerCase().includes(q)) : entries;
-  }, [entries, searchQuery]);
-
-  const filteredTotal = useMemo(
-    () => filteredEntries.reduce((sum, i) => sum + i.amount, 0),
-    [filteredEntries]
-  );
-
-  const frequentStaples = useMemo(() => {
-    const counts = new Map<string, { label: string; count: number }>();
-    for (const entry of entries) {
-      const parts = entry.items
-        .split(/[,&+/]/)
-        .map((s) => s.trim())
-        .filter((s) => s.length >= 2 && s.length <= 22);
-      for (const part of parts) {
+}
