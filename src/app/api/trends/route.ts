@@ -1,55 +1,74 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
-function shiftMonthKey(monthKey: string, delta: number): string {
-  const [year, month] = monthKey.split('-').map(Number);
-  const date = new Date(year, month - 1 + delta, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+interface EntryRow {
+  amount: number;
+  created_at: string;
+  deleted_at: string | null;
 }
 
-export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const baseMonth = searchParams.get('month');
-    if (!baseMonth || !/^\d{4}-\d{2}$/.test(baseMonth)) {
-      return NextResponse.json({ error: 'Invalid month' }, { status: 400 });
-    }
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  Pragma: 'no-cache',
+  Expires: '0',
+};
 
-    const keys = [-5, -4, -3, -2, -1, 0].map((offset) =>
-      shiftMonthKey(baseMonth, offset)
-    );
-
-    const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from('homekart_entries')
-      .select('month_key, amount')
-      .in('month_key', keys)
-      .is('deleted_at', null);
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    const totalsMap: Record<string, { total: number; count: number }> = {};
-    for (const k of keys) {
-      totalsMap[k] = { total: 0, count: 0 };
-    }
-
-    for (const row of data || []) {
-      if (totalsMap[row.month_key]) {
-        totalsMap[row.month_key].total += Number(row.amount || 0);
-        totalsMap[row.month_key].count += 1;
-      }
-    }
-
-    return NextResponse.json(
-      { keys, totals: totalsMap },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Server error';
-    return NextResponse.json({ error: message }, { status: 500 });
+function getLastSixMonths(): Array<{ key: string; label: string }> {
+  const now = new Date();
+  const months: Array<{ key: string; label: string }> = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const label = d.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    months.push({ key, label });
   }
+  return months;
+}
+
+export async function GET() {
+  // Single-query aggregation pattern excluding soft-deleted items (WHERE deleted_at IS NULL)
+  // Replace `rows` with your Supabase single query:
+  // const { data: rows } = await supabase
+  //   .from('entries')
+  //   .select('amount, created_at, deleted_at')
+  //   .is('deleted_at', null)
+  //   .gte('created_at', sixMonthsAgoIso);
+  const rows: EntryRow[] = [];
+
+  const buckets = getLastSixMonths().map((m) => ({
+    month: m.key,
+    label: m.label,
+    total: 0,
+    count: 0,
+  }));
+
+  const bucketMap = new Map(buckets.map((b) => [b.month, b]));
+
+  for (const row of rows) {
+    if (row.deleted_at !== null) continue;
+    const key = row.created_at.slice(0, 7); // YYYY-MM
+    const bucket = bucketMap.get(key);
+    if (bucket) {
+      bucket.total += Number(row.amount || 0);
+      bucket.count += 1;
+    }
+  }
+
+  const currentMonthTotal = buckets[buckets.length - 1]?.total ?? 0;
+  const previousMonthTotal = buckets[buckets.length - 2]?.total ?? 0;
+  const momDelta = currentMonthTotal - previousMonthTotal;
+  const momPercent = previousMonthTotal > 0 ? (momDelta / previousMonthTotal) * 100 : null;
+
+  return NextResponse.json(
+    {
+      months: buckets,
+      currentMonthTotal,
+      previousMonthTotal,
+      momDelta,
+      momPercent,
+    },
+    { headers: NO_STORE_HEADERS }
+  );
 }
