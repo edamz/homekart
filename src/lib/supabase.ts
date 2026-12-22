@@ -28,6 +28,20 @@ export function getMaldivesMonthKey(date: Date = new Date()): string {
   return `${year}-${month}`;
 }
 
+export function getMaldivesDateKey(date: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Indian/Maldives',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const parts = formatter.formatToParts(date);
+  const year = parts.find((p) => p.type === 'year')?.value;
+  const month = parts.find((p) => p.type === 'month')?.value;
+  const day = parts.find((p) => p.type === 'day')?.value;
+  return `${year}-${month}-${day}`;
+}
+
 export function parseSmartLine(
   line: string
 ): { items: string; amount: number } | null {
@@ -37,7 +51,6 @@ export function parseSmartLine(
   const cleanNumber = (raw: string): number =>
     parseFloat(raw.replace(/,/g, ''));
 
-  // Trailing amount: "Eggs, chicken 210", "Eggs, chicken: 210", "Eggs, chicken - 210", "210 MVR", "210/-"
   const trailingMatch = trimmed.match(
     /^(.*?)(?:[\s:\-–—]+|(?:\s*(?:mvr|rf|usd|\$)))?(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:mvr|rf|usd|\$)|\s*\/-)?$/i
   );
@@ -50,7 +63,6 @@ export function parseSmartLine(
     if (items && !isNaN(amount)) return { items, amount };
   }
 
-  // Leading amount: "210 Eggs, chicken", "MVR 210 Eggs, chicken", "210 - Eggs, chicken"
   const leadingMatch = trimmed.match(
     /^(?:(?:mvr|rf|usd|\$)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:mvr|rf|usd|\$)|\s*\/-)?[\s:\-–—]+(.+)$/i
   );
