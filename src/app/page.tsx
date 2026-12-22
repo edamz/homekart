@@ -32,6 +32,7 @@ interface Entry {
   month_key: string;
   items: string;
   amount: number;
+  entry_date?: string | null;
   created_at?: string;
 }
 
@@ -203,6 +204,32 @@ function shiftMonthKey(monthKey: string, delta: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
+
+function formatEntryDate(iso?: string | null): string | null {
+  if (!iso) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+function formatEntryDateFull(iso?: string | null): string {
+  if (!iso) return 'Date not recorded';
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
 function getEntriesSignature(list: Entry[]): string {
   return list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}`).join('|');
 }
@@ -215,12 +242,16 @@ export default function HomeKartApp() {
   // Entry & Search state
   const [quickInput, setQuickInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchAllMonths, setSearchAllMonths] = useState(false);
+  const [allEntries, setAllEntries] = useState<Entry[]>([]);
+  const [loadingAllEntries, setLoadingAllEntries] = useState(false);
   const quickInputRef = useRef<HTMLInputElement>(null);
 
   // Edit & Reorder state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editItems, setEditItems] = useState('');
   const [editAmount, setEditAmount] = useState('');
+  const [editDate, setEditDate] = useState('');
   const [isReordering, setIsReordering] = useState(false);
 
   // Modals & UI state
@@ -535,6 +566,32 @@ export default function HomeKartApp() {
     };
   }, [silentRefresh]);
 
+
+  useEffect(() => {
+    if (!searchAllMonths) return;
+    let active = true;
+    setLoadingAllEntries(true);
+    fetch('/api/entries?all=true', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((json) => {
+        if (active && Array.isArray(json.entries)) {
+          setAllEntries(
+            json.entries.map((row: Entry) => ({
+              ...row,
+              amount: Number(row.amount),
+            }))
+          );
+        }
+      })
+      .catch(() => setErrorBanner('Could not load all months for search.'))
+      .finally(() => {
+        if (active) setLoadingAllEntries(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [searchAllMonths, entries.length]);
+
   const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
 
   // Previous month comparison derived from trendMonths
@@ -550,12 +607,37 @@ export default function HomeKartApp() {
       ? Math.round((monthDiff / prevMonthData.total) * 100)
       : null;
 
-  // Filtered entries for instant item search
+  // Filtered entries for instant item & date search (active month or all months)
+  const searchPool = searchAllMonths && allEntries.length > 0 ? allEntries : entries;
+
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return entries;
-    return entries.filter((entry) => entry.items.toLowerCase().includes(q));
-  }, [entries, searchQuery]);
+    return searchPool
+      .filter((entry) => {
+        const shortDate = formatEntryDate(entry.entry_date)?.toLowerCase() ?? '';
+        const fullDate = formatEntryDateFull(entry.entry_date).toLowerCase();
+        return (
+          entry.items.toLowerCase().includes(q) ||
+          String(entry.amount).includes(q) ||
+          entry.month_key.toLowerCase().includes(q) ||
+          (entry.entry_date ?? '').includes(q) ||
+          shortDate.includes(q) ||
+          fullDate.includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const da = a.entry_date ?? '';
+        const db = b.entry_date ?? '';
+        if (da !== db) return db.localeCompare(da);
+        return b.month_key.localeCompare(a.month_key);
+      });
+  }, [entries, allEntries, searchAllMonths, searchQuery]);
+
+  const lastBoughtMatch = useMemo(() => {
+    if (!searchQuery.trim() || filteredEntries.length === 0) return null;
+    return filteredEntries[0];
+  }, [searchQuery, filteredEntries]);
 
   const filteredTotal = useMemo(
     () => filteredEntries.reduce((sum, item) => sum + item.amount, 0),
@@ -687,6 +769,7 @@ export default function HomeKartApp() {
     setEditingId(entry.id);
     setEditItems(entry.items);
     setEditAmount(String(entry.amount));
+    setEditDate(entry.entry_date ?? '');
   };
 
   const saveEdit = async (id: string) => {
@@ -697,12 +780,12 @@ export default function HomeKartApp() {
       const res = await fetch('/api/entries', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, items: editItems.trim(), amount: num }),
+        body: JSON.stringify({ id, items: editItems.trim(), amount: num, entry_date: editDate || null }),
       });
       if (res.ok) {
         setEntries((prev) => {
           const next = prev.map((item) =>
-            item.id === id ? { ...item, items: editItems.trim(), amount: num } : item
+            item.id === id ? { ...item, items: editItems.trim(), amount: num, entry_date: editDate || null } : item
           );
           lastEntriesSigRef.current = getEntriesSignature(next);
           return next;
@@ -1174,25 +1257,54 @@ export default function HomeKartApp() {
             </div>
           )}
 
-          {/* Instant Item Search Bar */}
-          {entries.length > 0 && (
-            <div className="relative mb-2.5">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search items (e.g. chicken, eggs)..."
-                className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+          {/* Instant Item & Date Search Bar */}
+          {(entries.length > 0 || searchAllMonths) && (
+            <div className="flex items-center gap-1.5 mb-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search items or date (e.g. eggs, Dec 18)..."
+                  className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSearchAllMonths((prev) => !prev)}
+                className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                  searchAllMonths
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-white text-slate-500 border-slate-200 hover:text-slate-700'
+                }`}
+              >
+                All mo
+              </button>
+            </div>
+          )}
+
+          {/* Last Bought Callout */}
+          {lastBoughtMatch && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs px-3 py-1.5 rounded-lg mb-2 font-medium">
+              {loadingAllEntries ? (
+                'Searching all months...'
+              ) : (
+                <>
+                  Last &ldquo;{searchQuery.trim()}&rdquo;:{' '}
+                  <strong>{lastBoughtMatch.amount.toLocaleString()}</strong> on{' '}
+                  <strong>{formatEntryDateFull(lastBoughtMatch.entry_date)}</strong> (
+                  {lastBoughtMatch.month_key})
+                </>
               )}
             </div>
           )}
@@ -1203,6 +1315,7 @@ export default function HomeKartApp() {
               <span>
                 Found <strong>{filteredEntries.length}</strong>{' '}
                 {filteredEntries.length === 1 ? 'trip' : 'trips'}
+                {searchAllMonths ? ' (all months)' : ''}
               </span>
               <span className="font-bold tabular-nums">
                 Subtotal: {filteredTotal.toLocaleString()}
@@ -1264,6 +1377,13 @@ export default function HomeKartApp() {
                             placeholder="Amount"
                             className="w-24 min-w-0 bg-white border border-emerald-500 rounded-md px-2 py-1.5 text-base font-semibold text-slate-900 tabular-nums focus:outline-none"
                           />
+                          <input
+                            type="date"
+                            value={editDate}
+                            onChange={(e) => setEditDate(e.target.value)}
+                            aria-label="Entry date"
+                            className="min-w-0 bg-white border border-emerald-500 rounded-md px-2 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none"
+                          />
                           <div className="flex items-center gap-1 shrink-0">
                             {!isSearching && (
                               <>
@@ -1317,6 +1437,11 @@ export default function HomeKartApp() {
                           className="min-w-0 flex-1 pt-0.5 text-sm text-slate-800 leading-snug break-words cursor-pointer"
                         >
                           {entry.items}
+                          {entry.entry_date && (
+                            <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-500 align-middle">
+                              {formatEntryDate(entry.entry_date)}
+                            </span>
+                          )}
                         </div>
                         <div
                           onClick={() => startEdit(entry)}
