@@ -25,12 +25,18 @@ export default function HomePage() {
   const [pasteOpen, setPasteOpen] = useState(false);
 
   const loadEntries = useCallback(async () => {
-    const res = await fetch('/api/entries?includeDeleted=true', { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
-    const all: EntryItem[] = data.entries || [];
-    setEntries(all.filter((e) => !e.deleted_at));
-    setDeletedEntries(all.filter((e) => Boolean(e.deleted_at)));
+    const [activeRes, trashRes] = await Promise.all([
+      fetch('/api/entries', { cache: 'no-store' }),
+      fetch('/api/entries?trashed=true', { cache: 'no-store' }),
+    ]);
+    if (activeRes.ok) {
+      const data = await activeRes.json();
+      setEntries(data.entries || []);
+    }
+    if (trashRes.ok) {
+      const data = await trashRes.json();
+      setDeletedEntries(data.entries || []);
+    }
   }, []);
 
   useEffect(() => {
