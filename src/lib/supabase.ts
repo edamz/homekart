@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+no import { createClient } from '@supabase/supabase-js';
 
 export function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -46,4 +46,15 @@ export function parseSmartLine(line: string): { items: string; amount: number } 
   }
 
   return null;
+}
+export function getMaldivesMonthKey(date: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Indian/Maldives',
+    year: 'numeric',
+    month: '2-digit',
+  });
+  const parts = formatter.formatToParts(date);
+  const year = parts.find((p) => p.type === 'year')?.value;
+  const month = parts.find((p) => p.type === 'month')?.value;
+  return `${year}-${month}`;
 }
