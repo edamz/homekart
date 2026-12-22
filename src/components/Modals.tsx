@@ -1,121 +1,84 @@
 'use client';
 
-import React from 'react';
-import { Trash2, RotateCcw, X } from 'lucide-react';
+import React, { useState } from 'react';
 
-export interface ModalEntry {
+export interface EntryItem {
   id: string;
-  month_key: string;
-  items: string;
+  title: string;
   amount: number;
+  category?: string;
+  created_at: string;
+  deleted_at?: string | null;
 }
 
-interface TrashModalProps {
+interface RecycleBinModalProps {
   open: boolean;
-  entries: ModalEntry[];
-  busyId: string | null;
-  formatMonthLabel: (k: string) => string;
   onClose: () => void;
-  onRestore: (entry: ModalEntry) => void;
-  onPermanentDelete: (id: string) => void;
-  onEmptyTrash: () => void;
+  deletedEntries: EntryItem[];
+  onRestore: (id: string) => Promise<void>;
+  currency?: string;
 }
 
-export function TrashModal({
+export function RecycleBinModal({
   open,
-  entries,
-  busyId,
-  formatMonthLabel,
   onClose,
+  deletedEntries,
   onRestore,
-  onPermanentDelete,
-  onEmptyTrash,
-}: TrashModalProps) {
+  currency = 'MVR',
+}: RecycleBinModalProps) {
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
   if (!open) return null;
+
+  const handleRestore = async (id: string) => {
+    setRestoringId(id);
+    try {
+      await onRestore(id);
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
-      <div className="bg-white w-full max-w-lg rounded-2xl p-4 shadow-2xl max-h-[82vh] flex flex-col">
-        <div className="flex items-center justify-between pb-2.5 border-b border-slate-200">
-          <div className="flex items-center gap-2">
-            <Trash2 className="w-4 h-4 text-rose-600" />
-            <h2 className="text-base font-bold text-slate-900">
-              Recycle Bin ({entries.length})
-            </h2>
-          </div>
-          <div className="flex items-center gap-2">
-            {entries.length > 0 && (
-              <button
-                type="button"
-                onClick={onEmptyTrash}
-                disabled={busyId === 'ALL'}
-                className="text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200"
-              >
-                {busyId === 'ALL' ? 'Clearing...' : 'Empty Bin'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1 text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl overflow-hidden">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <h2 className="text-base font-semibold text-slate-900">Recycle Bin</h2>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 text-sm font-medium"
+          >
+            Close
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-3">
-          {entries.length === 0 ? (
-            <div className="text-center py-10 px-4">
-              <p className="text-sm font-medium text-slate-500">Recycle Bin is empty</p>
-              <p className="text-xs text-slate-400 mt-1">
-                Deleted entries appear here so you can restore them anytime.
-              </p>
-            </div>
+        <div className="max-h-96 overflow-y-auto p-5 space-y-3">
+          {deletedEntries.length === 0 ? (
+            <p className="text-center text-sm text-slate-500 py-8">
+              Recycle Bin is empty.
+            </p>
           ) : (
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-              {entries.map((item) => {
-                const busy = busyId === item.id;
-                return (
-                  <div
-                    key={item.id}
-                    className="p-2.5 flex items-center justify-between gap-2 bg-white"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-slate-800 truncate">
-                        {item.items}
-                      </div>
-                      <div className="text-[11px] text-slate-400 flex items-center gap-2">
-                        <span className="font-bold text-slate-600 tabular-nums">
-                          {item.amount.toLocaleString()}
-                        </span>
-                        <span>•</span>
-                        <span>{formatMonthLabel(item.month_key)}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onRestore(item)}
-                        disabled={busy}
-                        className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg active:scale-95 transition"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        Restore
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onPermanentDelete(item.id)}
-                        disabled={busy}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 border border-slate-200 rounded-lg"
-                        title="Delete Forever"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            deletedEntries.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between rounded-xl border border-slate-200 p-3"
+              >
+                <div>
+                  <p className="text-sm font-medium text-slate-900">{item.title}</p>
+                  <p className="text-xs text-slate-500">
+                    {currency} {Number(item.amount).toFixed(2)}
+                    {item.category ? ` • ${item.category}` : ''}
+                  </p>
+                </div>
+                <button
+                  disabled={restoringId === item.id}
+                  onClick={() => handleRestore(item.id)}
+                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {restoringId === item.id ? 'Restoring...' : 'Restore'}
+                </button>
+              </div>
+            ))
           )}
         </div>
       </div>
@@ -125,125 +88,173 @@ export function TrashModal({
 
 interface BudgetModalProps {
   open: boolean;
-  value: string;
-  saving: boolean;
-  onChange: (val: string) => void;
   onClose: () => void;
-  onSubmit: (e: React.FormEvent) => void;
+  currentBudget: number;
+  onSave: (budget: number) => void;
+  currency?: string;
 }
 
 export function BudgetModal({
   open,
-  value,
-  saving,
-  onChange,
   onClose,
-  onSubmit,
+  currentBudget,
+  onSave,
+  currency = 'MVR',
 }: BudgetModalProps) {
+  const [value, setValue] = useState(String(currentBudget));
+
   if (!open) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseFloat(value);
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+      onSave(parsed);
+      onClose();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <form
-        onSubmit={onSubmit}
-        className="bg-white w-full max-w-lg rounded-2xl p-4 shadow-2xl"
+        onSubmit={handleSubmit}
+        className="w-full max-w-sm rounded-2xl bg-white shadow-xl overflow-hidden"
       >
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-base font-bold text-slate-900">Monthly Grocery Budget</h2>
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <h2 className="text-base font-semibold text-slate-900">Monthly Budget</h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-slate-400 hover:text-slate-600"
+            className="text-slate-400 hover:text-slate-600 text-sm font-medium"
           >
-            <X className="w-5 h-5" />
+            Close
           </button>
         </div>
-        <p className="text-xs text-slate-500 mb-3">
-          Synced across your phone and PC (leave blank or 0 to hide).
-        </p>
-        <input
-          type="number"
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="e.g. 3000"
-          className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
-        />
-        <div className="flex gap-2 mt-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="flex-1 py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold shadow"
-          >
-            {saving ? 'Saving...' : 'Save Budget'}
-          </button>
+
+        <div className="p-5 space-y-4">
+          <label className="block text-sm font-medium text-slate-700">
+            Budget Limit ({currency})
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              required
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+            >
+              Save Budget
+            </button>
+          </div>
         </div>
       </form>
     </div>
   );
 }
 
-interface PasteModalProps {
+interface BulkPasteModalProps {
   open: boolean;
-  value: string;
-  onChange: (val: string) => void;
   onClose: () => void;
-  onImport: () => void;
+  onImport: (items: Array<{ title: string; amount: number; category: string }>) => Promise<void>;
 }
 
-export function PasteModal({
-  open,
-  value,
-  onChange,
-  onClose,
-  onImport,
-}: PasteModalProps) {
+export function BulkPasteModal({ open, onClose, onImport }: BulkPasteModalProps) {
+  const [rawText, setRawText] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
   if (!open) return null;
+
+  const parseLines = (text: string) => {
+    return text
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^[-•*\s]+/, '').trim())
+      .filter(Boolean)
+      .map((line) => {
+        // Supports formats like "Milk 35", "Milk - 35.50", "Eggs: 120"
+        const match = line.match(/^(.*?)[\s:-]+(\d+(?:\.\d{1,2})?)\s*$/);
+        if (match) {
+          return {
+            title: match[1].trim(),
+            amount: parseFloat(match[2]),
+            category: 'General',
+          };
+        }
+        return {
+          title: line,
+          amount: 0,
+          category: 'General',
+        };
+      });
+  };
+
+  const handleImport = async () => {
+    const items = parseLines(rawText);
+    if (items.length === 0) return;
+    setSubmitting(true);
+    try {
+      await onImport(items);
+      setRawText('');
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
-      <div className="bg-white w-full max-w-lg rounded-2xl p-4 shadow-2xl">
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-base font-bold text-slate-900">Paste from Apple Notes</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl overflow-hidden">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <h2 className="text-base font-semibold text-slate-900">Apple Notes Bulk Paste</h2>
           <button
-            type="button"
             onClick={onClose}
-            className="p-1 text-slate-400 hover:text-slate-600"
+            className="text-slate-400 hover:text-slate-600 text-sm font-medium"
           >
-            <X className="w-5 h-5" />
+            Close
           </button>
         </div>
-        <p className="text-xs text-slate-500 mb-3">
-          Paste multiple lines (e.g. <code>Eggs, chicken 210</code>). Each line ending in a
-          price will be added automatically.
-        </p>
-        <textarea
-          rows={7}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={`Apples, banana, noodles 87\nHoney, yoghurt 122\nButter 40`}
-          className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
-        />
-        <div className="flex gap-2 mt-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onImport}
-            className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow"
-          >
-            Import Lines
-          </button>
+
+        <div className="p-5 space-y-4">
+          <p className="text-xs text-slate-500">
+            Paste one item per line (e.g., <code>Milk 35</code> or <code>- Rice - 120.50</code>).
+            Timestamps will be staggered automatically to preserve list order.
+          </p>
+          <textarea
+            rows={7}
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+            placeholder={"Milk 35\nEggs 65\nBread 18.50"}
+            className="w-full rounded-lg border border-slate-300 p-3 text-sm font-mono focus:border-emerald-500 focus:outline-none"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={submitting || !rawText.trim()}
+              onClick={handleImport}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {submitting ? 'Importing...' : 'Import Items'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
