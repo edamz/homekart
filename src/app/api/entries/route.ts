@@ -1,140 +1,170 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin, getMaldivesMonthKey } from '@/lib/supabase';
+import { NextResponse } from 'next/server';
+import { getSupabaseAdmin, parseSmartLine } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
-export const revalidate = 0;
 
-const NO_STORE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0',
-};
-
-export async function GET(request: NextRequest) {
+export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const monthKey = searchParams.get('month');
-    const trashed = searchParams.get('trashed') === 'true';
-
+    const isTrash = searchParams.get('trash') === 'true';
     const supabase = getSupabaseAdmin();
-    let query = supabase
-      .from('homekart_entries')
-      .select('id, month_key, items, amount, created_at, deleted_at')
-      .order('created_at', { ascending: false });
 
-    if (trashed) {
-      query = query.not('deleted_at', 'is', null);
-    } else {
-      query = query.is('deleted_at', null);
-      if (monthKey) {
-        query = query.eq('month_key', monthKey);
+    if (isTrash) {
+      const { data, error } = await supabase
+        .from('homekart_entries')
+        .select('*')
+        .not('deleted_at', 'is', null)
+        .order('deleted_at', { ascending: false })
+        .limit(50);
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
       }
+      return NextResponse.json(
+        { entries: data || [] },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
-    const { data, error } = await query;
+    const month = searchParams.get('month');
+    if (!month) {
+      return NextResponse.json({ error: 'Missing month parameter' }, { status: 400 });
+    }
+
+    const { data, error } = await supabase
+      .from('homekart_entries')
+      .select('*')
+      .eq('month_key', month)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true });
+
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ entries: data ?? [] }, { headers: NO_STORE_HEADERS });
+    return NextResponse.json(
+      { entries: data || [] },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Server error';
-    return NextResponse.json({ error: message }, { status: 500, headers: NO_STORE_HEADERS });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const defaultMonth = getMaldivesMonthKey();
-    const baseTime = Date.now();
+    const { month_key, items, amount, lines } = body;
+
+    if (!month_key) {
+      return NextResponse.json({ error: 'Missing month_key' }, { status: 400 });
+    }
+
     const supabase = getSupabaseAdmin();
 
-    // Supports both bulk paste ({ entries: [...] }) and single insert
-    const incoming: Array<{ month_key?: string; items: string; amount: number }> = Array.isArray(body.entries)
-      ? body.entries
-      : [body];
+    if (Array.isArray(lines)) {
+      const baseTime = Date.now();
+      const rows = lines
+        .map((line: string) => parseSmartLine(line))
+        .filter((parsed): parsed is { items: string; amount: number } => parsed !== null)
+        .map((parsed, idx) => ({
+          month_key,
+          items: parsed.items,
+          amount: parsed.amount,
+          created_at: new Date(baseTime + idx * 10).toISOString(),
+        }));
 
-    const rows = incoming
-      .filter((item) => item && typeof item.items === 'string' && item.items.trim())
-      .map((item, idx) => ({
-        month_key: item.month_key || body.month_key || defaultMonth,
-        items: item.items.trim(),
-        amount: Number(item.amount) || 0,
-        // Stagger timestamps by 1s to preserve original paste order
-        created_at: new Date(baseTime - idx * 1000).toISOString(),
-        deleted_at: null,
-      }));
+      if (rows.length === 0) {
+        return NextResponse.json({ entries: [] });
+      }
 
-    if (rows.length === 0) {
-      return NextResponse.json({ error: 'No valid entries provided' }, { status: 400, headers: NO_STORE_HEADERS });
+      const { data, error } = await supabase
+        .from('homekart_entries')
+        .insert(rows)
+        .select();
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      return NextResponse.json({ entries: data });
+    }
+
+    if (!items || typeof amount !== 'number' || isNaN(amount)) {
+      return NextResponse.json({ error: 'Invalid items or amount' }, { status: 400 });
     }
 
     const { data, error } = await supabase
       .from('homekart_entries')
-      .insert(rows)
-      .select('id, month_key, items, amount, created_at, deleted_at');
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
-    }
-
-    return NextResponse.json({ ok: true, created: data ?? [] }, { status: 201, headers: NO_STORE_HEADERS });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Invalid request';
-    return NextResponse.json({ error: message }, { status: 400, headers: NO_STORE_HEADERS });
-  }
-}
-
-export async function PATCH(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const { id, action, items, amount } = body as {
-      id?: string;
-      action?: 'restore' | 'update';
-      items?: string;
-      amount?: number;
-    };
-
-    if (!id) {
-      return NextResponse.json({ error: 'Missing entry id' }, { status: 400, headers: NO_STORE_HEADERS });
-    }
-
-    const supabase = getSupabaseAdmin();
-    const patch: Record<string, unknown> = {};
-
-    if (action === 'restore') {
-      patch.deleted_at = null;
-    } else {
-      if (typeof items === 'string') patch.items = items.trim();
-      if (typeof amount === 'number') patch.amount = amount;
-    }
-
-    const { data, error } = await supabase
-      .from('homekart_entries')
-      .update(patch)
-      .eq('id', id)
-      .select('id, month_key, items, amount, created_at, deleted_at')
+      .insert([{ month_key, items: items.trim(), amount }])
+      .select()
       .single();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ ok: true, entry: data }, { headers: NO_STORE_HEADERS });
+    return NextResponse.json({ entry: data });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Invalid request';
-    return NextResponse.json({ error: message }, { status: 400, headers: NO_STORE_HEADERS });
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }
 
-export async function DELETE(request: NextRequest) {
+export async function PATCH(request: Request) {
+  try {
+    const body = await request.json();
+    const { id, items, amount, restore } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: 'Missing entry id' }, { status: 400 });
+    }
+
+    const supabase = getSupabaseAdmin();
+
+    if (restore === true) {
+      const { data, error } = await supabase
+        .from('homekart_entries')
+        .update({ deleted_at: null })
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      return NextResponse.json({ entry: data });
+    }
+
+    if (!items || typeof amount !== 'number' || isNaN(amount)) {
+      return NextResponse.json({ error: 'Invalid update payload' }, { status: 400 });
+    }
+
+    const { data, error } = await supabase
+      .from('homekart_entries')
+      .update({ items: items.trim(), amount })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ entry: data });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Invalid request';
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
+
+export async function DELETE(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const permanent = searchParams.get('permanent') === 'true';
-    const emptyTrash = searchParams.get('emptyTrash') === 'true';
-
+    const emptyTrash = searchParams.get('empty_trash') === 'true';
     const supabase = getSupabaseAdmin();
 
     if (emptyTrash) {
@@ -142,14 +172,15 @@ export async function DELETE(request: NextRequest) {
         .from('homekart_entries')
         .delete()
         .not('deleted_at', 'is', null);
+
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
+        return NextResponse.json({ error: error.message }, { status: 500 });
       }
-      return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
+      return NextResponse.json({ ok: true });
     }
 
     if (!id) {
-      return NextResponse.json({ error: 'Missing entry id' }, { status: 400, headers: NO_STORE_HEADERS });
+      return NextResponse.json({ error: 'Missing entry id' }, { status: 400 });
     }
 
     if (permanent) {
@@ -157,25 +188,26 @@ export async function DELETE(request: NextRequest) {
         .from('homekart_entries')
         .delete()
         .eq('id', id);
+
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
+        return NextResponse.json({ error: error.message }, { status: 500 });
       }
-      return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
+      return NextResponse.json({ ok: true });
     }
 
-    // Soft-delete
+    // Soft-delete: move entry to Recycle Bin
     const { error } = await supabase
       .from('homekart_entries')
       .update({ deleted_at: new Date().toISOString() })
       .eq('id', id);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
+    return NextResponse.json({ ok: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Server error';
-    return NextResponse.json({ error: message }, { status: 500, headers: NO_STORE_HEADERS });
+    const message = err instanceof Error ? err.message : 'Invalid request';
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }

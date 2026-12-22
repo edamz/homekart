@@ -1,80 +1,55 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, getMaldivesMonthKey } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
-export const revalidate = 0;
 
-const NO_STORE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0',
-};
-
-function getLastSixMonthKeys(): Array<{ key: string; label: string }> {
-  const currentKey = getMaldivesMonthKey(); // YYYY-MM
-  const [y, m] = currentKey.split('-').map(Number);
-  const months: Array<{ key: string; label: string }> = [];
-
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(Date.UTC(y, m - 1 - i, 1));
-    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-    const label = d.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-    months.push({ key, label });
-  }
-
-  return months;
+function shiftMonthKey(monthKey: string, delta: number): string {
+  const [year, month] = monthKey.split('-').map(Number);
+  const date = new Date(year, month - 1 + delta, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const lastSix = getLastSixMonthKeys();
-    const keys = lastSix.map((m) => m.key);
-    const supabase = getSupabaseAdmin();
+    const { searchParams } = new URL(request.url);
+    const baseMonth = searchParams.get('month');
+    if (!baseMonth || !/^\d{4}-\d{2}$/.test(baseMonth)) {
+      return NextResponse.json({ error: 'Invalid month' }, { status: 400 });
+    }
 
-    // Single query covering all 6 months, excluding soft-deleted entries
+    const keys = [-5, -4, -3, -2, -1, 0].map((offset) =>
+      shiftMonthKey(baseMonth, offset)
+    );
+
+    const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from('homekart_entries')
       .select('month_key, amount')
-      .is('deleted_at', null)
-      .in('month_key', keys);
+      .in('month_key', keys)
+      .is('deleted_at', null);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE_HEADERS });
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    const buckets = lastSix.map((m) => ({
-      month: m.key,
-      label: m.label,
-      total: 0,
-      count: 0,
-    }));
-    const bucketMap = new Map(buckets.map((b) => [b.month, b]));
+    const totalsMap: Record<string, { total: number; count: number }> = {};
+    for (const k of keys) {
+      totalsMap[k] = { total: 0, count: 0 };
+    }
 
-    for (const row of data ?? []) {
-      const bucket = bucketMap.get(row.month_key);
-      if (bucket) {
-        bucket.total += Number(row.amount) || 0;
-        bucket.count += 1;
+    for (const row of data || []) {
+      if (totalsMap[row.month_key]) {
+        totalsMap[row.month_key].total += Number(row.amount || 0);
+        totalsMap[row.month_key].count += 1;
       }
     }
 
-    const currentMonthTotal = buckets[buckets.length - 1]?.total ?? 0;
-    const previousMonthTotal = buckets[buckets.length - 2]?.total ?? 0;
-    const momDelta = currentMonthTotal - previousMonthTotal;
-    const momPercent = previousMonthTotal > 0 ? (momDelta / previousMonthTotal) * 100 : null;
-
     return NextResponse.json(
-      {
-        months: buckets,
-        currentMonthTotal,
-        previousMonthTotal,
-        momDelta,
-        momPercent,
-      },
-      { headers: NO_STORE_HEADERS }
+      { keys, totals: totalsMap },
+      { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Server error';
-    return NextResponse.json({ error: message }, { status: 500, headers: NO_STORE_HEADERS });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
