@@ -82,7 +82,7 @@ const EXPORT_THEMES: Record<
       'bg-emerald-700 text-white font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-emerald-600 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-emerald-600 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-emerald-600 py-2 px-2.5 text-right w-24',
+    thAmount: 'border-b border-emerald-600 py-2 px-2 text-center w-16',
     trEven: 'bg-white',
     trOdd: 'bg-slate-50',
     tdIndex:
@@ -90,11 +90,11 @@ const EXPORT_THEMES: Record<
     tdItems:
       'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug',
     tdAmount:
-      'border-b border-r border-slate-300 py-1.5 px-2.5 text-right font-semibold text-slate-900 tabular-nums',
+      'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-900 tabular-nums',
     tfootRow: 'bg-slate-900 text-white font-extrabold text-sm',
     tfootLabel:
       'py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400',
-    tfootAmount: 'py-2.5 px-2.5 text-right tabular-nums text-white',
+    tfootAmount: 'py-2.5 px-2 text-center tabular-nums text-white',
   },
   classic: {
     name: 'Classic',
@@ -109,7 +109,7 @@ const EXPORT_THEMES: Record<
       'bg-slate-100 text-slate-900 font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-slate-400 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-slate-400 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-r border-slate-400 py-2 px-2.5 text-right w-24',
+    thAmount: 'border-b border-r border-slate-400 py-2 px-2 text-center w-16',
     trEven: 'bg-white',
     trOdd: 'bg-slate-50/70',
     tdIndex:
@@ -117,10 +117,10 @@ const EXPORT_THEMES: Record<
     tdItems:
       'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug',
     tdAmount:
-      'border-b border-r border-slate-300 py-1.5 px-2.5 text-right font-semibold text-slate-900 tabular-nums',
+      'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-900 tabular-nums',
     tfootRow: 'bg-slate-100 text-slate-900 font-extrabold text-sm border-t-2 border-slate-900',
     tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-slate-900',
-    tfootAmount: 'py-2.5 px-2.5 text-right tabular-nums text-slate-900',
+    tfootAmount: 'py-2.5 px-2 text-center tabular-nums text-slate-900',
   },
   midnight: {
     name: 'Midnight',
@@ -135,7 +135,7 @@ const EXPORT_THEMES: Record<
       'bg-slate-900 text-emerald-400 font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-slate-800 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-slate-800 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-r border-slate-800 py-2 px-2.5 text-right w-24',
+    thAmount: 'border-b border-r border-slate-800 py-2 px-2 text-center w-16',
     trEven: 'bg-slate-950',
     trOdd: 'bg-slate-900/50',
     tdIndex:
@@ -143,12 +143,12 @@ const EXPORT_THEMES: Record<
     tdItems:
       'border-b border-r border-slate-800 py-1.5 px-2.5 text-slate-100 font-medium leading-snug',
     tdAmount:
-      'border-b border-r border-slate-800 py-1.5 px-2.5 text-right font-semibold text-white tabular-nums',
+      'border-b border-r border-slate-800 py-1.5 px-2 text-center font-semibold text-white tabular-nums',
     tfootRow:
       'bg-slate-900 text-white font-extrabold text-sm border-t border-emerald-500/60',
     tfootLabel:
       'py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400',
-    tfootAmount: 'py-2.5 px-2.5 text-right tabular-nums text-emerald-400',
+    tfootAmount: 'py-2.5 px-2 text-center tabular-nums text-emerald-400',
   },
   receipt: {
     name: 'Receipt',
@@ -166,7 +166,7 @@ const EXPORT_THEMES: Record<
     thItems:
       'border-b border-r border-dashed border-stone-400 py-2 px-2.5 text-left',
     thAmount:
-      'border-b border-dashed border-stone-400 py-2 px-2.5 text-right w-24',
+      'border-b border-dashed border-stone-400 py-2 px-2 text-center w-16',
     trEven: 'bg-[#faf6ee]',
     trOdd: 'bg-[#f5efe4]',
     tdIndex:
@@ -174,11 +174,11 @@ const EXPORT_THEMES: Record<
     tdItems:
       'border-b border-r border-dashed border-stone-300 py-1.5 px-2.5 text-stone-900 font-medium leading-snug',
     tdAmount:
-      'border-b border-r border-dashed border-stone-300 py-1.5 px-2.5 text-right font-semibold text-stone-900 tabular-nums',
+      'border-b border-r border-dashed border-stone-300 py-1.5 px-2 text-center font-semibold text-stone-900 tabular-nums',
     tfootRow:
       'bg-[#f3ece0] text-stone-900 font-extrabold text-sm border-t border-dashed border-stone-500',
     tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-stone-800',
-    tfootAmount: 'py-2.5 px-2.5 text-right tabular-nums text-stone-900',
+    tfootAmount: 'py-2.5 px-2 text-center tabular-nums text-stone-900',
   },
 };
 
