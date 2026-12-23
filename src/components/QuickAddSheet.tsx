@@ -1,0 +1,127 @@
+'use client';
+
+import React from 'react';
+import { Plus, X, ClipboardPaste } from 'lucide-react';
+import { parseSmartLine } from '@/lib/supabase';
+
+interface QuickAddSheetProps {
+  ui: {
+    name: string;
+    btnIcon: string;
+    chip: string;
+    focusBorder: string;
+    activeText: string;
+    activeBgSoft: string;
+    activeBorderSoft: string;
+  };
+  quickInput: string;
+  setQuickInput: (v: string) => void;
+  quickInputRef: React.RefObject<HTMLInputElement | null>;
+  monthKey: string;
+  resolveQuickDate: (raw: string, monthKey: string) => { cleaned: string; entryDate: string | null };
+  quickPreview: { items: string; amount: number; dateLabel: string | null } | null;
+  frequentStaples: string[];
+  onStapleTap: (staple: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  onClose: () => void;
+  onOpenPaste: () => void;
+}
+
+export default function QuickAddSheet({
+  ui,
+  quickInput,
+  setQuickInput,
+  quickInputRef,
+  monthKey,
+  resolveQuickDate,
+  quickPreview,
+  frequentStaples,
+  onStapleTap,
+  onSubmit,
+  onClose,
+  onOpenPaste,
+}: QuickAddSheetProps) {
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 pb-6 sm:pb-4 shadow-2xl space-y-3"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto sm:hidden" />
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-slate-900">
+            Quick Add ({ui.name})
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 text-slate-400 hover:text-slate-600"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={onSubmit} className="flex gap-1.5">
+          <input
+            ref={quickInputRef}
+            type="text"
+            value={quickInput}
+            onChange={(e) => setQuickInput(e.target.value)}
+            placeholder="e.g. Eggs, chicken 210"
+            className={`min-w-0 flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none ${ui.focusBorder} shadow-sm`}
+          />
+          <button
+            type="submit"
+            disabled={!parseSmartLine(resolveQuickDate(quickInput, monthKey).cleaned)}
+            className={`shrink-0 ${ui.btnIcon} px-4 rounded-xl font-semibold flex items-center justify-center shadow-sm active:scale-95 transition`}
+            aria-label="Add item"
+          >
+            <Plus className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenPaste}
+            className="shrink-0 bg-slate-200 hover:bg-slate-300 text-slate-700 px-3.5 rounded-xl flex items-center justify-center transition"
+            title="Paste from Apple Notes"
+          >
+            <ClipboardPaste className="w-4 h-4" />
+          </button>
+        </form>
+
+        {quickPreview && (
+          <div className={`inline-flex items-center gap-1.5 ${ui.activeBgSoft} border ${ui.activeBorderSoft} ${ui.activeText} text-[11px] font-medium px-2.5 py-1 rounded-full`}>
+            <span className="font-bold">Parsed:</span>
+            <span className="truncate max-w-[180px]">{quickPreview.items}</span>
+            <span>·</span>
+            <span className="font-bold tabular-nums">{quickPreview.amount.toLocaleString()}</span>
+            {quickPreview.dateLabel && (
+              <>
+                <span>·</span>
+                <span>{quickPreview.dateLabel}</span>
+              </>
+            )}
+          </div>
+        )}
+
+        {frequentStaples.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {frequentStaples.map((staple) => (
+              <button
+                key={staple}
+                type="button"
+                onClick={() => onStapleTap(staple)}
+                className={`shrink-0 ${ui.chip} text-xs font-medium px-2.5 py-1 rounded-full active:scale-95 transition`}
+              >
+                + {staple}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
