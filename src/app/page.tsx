@@ -343,6 +343,7 @@ export default function HomeKartApp() {
   const [editDate, setEditDate] = useState('');
   const [isReordering, setIsReordering] = useState(false);
 
+  const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [loading, setLoading] = useState(true);
@@ -453,19 +454,26 @@ export default function HomeKartApp() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (showPasteModal) setShowPasteModal(false);
+        else if (showQuickAdd) setShowQuickAdd(false);
         else if (showSettingsModal) setShowSettingsModal(false);
         else if (showTrashModal) setShowTrashModal(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showPasteModal, showSettingsModal, showTrashModal]);
+  }, [showPasteModal, showQuickAdd, showSettingsModal, showTrashModal]);
 
   useEffect(() => {
     if (showSettingsModal) {
       setTimeout(() => budgetInputRef.current?.focus(), 50);
     }
   }, [showSettingsModal]);
+
+  useEffect(() => {
+    if (showQuickAdd) {
+      setTimeout(() => quickInputRef.current?.focus(), 60);
+    }
+  }, [showQuickAdd]);
 
   useEffect(() => {
     if (showPasteModal) {
@@ -868,6 +876,7 @@ export default function HomeKartApp() {
           return next;
         });
         fetchTrends(monthKey);
+        setShowQuickAdd(false);
       }
     } catch (err) {
       console.error('Add failed', err);
@@ -1457,63 +1466,6 @@ export default function HomeKartApp() {
             </div>
           )}
 
-          <form onSubmit={handleQuickAdd} className="flex gap-1.5 mb-2">
-            <input
-              ref={quickInputRef}
-              type="text"
-              value={quickInput}
-              onChange={(e) => setQuickInput(e.target.value)}
-              placeholder="e.g. Eggs, chicken 210"
-              className="min-w-0 flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 shadow-sm"
-            />
-            <button
-              type="submit"
-              disabled={!parseSmartLine(resolveQuickDate(quickInput, monthKey).cleaned)}
-              className={`shrink-0 ${ui.btnIcon} px-3.5 rounded-lg font-semibold flex items-center justify-center shadow-sm active:scale-95 transition`}
-              aria-label="Add item"
-            >
-              <Plus className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPasteModal(true)}
-              className="shrink-0 bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 rounded-lg flex items-center justify-center transition"
-              title="Paste from Apple Notes"
-            >
-              <ClipboardPaste className="w-4 h-4" />
-            </button>
-          </form>
-
-          {quickPreview && (
-            <div className="mb-2 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium px-2.5 py-1 rounded-full">
-              <span className="font-bold text-emerald-700">Parsed:</span>
-              <span className="truncate max-w-[180px]">{quickPreview.items}</span>
-              <span>·</span>
-              <span className="font-bold tabular-nums">{quickPreview.amount.toLocaleString()}</span>
-              {quickPreview.dateLabel && (
-                <>
-                  <span>·</span>
-                  <span>{quickPreview.dateLabel}</span>
-                </>
-              )}
-            </div>
-          )}
-
-          {frequentStaples.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1">
-              {frequentStaples.map((staple) => (
-                <button
-                  key={staple}
-                  type="button"
-                  onClick={() => handleStapleTap(staple)}
-                  className={`shrink-0 ${ui.chip} text-xs font-medium px-2.5 py-1 rounded-full active:scale-95 transition`}
-                >
-                  + {staple}
-                </button>
-              ))}
-            </div>
-          )}
-
           {(entries.length > 0 || searchAllMonths) && (
             <div className="flex items-center gap-1.5 mb-2">
               <div className="relative flex-1 min-w-0">
@@ -1588,7 +1540,7 @@ export default function HomeKartApp() {
                 No entries for {formatMonthLabel(monthKey)}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Type items followed by the price above, or add via your iPhone Shortcut.
+                Tap the + button below to add items, or add via your Shortcut.
               </p>
             </div>
           ) : filteredEntries.length === 0 ? (
@@ -2118,7 +2070,7 @@ export default function HomeKartApp() {
       )}
 
       {deletedBackup && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
           <span className="text-xs truncate">
             Deleted <strong>{deletedBackup.entry.items}</strong>
           </span>
@@ -2130,6 +2082,104 @@ export default function HomeKartApp() {
             <RotateCcw className="w-3.5 h-3.5" />
             Undo
           </button>
+        </div>
+      )}
+
+      {tab === 'log' && (
+        <button
+          type="button"
+          onClick={() => setShowQuickAdd(true)}
+          aria-label="Add expense"
+          className={`fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
+        >
+          <Plus className="w-7 h-7" />
+        </button>
+      )}
+
+      {showQuickAdd && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"
+          onClick={() => setShowQuickAdd(false)}
+        >
+          <div
+            className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 pb-6 sm:pb-4 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto sm:hidden" />
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">
+                Quick Add ({ui.name})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowQuickAdd(false)}
+                className="p-1 text-slate-400 hover:text-slate-600"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickAdd} className="flex gap-1.5">
+              <input
+                ref={quickInputRef}
+                type="text"
+                value={quickInput}
+                onChange={(e) => setQuickInput(e.target.value)}
+                placeholder="e.g. Eggs, chicken 210"
+                className={`min-w-0 flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none ${ui.focusBorder} shadow-sm`}
+              />
+              <button
+                type="submit"
+                disabled={!parseSmartLine(resolveQuickDate(quickInput, monthKey).cleaned)}
+                className={`shrink-0 ${ui.btnIcon} px-4 rounded-xl font-semibold flex items-center justify-center shadow-sm active:scale-95 transition`}
+                aria-label="Add item"
+              >
+                <Plus className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickAdd(false);
+                  setShowPasteModal(true);
+                }}
+                className="shrink-0 bg-slate-200 hover:bg-slate-300 text-slate-700 px-3.5 rounded-xl flex items-center justify-center transition"
+                title="Paste from Apple Notes"
+              >
+                <ClipboardPaste className="w-4 h-4" />
+              </button>
+            </form>
+
+            {quickPreview && (
+              <div className={`inline-flex items-center gap-1.5 ${ui.activeBgSoft} border ${ui.activeBorderSoft} ${ui.activeText} text-[11px] font-medium px-2.5 py-1 rounded-full`}>
+                <span className="font-bold">Parsed:</span>
+                <span className="truncate max-w-[180px]">{quickPreview.items}</span>
+                <span>·</span>
+                <span className="font-bold tabular-nums">{quickPreview.amount.toLocaleString()}</span>
+                {quickPreview.dateLabel && (
+                  <>
+                    <span>·</span>
+                    <span>{quickPreview.dateLabel}</span>
+                  </>
+                )}
+              </div>
+            )}
+
+            {frequentStaples.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {frequentStaples.map((staple) => (
+                  <button
+                    key={staple}
+                    type="button"
+                    onClick={() => handleStapleTap(staple)}
+                    className={`shrink-0 ${ui.chip} text-xs font-medium px-2.5 py-1 rounded-full active:scale-95 transition`}
+                  >
+                    + {staple}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
