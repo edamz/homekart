@@ -82,7 +82,7 @@ const EXPORT_THEMES: Record<
       'bg-emerald-700 text-white font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-emerald-600 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-emerald-600 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-emerald-600 py-2 px-2 text-center w-16',
+    thAmount: 'border-b border-emerald-600 py-2 px-2.5 text-center whitespace-nowrap w-px',
     trEven: 'bg-white',
     trOdd: 'bg-slate-50',
     tdIndex:
@@ -109,7 +109,7 @@ const EXPORT_THEMES: Record<
       'bg-slate-100 text-slate-900 font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-slate-400 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-slate-400 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-r border-slate-400 py-2 px-2 text-center w-16',
+    thAmount: 'border-b border-r border-slate-400 py-2 px-2.5 text-center whitespace-nowrap w-px',
     trEven: 'bg-white',
     trOdd: 'bg-slate-50/70',
     tdIndex:
@@ -135,7 +135,7 @@ const EXPORT_THEMES: Record<
       'bg-slate-900 text-emerald-400 font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-slate-800 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-slate-800 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-r border-slate-800 py-2 px-2 text-center w-16',
+    thAmount: 'border-b border-r border-slate-800 py-2 px-2.5 text-center whitespace-nowrap w-px',
     trEven: 'bg-slate-950',
     trOdd: 'bg-slate-900/50',
     tdIndex:
@@ -166,7 +166,7 @@ const EXPORT_THEMES: Record<
     thItems:
       'border-b border-r border-dashed border-stone-400 py-2 px-2.5 text-left',
     thAmount:
-      'border-b border-dashed border-stone-400 py-2 px-2 text-center w-16',
+      'border-b border-dashed border-stone-400 py-2 px-2.5 text-center whitespace-nowrap w-px',
     trEven: 'bg-[#faf6ee]',
     trOdd: 'bg-[#f5efe4]',
     tdIndex:
@@ -285,6 +285,8 @@ export default function HomeKartApp() {
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [exportTheme, setExportTheme] = useState<ExportThemeKey>('emerald');
+  const [showExportIndex, setShowExportIndex] = useState<boolean>(true);
+  const [showExportDates, setShowExportDates] = useState<boolean>(false);
 
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -315,6 +317,8 @@ export default function HomeKartApp() {
   const lastEntriesSigRef = useRef<string>('');
   const lastBudgetRef = useRef<number>(0);
   const exportCardRef = useRef<HTMLDivElement>(null);
+  const budgetInputRef = useRef<HTMLInputElement>(null);
+  const pasteTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     try {
@@ -367,6 +371,30 @@ export default function HomeKartApp() {
   useEffect(() => {
     fetchBudget(false);
   }, [fetchBudget]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showPasteModal) setShowPasteModal(false);
+        else if (showSettingsModal) setShowSettingsModal(false);
+        else if (showTrashModal) setShowTrashModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showPasteModal, showSettingsModal, showTrashModal]);
+
+  useEffect(() => {
+    if (showSettingsModal) {
+      setTimeout(() => budgetInputRef.current?.focus(), 50);
+    }
+  }, [showSettingsModal]);
+
+  useEffect(() => {
+    if (showPasteModal) {
+      setTimeout(() => pasteTextareaRef.current?.focus(), 50);
+    }
+  }, [showPasteModal]);
 
   const fetchTrends = useCallback(async (targetMonthKey: string) => {
     setLoadingTrends(true);
@@ -706,6 +734,18 @@ export default function HomeKartApp() {
     }
     quickInputRef.current?.focus();
   };
+
+  const quickPreview = useMemo(() => {
+    if (!quickInput.trim()) return null;
+    const { cleaned, entryDate } = resolveQuickDate(quickInput, monthKey);
+    const parsed = parseSmartLine(cleaned);
+    if (!parsed) return null;
+    return {
+      items: parsed.items,
+      amount: parsed.amount,
+      dateLabel: entryDate ? formatEntryDate(entryDate) : null,
+    };
+  }, [quickInput, monthKey]);
 
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1293,6 +1333,21 @@ export default function HomeKartApp() {
             </button>
           </form>
 
+          {quickPreview && (
+            <div className="mb-2 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium px-2.5 py-1 rounded-full">
+              <span className="font-bold text-emerald-700">Parsed:</span>
+              <span className="truncate max-w-[180px]">{quickPreview.items}</span>
+              <span>·</span>
+              <span className="font-bold tabular-nums">{quickPreview.amount.toLocaleString()}</span>
+              {quickPreview.dateLabel && (
+                <>
+                  <span>·</span>
+                  <span>{quickPreview.dateLabel}</span>
+                </>
+              )}
+            </div>
+          )}
+
           {frequentStaples.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1">
               {frequentStaples.map((staple) => (
@@ -1523,7 +1578,7 @@ export default function HomeKartApp() {
                           <button
                             type="button"
                             onClick={() => startEdit(entry)}
-                            className="shrink-0 p-1.5 text-slate-400 hover:text-slate-600"
+                            className="hidden sm:inline-flex shrink-0 p-1.5 text-slate-400 hover:text-slate-600"
                             aria-label="Edit"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -1674,6 +1729,14 @@ export default function HomeKartApp() {
                           }`}
                         >
                           {item.label}
+                          <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                            {item.count} {item.count === 1 ? 'trip' : 'trips'}
+                          </span>
+                          {monthlyBudget > 0 && item.total > monthlyBudget && (
+                            <span className="ml-1.5 text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold">
+                              Over
+                            </span>
+                          )}
                           {isSelected && (
                             <span className="ml-1.5 text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">
                               Selected
@@ -1735,6 +1798,31 @@ export default function HomeKartApp() {
             <Share className="w-4 h-4" />
             {isExporting ? 'Generating Image...' : 'Save to iPhone Photos / Share'}
           </button>
+          <div className="flex items-center gap-2 mb-2.5">
+            <button
+              type="button"
+              onClick={() => setShowExportIndex((prev) => !prev)}
+              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition ${
+                showExportIndex
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Row # {showExportIndex ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowExportDates((prev) => !prev)}
+              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition ${
+                showExportDates
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Dates {showExportDates ? 'On' : 'Off'}
+            </button>
+          </div>
+
           <div className="grid grid-cols-2 gap-1.5 mb-3.5">
             <button
               type="button"
@@ -1768,34 +1856,44 @@ export default function HomeKartApp() {
                 </div>
               </div>
 
-              <table className="w-full border-collapse text-xs">
+              <table className="w-full table-fixed border-collapse text-xs">
                 <thead>
                   <tr className={t.theadRow}>
-                    <th className={t.thIndex}>#</th>
+                    {showExportIndex && <th className={t.thIndex}>#</th>}
                     <th className={t.thItems}>Items</th>
                     <th className={t.thAmount}>Amount</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.map((entry, index) => (
-                    <tr
-                      key={entry.id}
-                      className={index % 2 === 0 ? t.trEven : t.trOdd}
-                    >
-                      <td className={t.tdIndex}>{index + 1}</td>
-                      <td className={t.tdItems}>{entry.items}</td>
-                      <td className={t.tdAmount}>
-                        {entry.amount.toLocaleString()}
-                      </td>
-                    </tr>
-                  ))}
+                  {entries.map((entry, index) => {
+                    const shortDt = showExportDates ? formatEntryDate(entry.entry_date) : null;
+                    return (
+                      <tr
+                        key={entry.id}
+                        className={index % 2 === 0 ? t.trEven : t.trOdd}
+                      >
+                        {showExportIndex && <td className={t.tdIndex}>{index + 1}</td>}
+                        <td className={t.tdItems}>
+                          {entry.items}
+                          {shortDt && (
+                            <span className="ml-1.5 text-[10px] font-normal opacity-60">
+                              {shortDt}
+                            </span>
+                          )}
+                        </td>
+                        <td className={`${t.tdAmount} whitespace-nowrap`}>
+                          {entry.amount.toLocaleString()}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
                 <tfoot>
                   <tr className={t.tfootRow}>
-                    <td colSpan={2} className={t.tfootLabel}>
+                    <td colSpan={showExportIndex ? 2 : 1} className={t.tfootLabel}>
                       Total
                     </td>
-                    <td className={t.tfootAmount}>
+                    <td className={`${t.tfootAmount} whitespace-nowrap`}>
                       {totalAmount.toLocaleString()}
                     </td>
                   </tr>
@@ -1848,6 +1946,7 @@ export default function HomeKartApp() {
                 budget bar.
               </p>
               <input
+                ref={budgetInputRef}
                 type="number"
                 inputMode="decimal"
                 value={budgetInput}
@@ -2105,6 +2204,7 @@ export default function HomeKartApp() {
               ending in a price will be added automatically.
             </p>
             <textarea
+              ref={pasteTextareaRef}
               rows={7}
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
