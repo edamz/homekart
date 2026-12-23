@@ -1,55 +1,58 @@
-import { NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { getMaldivesMonthKey } from '@/lib/supabase';
+import { parseEnvKey } from '@/lib/shortcut-auth';
 
-export const dynamic = 'force-dynamic';
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+);
 
-function shiftMonthKey(monthKey: string, delta: number): string {
-  const [year, month] = monthKey.split('-').map(Number);
-  const date = new Date(year, month - 1 + delta, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+function getLastSixMonthKeys(anchorMonthKey: string): string[] {
+  const [year, month] = anchorMonthKey.split('-').map(Number);
+  const keys: string[] = [];
+  for (let offset = -5; offset <= 0; offset += 1) {
+    const dt = new Date(Date.UTC(year, month - 1 + offset, 1));
+    keys.push(
+      `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`
+    );
+  }
+  return keys;
 }
 
-export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const baseMonth = searchParams.get('month');
-    if (!baseMonth || !/^\d{4}-\d{2}$/.test(baseMonth)) {
-      return NextResponse.json({ error: 'Invalid month' }, { status: 400 });
-    }
+export async function GET(req: NextRequest) {
+  const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
+  const anchorMonth = req.nextUrl.searchParams.get('month') || getMaldivesMonthKey();
+  const keys = getLastSixMonthKeys(anchorMonth);
 
-    const keys = [-5, -4, -3, -2, -1, 0].map((offset) =>
-      shiftMonthKey(baseMonth, offset)
-    );
+  const { data, error } = await supabase
+    .from('homekart_entries')
+    .select('month_key, amount')
+    .eq('env_key', envKey)
+    .is('deleted_at', null)
+    .in('month_key', keys);
 
-    const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from('homekart_entries')
-      .select('month_key, amount')
-      .in('month_key', keys)
-      .is('deleted_at', null);
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    const totalsMap: Record<string, { total: number; count: number }> = {};
-    for (const k of keys) {
-      totalsMap[k] = { total: 0, count: 0 };
-    }
-
-    for (const row of data || []) {
-      if (totalsMap[row.month_key]) {
-        totalsMap[row.month_key].total += Number(row.amount || 0);
-        totalsMap[row.month_key].count += 1;
-      }
-    }
-
-    return NextResponse.json(
-      { keys, totals: totalsMap },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Server error';
-    return NextResponse.json({ error: message }, { status: 500 });
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
+
+  const totals: Record<string, { total: number; count: number }> = {};
+  for (const key of keys) {
+    totals[key] = { total: 0, count: 0 };
+  }
+
+  for (const row of data ?? []) {
+    const mk = row.month_key;
+    if (!totals[mk]) {
+      totals[mk] = { total: 0, count: 0 };
+    }
+    totals[mk].total += Number(row.amount || 0);
+    totals[mk].count += 1;
+  }
+
+  return NextResponse.json({
+    env_key: envKey,
+    keys,
+    totals,
+  });
 }
