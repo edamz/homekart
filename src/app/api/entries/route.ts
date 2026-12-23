@@ -8,6 +8,22 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
+interface ParsedEntryLine {
+  items: string;
+  amount: number;
+}
+
+function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
+  if (typeof line !== 'string') return null;
+  const raw: unknown = parseSmartLine(line);
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { items?: unknown; amount?: unknown };
+  if (typeof candidate.items !== 'string') return null;
+  const amount = Number(candidate.amount);
+  if (!candidate.items.trim() || !Number.isFinite(amount)) return null;
+  return { items: candidate.items.trim(), amount };
+}
+
 export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const envKey = parseEnvKey(searchParams.get('env'));
@@ -51,11 +67,10 @@ export async function POST(req: NextRequest) {
       ? body.month_key.trim()
       : getMaldivesMonthKey();
 
-  // Bulk paste support: { lines: string[], month_key?, env_key? }
   if (Array.isArray(body.lines)) {
     const rows = body.lines
-      .map((line: unknown) => (typeof line === 'string' ? parseSmartLine(line) : null))
-      .filter((parsed): parsed is { items: string; amount: number } => Boolean(parsed))
+      .map((line: unknown) => normalizeSmartLine(line))
+      .filter((parsed): parsed is ParsedEntryLine => parsed !== null)
       .map((parsed) => ({
         env_key: envKey,
         month_key: monthKey,
@@ -80,13 +95,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ entries: data ?? [] }, { status: 201 });
   }
 
-  // Single entry or Apple Shortcut payload:
-  // Supports { items, amount, month_key?, entry_date?, env_key? } OR { text, month_key?, env_key? }
   let items = typeof body.items === 'string' ? body.items.trim() : '';
   let amount = Number(body.amount);
 
   if ((!items || !Number.isFinite(amount)) && typeof body.text === 'string') {
-    const parsed = parseSmartLine(body.text);
+    const parsed = normalizeSmartLine(body.text);
     if (parsed) {
       items = parsed.items;
       amount = parsed.amount;
