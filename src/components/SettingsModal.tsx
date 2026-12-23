@@ -21,7 +21,7 @@ interface SettingsModalProps {
   setPinInput: (v: string) => void;
   budgetInput: string;
   setBudgetInput: (v: string) => void;
-  budgetInputRef: React.RefObject<HTMLInputElement | null>;
+  budgetInputRef?: React.Ref<HTMLInputElement>;
   pinnedStaplesInput: string;
   setPinnedStaplesInput: (v: string) => void;
   autoHideBinIcon: boolean;
