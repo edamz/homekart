@@ -988,17 +988,24 @@ export default function HomeKartApp() {
       editingId === currentEntry.id && !isNaN(parsedEditAmt)
         ? parsedEditAmt
         : currentEntry.amount;
+    const activeDate =
+      editingId === currentEntry.id
+        ? editDate || null
+        : currentEntry.entry_date ?? null;
+    const targetDate = targetEntry.entry_date ?? null;
 
     const updated = [...entries];
     updated[index] = {
       ...currentEntry,
       items: targetEntry.items,
       amount: targetEntry.amount,
+      entry_date: targetDate,
     };
     updated[targetIndex] = {
       ...targetEntry,
       items: activeItems,
       amount: activeAmount,
+      entry_date: activeDate,
     };
     lastEntriesSigRef.current = getEntriesSignature(updated);
     setEntries(updated);
@@ -1007,6 +1014,7 @@ export default function HomeKartApp() {
       setEditingId(targetEntry.id);
       setEditItems(activeItems);
       setEditAmount(String(activeAmount));
+      setEditDate(activeDate ?? '');
     }
 
     try {
@@ -1018,6 +1026,7 @@ export default function HomeKartApp() {
             id: currentEntry.id,
             items: targetEntry.items,
             amount: targetEntry.amount,
+            entry_date: targetDate,
           }),
         }),
         fetch('/api/entries', {
@@ -1027,6 +1036,7 @@ export default function HomeKartApp() {
             id: targetEntry.id,
             items: activeItems,
             amount: activeAmount,
+            entry_date: activeDate,
           }),
         }),
       ]);
@@ -1156,13 +1166,13 @@ export default function HomeKartApp() {
 
       const res = await fetch(dataUrl);
       const blob = await res.blob();
-      const fileName = `HomeKart-${monthKey}.png`;
+      const fileName = `HomeKart-${ui.name}-${monthKey}.png`;
       const file = new File([blob], fileName, { type: 'image/png' });
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: `HomeKart — ${formatMonthLabel(monthKey)}`,
+          title: `HomeKart (${ui.name}) — ${formatMonthLabel(monthKey)}`,
         });
       } else {
         const link = document.createElement('a');
@@ -1265,7 +1275,7 @@ export default function HomeKartApp() {
                   fetchBudget(false);
                   fetchTrends(monthKey);
                 }}
-                className="text-slate-400 hover:text-emerald-400 transition"
+                className={`text-slate-400 transition ${envKey === 'mine' ? 'hover:text-emerald-400' : 'hover:text-violet-400'}`}
                 title="Refresh entries"
               >
                 <RefreshCw
@@ -1278,7 +1288,7 @@ export default function HomeKartApp() {
                   fetchTrash();
                   setShowSettingsModal(true);
                 }}
-                className="text-slate-400 hover:text-emerald-400 transition"
+                className={`text-slate-400 transition ${envKey === 'mine' ? 'hover:text-emerald-400' : 'hover:text-violet-400'}`}
                 title="Settings"
               >
                 <Settings className="w-3.5 h-3.5" />
@@ -1291,12 +1301,12 @@ export default function HomeKartApp() {
                     setConfirmEmptyTrash(false);
                     setShowTrashModal(true);
                   }}
-                  className="relative text-slate-400 hover:text-emerald-400 transition"
+                  className={`relative text-slate-400 transition ${envKey === 'mine' ? 'hover:text-emerald-400' : 'hover:text-violet-400'}`}
                   title="Recycle Bin"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {trashedEntries.length > 0 && (
-                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-bold flex items-center justify-center leading-none">
+                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full ${ui.bar} text-slate-950 text-[9px] font-bold flex items-center justify-center leading-none">
                       {trashedEntries.length}
                     </span>
                   )}
@@ -1475,7 +1485,7 @@ export default function HomeKartApp() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search items or date (e.g. eggs, Dec 18)..."
-                  className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}"
                 />
                 {searchQuery && (
                   <button
@@ -1493,7 +1503,7 @@ export default function HomeKartApp() {
                 title="Search across all months"
                 className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
                   searchAllMonths
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    ? `${ui.activeBgSoft} ${ui.activeText} ${ui.activeBorderSoft}`
                     : 'bg-white text-slate-500 border-slate-200 hover:text-slate-700'
                 }`}
               >
@@ -1503,7 +1513,7 @@ export default function HomeKartApp() {
           )}
 
           {lastBoughtMatch && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs px-3 py-1.5 rounded-lg mb-2 font-medium">
+            <div className={`${ui.activeBgSoft} border ${ui.activeBorderSoft} ${ui.activeText} text-xs px-3 py-1.5 rounded-lg mb-2 font-medium`}>
               {loadingAllEntries ? (
                 'Searching all months...'
               ) : (
@@ -1619,7 +1629,7 @@ export default function HomeKartApp() {
                             swipingId === entry.id ? 'none' : 'transform 180ms ease-out',
                         }}
                         className={`relative z-10 p-2.5 flex items-start gap-2 ${
-                          editingId === entry.id ? 'bg-emerald-50/60' : 'bg-white'
+                          editingId === entry.id ? `${ui.activeBgSoft}` : 'bg-white'
                         }`}
                       >
                       <span className="w-6 shrink-0 pt-1 text-center text-xs font-bold text-slate-400 tabular-nums">
@@ -1634,7 +1644,7 @@ export default function HomeKartApp() {
                             onChange={(e) => setEditItems(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
                             placeholder="Items"
-                            className="w-full min-w-0 bg-white border border-emerald-500 rounded-md px-2.5 py-1.5 text-base text-slate-900 focus:outline-none"
+                            className={`w-full min-w-0 bg-white border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2.5 py-1.5 text-base text-slate-900 focus:outline-none`}
                           />
                           <div className="flex items-center justify-between gap-1.5 flex-wrap">
                             <input
@@ -1644,14 +1654,14 @@ export default function HomeKartApp() {
                               onChange={(e) => setEditAmount(e.target.value)}
                               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
                               placeholder="Amount"
-                              className="w-24 min-w-0 bg-white border border-emerald-500 rounded-md px-2 py-1.5 text-base font-semibold text-slate-900 tabular-nums focus:outline-none"
+                              className={`w-24 min-w-0 bg-white border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-base font-semibold text-slate-900 tabular-nums focus:outline-none`}
                             />
                             <input
                               type="date"
                               value={editDate}
                               onChange={(e) => setEditDate(e.target.value)}
                               aria-label="Entry date"
-                              className="min-w-0 bg-white border border-emerald-500 rounded-md px-2 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none"
+                              className={`min-w-0 bg-white border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none`}
                             />
                             <div className="flex items-center gap-1 shrink-0">
                               {!isSearching && (
@@ -1682,7 +1692,7 @@ export default function HomeKartApp() {
                                 type="button"
                                 onClick={() => saveEdit(entry.id)}
                                 disabled={isReordering}
-                                className="flex items-center gap-1 bg-emerald-600 disabled:opacity-50 text-white px-2.5 py-1.5 rounded-md text-xs font-semibold shadow-sm active:scale-95"
+                                className={`flex items-center gap-1 ${ui.btnPrimary} disabled:opacity-50 px-2.5 py-1.5 rounded-md text-xs font-semibold shadow-sm active:scale-95`}
                                 aria-label="Save"
                               >
                                 <Check className="w-4 h-4" />
@@ -1711,7 +1721,7 @@ export default function HomeKartApp() {
                           {(searchAllMonths && isSearching || formattedShortDate) && (
                             <div className="shrink-0 pt-1 flex items-center gap-1">
                               {searchAllMonths && isSearching && (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-bold text-emerald-700 uppercase leading-none">
+                                <span className={`px-1.5 py-0.5 rounded ${ui.activeBgSoft} border ${ui.activeBorderSoft} text-[9px] font-bold ${ui.activeText} uppercase leading-none`}>
                                   {formatShortMonth(entry.month_key)}
                                 </span>
                               )}
@@ -1722,7 +1732,7 @@ export default function HomeKartApp() {
                                     e.stopPropagation();
                                     setSearchQuery(formattedShortDate);
                                   }}
-                                  className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 text-[10px] font-semibold text-slate-500 hover:text-emerald-700 leading-none transition"
+                                  className={`px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-500 leading-none transition ${envKey === 'mine' ? 'hover:bg-emerald-100 hover:text-emerald-700' : 'hover:bg-violet-100 hover:text-violet-700'}`}
                                   title="Tap to filter by this date"
                                 >
                                   {formattedShortDate}
@@ -1890,7 +1900,7 @@ export default function HomeKartApp() {
                       <div className="flex items-center justify-between text-xs mb-1">
                         <span
                           className={`font-semibold ${
-                            isSelected ? 'text-emerald-700' : 'text-slate-700'
+                            isSelected ? ui.activeText : 'text-slate-700'
                           }`}
                         >
                           {item.label}
@@ -1903,7 +1913,7 @@ export default function HomeKartApp() {
                             </span>
                           )}
                           {isSelected && (
-                            <span className="ml-1.5 text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">
+                            <span className={`ml-1.5 text-[10px] ${ui.activeBgSoft} ${ui.activeText} border ${ui.activeBorderSoft} px-1.5 py-0.5 rounded font-bold`}>
                               Selected
                             </span>
                           )}
@@ -1916,8 +1926,8 @@ export default function HomeKartApp() {
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
                             isSelected
-                              ? 'bg-emerald-600'
-                              : 'bg-slate-400 group-hover:bg-emerald-500'
+                              ? ui.bar
+                              : `bg-slate-400 ${envKey === 'mine' ? 'group-hover:bg-emerald-500' : 'group-hover:bg-violet-500'}`
                           }`}
                           style={{ width: `${widthPct}%` }}
                         />
@@ -1958,7 +1968,7 @@ export default function HomeKartApp() {
           <button
             onClick={handleShareOrDownloadImage}
             disabled={isExporting || entries.length === 0}
-            className="w-full mb-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition"
+            className={`w-full mb-2 ${ui.btnPrimary} disabled:bg-slate-300 font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition`}
           >
             <Share className="w-4 h-4" />
             {isExporting ? 'Generating Image...' : 'Save to iPhone Photos / Share'}
@@ -2077,7 +2087,7 @@ export default function HomeKartApp() {
           <button
             type="button"
             onClick={handleUndoDelete}
-            className="shrink-0 flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg active:scale-95 transition"
+            className={`shrink-0 flex items-center gap-1 ${ui.btnPrimary} text-xs font-bold px-3 py-1.5 rounded-lg active:scale-95 transition`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Undo
@@ -2291,7 +2301,7 @@ export default function HomeKartApp() {
                 value={budgetInput}
                 onChange={(e) => setBudgetInput(e.target.value)}
                 placeholder="e.g. 3000"
-                className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
+                className={`w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none ${ui.focusBorder}`}
               />
             </div>
 
@@ -2307,7 +2317,7 @@ export default function HomeKartApp() {
                 value={pinnedStaplesInput}
                 onChange={(e) => setPinnedStaplesInput(e.target.value)}
                 placeholder="e.g. Eggs, Milk, Chicken, Bread"
-                className="w-full border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+                className={`w-full border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900 focus:outline-none ${ui.focusBorder}`}
               />
             </div>
 
@@ -2326,7 +2336,7 @@ export default function HomeKartApp() {
                   onClick={toggleAutoHideBin}
                   aria-pressed={autoHideBinIcon}
                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-                    autoHideBinIcon ? 'bg-emerald-600' : 'bg-slate-300'
+                    autoHideBinIcon ? ui.toggleOn : 'bg-slate-300'
                   }`}
                 >
                   <span
@@ -2368,7 +2378,7 @@ export default function HomeKartApp() {
                       onClick={() => handleSelectTheme(key)}
                       className={`py-1.5 px-1 rounded-full text-[11px] font-semibold border transition ${
                         active
-                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          ? `${ui.btnPrimary} border-transparent`
                           : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
                       }`}
                     >
@@ -2382,7 +2392,7 @@ export default function HomeKartApp() {
             <button
               type="submit"
               disabled={savingBudget}
-              className="w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold shadow"
+              className={`w-full py-2.5 rounded-xl ${ui.btnPrimary} disabled:opacity-50 text-sm font-semibold shadow`}
             >
               {savingBudget ? 'Saving...' : 'Save Settings'}
             </button>
@@ -2463,7 +2473,7 @@ export default function HomeKartApp() {
                         <button
                           type="button"
                           onClick={() => handleRestoreEntry(item.id)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1"
+                          className={`px-2.5 py-1 rounded-lg ${ui.btnPrimary} text-xs font-semibold flex items-center gap-1`}
                         >
                           <RotateCcw className="w-3 h-3" />
                           Restore
@@ -2548,7 +2558,7 @@ export default function HomeKartApp() {
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
               placeholder={`Apples, banana, noodles 87\nHoney, yoghurt 122\nButter 40`}
-              className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
+              className={`w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none ${ui.focusBorder}`}
             />
             <div className="flex gap-2 mt-3">
               <button
@@ -2559,7 +2569,7 @@ export default function HomeKartApp() {
               </button>
               <button
                 onClick={handleBulkPaste}
-                className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow"
+                className={`flex-1 py-2.5 rounded-xl ${ui.btnPrimary} text-sm font-semibold shadow`}
               >
                 Import Lines
               </button>
