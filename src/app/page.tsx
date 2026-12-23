@@ -228,6 +228,34 @@ function formatEntryDateFull(iso?: string | null): string {
   }).format(dt);
 }
 
+function resolveQuickDate(raw: string, monthKey: string): {
+  cleaned: string;
+  entryDate: string | null;
+} {
+  const [year, month] = monthKey.split('-').map(Number);
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  const dayMatch = raw.match(/^\s*(\d{1,2})d\s+(.+)$/i);
+  if (dayMatch) {
+    const day = Math.min(31, Math.max(1, Number(dayMatch[1])));
+    return {
+      cleaned: dayMatch[2],
+      entryDate: `${year}-${pad(month)}-${pad(day)}`,
+    };
+  }
+
+  if (/^\s*yesterday\s+/i.test(raw)) {
+    const now = new Date(Date.now() + 5 * 60 * 60 * 1000);
+    const y = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+    return {
+      cleaned: raw.replace(/^\s*yesterday\s+/i, ''),
+      entryDate: y.toISOString().slice(0, 10),
+    };
+  }
+
+  return { cleaned: raw, entryDate: null };
+}
+
 function getEntriesSignature(list: Entry[]): string {
   return list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}:${e.entry_date ?? ''}`).join('|');
 }
@@ -243,6 +271,8 @@ export default function HomeKartApp() {
   const [allEntries, setAllEntries] = useState<Entry[]>([]);
   const [loadingAllEntries, setLoadingAllEntries] = useState(false);
   const quickInputRef = useRef<HTMLInputElement>(null);
+  const [pinnedStaples, setPinnedStaples] = useState<string[]>([]);
+  const [pinnedStaplesInput, setPinnedStaplesInput] = useState('');
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editItems, setEditItems] = useState('');
@@ -295,6 +325,15 @@ export default function HomeKartApp() {
       const savedAutoHide = localStorage.getItem('homekart_autohide_bin');
       if (savedAutoHide === 'true') {
         setAutoHideBinIcon(true);
+      }
+      const savedPinned = localStorage.getItem('homekart_pinned_staples');
+      if (savedPinned) {
+        const parsedPinned = savedPinned
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        setPinnedStaples(parsedPinned);
+        setPinnedStaplesInput(parsedPinned.join(', '));
       }
     } catch {
       // Ignore storage errors
@@ -648,11 +687,13 @@ export default function HomeKartApp() {
         }
       }
     }
-    return Array.from(counts.values())
+    const pinnedSet = new Set(pinnedStaples.map((s) => s.toLowerCase()));
+    const autoList = Array.from(counts.values())
       .sort((a, b) => b.count - a.count)
-      .slice(0, 6)
-      .map((item) => item.label);
-  }, [entries]);
+      .map((item) => item.label)
+      .filter((label) => !pinnedSet.has(label.toLowerCase()));
+    return [...pinnedStaples, ...autoList].slice(0, 8);
+  }, [entries, pinnedStaples]);
 
   const handleStapleTap = (staple: string) => {
     const current = quickInput.trim();
@@ -668,7 +709,8 @@ export default function HomeKartApp() {
 
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseSmartLine(quickInput);
+    const { cleaned, entryDate } = resolveQuickDate(quickInput, monthKey);
+    const parsed = parseSmartLine(cleaned);
     if (!parsed) return;
 
     const dup = findDuplicateEntry(parsed.items, parsed.amount);
@@ -687,6 +729,7 @@ export default function HomeKartApp() {
           month_key: monthKey,
           items: parsed.items,
           amount: parsed.amount,
+          ...(entryDate ? { entry_date: entryDate } : {}),
         }),
       });
       const json = await res.json();
@@ -930,6 +973,16 @@ export default function HomeKartApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monthly_budget: cleanVal }),
       });
+      const nextPinned = pinnedStaplesInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      setPinnedStaples(nextPinned);
+      try {
+        localStorage.setItem('homekart_pinned_staples', nextPinned.join(', '));
+      } catch {
+        // Ignore storage errors
+      }
       if (res.ok) {
         lastBudgetRef.current = cleanVal;
         setMonthlyBudget(cleanVal);
@@ -979,6 +1032,20 @@ export default function HomeKartApp() {
       ? Math.min(100, Math.round((totalAmount / monthlyBudget) * 100))
       : 0;
   const budgetRemaining = monthlyBudget - totalAmount;
+
+  const pacing = useMemo(() => {
+    if (monthlyBudget <= 0) return null;
+    const [y, m] = monthKey.split('-').map(Number);
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const mvNow = new Date(Date.now() + 5 * 60 * 60 * 1000);
+    const currentKey = `${mvNow.getUTCFullYear()}-${String(mvNow.getUTCMonth() + 1).padStart(2, '0')}`;
+    if (monthKey !== currentKey) return null;
+    const daysLeft = Math.max(1, daysInMonth - mvNow.getUTCDate() + 1);
+    const perDay = budgetRemaining > 0 ? Math.round(budgetRemaining / daysLeft) : 0;
+    return budgetRemaining > 0
+      ? `~${perDay.toLocaleString()}/day (${daysLeft}d left)`
+      : 'Over budget';
+  }, [monthlyBudget, monthKey, budgetRemaining]);
 
   const maxTrendTotal = useMemo(() => {
     const maxVal = Math.max(...trendMonths.map((m) => m.total), 1);
@@ -1120,6 +1187,9 @@ export default function HomeKartApp() {
                 {budgetRemaining >= 0
                   ? `${budgetRemaining.toLocaleString()} left`
                   : `${Math.abs(budgetRemaining).toLocaleString()} over`}
+                {pacing && (
+                  <span className="text-slate-400 font-normal"> · {pacing}</span>
+                )}
               </span>
             </div>
             <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
@@ -1207,7 +1277,7 @@ export default function HomeKartApp() {
             />
             <button
               type="submit"
-              disabled={!parseSmartLine(quickInput)}
+              disabled={!parseSmartLine(resolveQuickDate(quickInput, monthKey).cleaned)}
               className="shrink-0 bg-emerald-600 disabled:bg-slate-300 text-white px-3.5 rounded-lg font-semibold flex items-center justify-center shadow-sm active:scale-95 transition"
               aria-label="Add item"
             >
@@ -1325,40 +1395,10 @@ export default function HomeKartApp() {
               {filteredEntries.map((entry, idx) => {
                 const realIndex = entries.findIndex((e) => e.id === entry.id);
                 const isSearching = searchQuery.trim() !== '';
-                const prevEntry = idx > 0 ? filteredEntries[idx - 1] : null;
-                const isNewDateGroup =
-                  !isSearching &&
-                  entry.entry_date &&
-                  entry.entry_date !== prevEntry?.entry_date;
-
-                const daySubtotal = isNewDateGroup
-                  ? filteredEntries
-                      .filter((e) => e.entry_date === entry.entry_date)
-                      .reduce((sum, e) => sum + e.amount, 0)
-                  : 0;
-
                 const formattedShortDate = formatEntryDate(entry.entry_date);
 
                 return (
                   <React.Fragment key={entry.id}>
-                    {/* Compact date-group header with day subtotal near the price */}
-                    {isNewDateGroup && (
-                      <div className="px-3 py-1.5 bg-slate-50/90 border-t border-slate-100 first:border-t-0 flex items-center justify-between text-[11px]">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (formattedShortDate) setSearchQuery(formattedShortDate);
-                          }}
-                          className="font-bold text-slate-600 hover:text-emerald-700 transition"
-                          title="Filter by this date"
-                        >
-                          {formattedShortDate}
-                        </button>
-                        <span className="font-bold text-slate-500 tabular-nums">
-                          Day total: {daySubtotal.toLocaleString()}
-                        </span>
-                      </div>
-                    )}
 
                     <div
                       className={`p-2.5 flex items-start gap-2 ${
@@ -1449,15 +1489,8 @@ export default function HomeKartApp() {
                             {entry.items}
                           </div>
 
-                          {/* Amount + tap-to-filter date pill + clearer month tag in All mo search */}
-                          <div className="shrink-0 flex flex-col items-end gap-0.5">
-                            <div
-                              onClick={() => startEdit(entry)}
-                              className="text-sm font-bold text-slate-900 tabular-nums cursor-pointer"
-                            >
-                              {entry.amount.toLocaleString()}
-                            </div>
-                            <div className="flex items-center gap-1">
+                          {(searchAllMonths && isSearching || formattedShortDate) && (
+                            <div className="shrink-0 pt-1 flex items-center gap-1">
                               {searchAllMonths && isSearching && (
                                 <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-bold text-emerald-700 uppercase leading-none">
                                   {formatShortMonth(entry.month_key)}
@@ -1477,6 +1510,14 @@ export default function HomeKartApp() {
                                 </button>
                               )}
                             </div>
+                          )}
+
+                          {/* Amount */}
+                          <div
+                            onClick={() => startEdit(entry)}
+                            className="shrink-0 pt-0.5 text-sm font-bold text-slate-900 tabular-nums cursor-pointer"
+                          >
+                            {entry.amount.toLocaleString()}
                           </div>
 
                           <button
@@ -1813,6 +1854,22 @@ export default function HomeKartApp() {
                 onChange={(e) => setBudgetInput(e.target.value)}
                 placeholder="e.g. 3000"
                 className="w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+
+            <div className="pt-2 border-t border-slate-100">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Pinned Quick-Add Staples
+              </label>
+              <p className="text-[11px] text-slate-500 mb-2">
+                Comma-separated items pinned to the front of your chip bar.
+              </p>
+              <input
+                type="text"
+                value={pinnedStaplesInput}
+                onChange={(e) => setPinnedStaplesInput(e.target.value)}
+                placeholder="e.g. Eggs, Milk, Chicken, Bread"
+                className="w-full border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
               />
             </div>
 
