@@ -82,19 +82,19 @@ const EXPORT_THEMES: Record<
       'bg-emerald-700 text-white font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-emerald-600 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-emerald-600 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-emerald-600 py-2 px-2.5 text-center whitespace-nowrap w-px',
+    thAmount: 'border-b border-emerald-600 py-2 px-3 text-center whitespace-nowrap w-20',
     trEven: 'bg-white',
     trOdd: 'bg-slate-50',
     tdIndex:
       'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-600 tabular-nums',
     tdItems:
-      'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug',
+      'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug break-words',
     tdAmount:
-      'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-900 tabular-nums',
+      'border-b border-r border-slate-300 py-1.5 px-3 text-center font-semibold text-slate-900 tabular-nums',
     tfootRow: 'bg-slate-900 text-white font-extrabold text-sm',
     tfootLabel:
       'py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400',
-    tfootAmount: 'py-2.5 px-2 text-center tabular-nums text-white',
+    tfootAmount: 'py-2.5 px-3 text-center tabular-nums text-white',
   },
   classic: {
     name: 'Classic',
@@ -109,18 +109,18 @@ const EXPORT_THEMES: Record<
       'bg-slate-100 text-slate-900 font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-slate-400 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-slate-400 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-r border-slate-400 py-2 px-2.5 text-center whitespace-nowrap w-px',
+    thAmount: 'border-b border-r border-slate-400 py-2 px-3 text-center whitespace-nowrap w-20',
     trEven: 'bg-white',
     trOdd: 'bg-slate-50/70',
     tdIndex:
       'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-500 tabular-nums',
     tdItems:
-      'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug',
+      'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug break-words',
     tdAmount:
-      'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-900 tabular-nums',
+      'border-b border-r border-slate-300 py-1.5 px-3 text-center font-semibold text-slate-900 tabular-nums',
     tfootRow: 'bg-slate-100 text-slate-900 font-extrabold text-sm border-t-2 border-slate-900',
     tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-slate-900',
-    tfootAmount: 'py-2.5 px-2 text-center tabular-nums text-slate-900',
+    tfootAmount: 'py-2.5 px-3 text-center tabular-nums text-slate-900',
   },
   midnight: {
     name: 'Midnight',
@@ -135,20 +135,20 @@ const EXPORT_THEMES: Record<
       'bg-slate-900 text-emerald-400 font-bold uppercase tracking-wider text-[11px]',
     thIndex: 'border-b border-r border-slate-800 py-2 px-2 text-center w-9',
     thItems: 'border-b border-r border-slate-800 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-r border-slate-800 py-2 px-2.5 text-center whitespace-nowrap w-px',
+    thAmount: 'border-b border-r border-slate-800 py-2 px-3 text-center whitespace-nowrap w-20',
     trEven: 'bg-slate-950',
     trOdd: 'bg-slate-900/50',
     tdIndex:
       'border-b border-r border-slate-800 py-1.5 px-2 text-center font-semibold text-slate-500 tabular-nums',
     tdItems:
-      'border-b border-r border-slate-800 py-1.5 px-2.5 text-slate-100 font-medium leading-snug',
+      'border-b border-r border-slate-800 py-1.5 px-2.5 text-slate-100 font-medium leading-snug break-words',
     tdAmount:
-      'border-b border-r border-slate-800 py-1.5 px-2 text-center font-semibold text-white tabular-nums',
+      'border-b border-r border-slate-800 py-1.5 px-3 text-center font-semibold text-white tabular-nums',
     tfootRow:
       'bg-slate-900 text-white font-extrabold text-sm border-t border-emerald-500/60',
     tfootLabel:
       'py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400',
-    tfootAmount: 'py-2.5 px-2 text-center tabular-nums text-emerald-400',
+    tfootAmount: 'py-2.5 px-3 text-center tabular-nums text-emerald-400',
   },
   receipt: {
     name: 'Receipt',
@@ -166,15 +166,15 @@ const EXPORT_THEMES: Record<
     thItems:
       'border-b border-r border-dashed border-stone-400 py-2 px-2.5 text-left',
     thAmount:
-      'border-b border-dashed border-stone-400 py-2 px-2.5 text-center whitespace-nowrap w-px',
+      'border-b border-dashed border-stone-400 py-2 px-3 text-center whitespace-nowrap w-20',
     trEven: 'bg-[#faf6ee]',
     trOdd: 'bg-[#f5efe4]',
     tdIndex:
       'border-b border-r border-dashed border-stone-300 py-1.5 px-2 text-center font-semibold text-stone-500 tabular-nums',
     tdItems:
-      'border-b border-r border-dashed border-stone-300 py-1.5 px-2.5 text-stone-900 font-medium leading-snug',
+      'border-b border-r border-dashed border-stone-300 py-1.5 px-2.5 text-stone-900 font-medium leading-snug break-words',
     tdAmount:
-      'border-b border-r border-dashed border-stone-300 py-1.5 px-2 text-center font-semibold text-stone-900 tabular-nums',
+      'border-b border-r border-dashed border-stone-300 py-1.5 px-3 text-center font-semibold text-stone-900 tabular-nums',
     tfootRow:
       'bg-[#f3ece0] text-stone-900 font-extrabold text-sm border-t border-dashed border-stone-500',
     tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-stone-800',
@@ -313,6 +313,9 @@ export default function HomeKartApp() {
     index: number;
   } | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [swipingId, setSwipingId] = useState<string | null>(null);
+  const [swipeOffset, setSwipeOffset] = useState<number>(0);
+  const touchStartRef = useRef<{ x: number; y: number; id: string } | null>(null);
 
   const lastEntriesSigRef = useRef<string>('');
   const lastBudgetRef = useRef<number>(0);
@@ -1455,11 +1458,62 @@ export default function HomeKartApp() {
                 return (
                   <React.Fragment key={entry.id}>
 
-                    <div
-                      className={`p-2.5 flex items-start gap-2 ${
-                        editingId === entry.id ? 'bg-emerald-50/60' : ''
-                      }`}
-                    >
+                    <div className="relative overflow-hidden">
+                      {editingId !== entry.id && (
+                        <div className="absolute inset-y-0 right-0 flex items-center justify-end pr-4 bg-rose-600 text-white text-xs font-bold w-full pointer-events-none">
+                          <Trash2 className="w-4 h-4 mr-1" />
+                          Delete
+                        </div>
+                      )}
+                      <div
+                        onTouchStart={(e) => {
+                          if (editingId === entry.id) return;
+                          touchStartRef.current = {
+                            x: e.touches[0].clientX,
+                            y: e.touches[0].clientY,
+                            id: entry.id,
+                          };
+                          setSwipingId(entry.id);
+                          setSwipeOffset(0);
+                        }}
+                        onTouchMove={(e) => {
+                          if (!touchStartRef.current || touchStartRef.current.id !== entry.id) return;
+                          const dx = e.touches[0].clientX - touchStartRef.current.x;
+                          const dy = e.touches[0].clientY - touchStartRef.current.y;
+                          if (Math.abs(dy) > Math.abs(dx) && Math.abs(swipeOffset) < 10) {
+                            touchStartRef.current = null;
+                            setSwipingId(null);
+                            setSwipeOffset(0);
+                            return;
+                          }
+                          if (dx < 0) {
+                            setSwipeOffset(Math.max(dx, -110));
+                          } else {
+                            setSwipeOffset(0);
+                          }
+                        }}
+                        onTouchEnd={() => {
+                          if (touchStartRef.current && touchStartRef.current.id === entry.id) {
+                            if (swipeOffset <= -75) {
+                              deleteEntryWithUndo(entry, realIndex);
+                            }
+                          }
+                          touchStartRef.current = null;
+                          setSwipingId(null);
+                          setSwipeOffset(0);
+                        }}
+                        style={{
+                          transform:
+                            swipingId === entry.id && swipeOffset < 0
+                              ? `translateX(${swipeOffset}px)`
+                              : 'translateX(0px)',
+                          transition:
+                            swipingId === entry.id ? 'none' : 'transform 180ms ease-out',
+                        }}
+                        className={`relative z-10 p-2.5 flex items-start gap-2 ${
+                          editingId === entry.id ? 'bg-emerald-50/60' : 'bg-white'
+                        }`}
+                      >
                       <span className="w-6 shrink-0 pt-1 text-center text-xs font-bold text-slate-400 tabular-nums">
                         {isSearching ? idx + 1 : realIndex + 1}
                       </span>
@@ -1593,6 +1647,7 @@ export default function HomeKartApp() {
                           </button>
                         </>
                       )}
+                      </div>
                     </div>
                   </React.Fragment>
                 );
@@ -1856,7 +1911,7 @@ export default function HomeKartApp() {
                 </div>
               </div>
 
-              <table className="w-full table-fixed border-collapse text-xs">
+              <table className="w-full border-collapse text-xs">
                 <thead>
                   <tr className={t.theadRow}>
                     {showExportIndex && <th className={t.thIndex}>#</th>}
