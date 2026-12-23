@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabase
     .from('homekart_settings')
     .select('key, value')
-    .in('key', [budgetKey, 'mine:is_mine_shared']);
+    .in('key', [budgetKey, 'mine:is_mine_shared', 'mine:pin']);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -27,11 +27,14 @@ export async function GET(req: NextRequest) {
 
   const monthlyBudget = Number(map.get(budgetKey) ?? 0);
   const isMineShared = map.get('mine:is_mine_shared') === 'true';
+  const minePin = (map.get('mine:pin') ?? '').trim();
 
   return NextResponse.json({
     env_key: envKey,
     monthly_budget: Number.isFinite(monthlyBudget) ? monthlyBudget : 0,
     is_mine_shared: isMineShared,
+    has_mine_pin: minePin.length > 0,
+    mine_pin: minePin,
   });
 }
 
@@ -61,6 +64,14 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  if (typeof body.mine_pin === 'string') {
+    rows.push({
+      key: 'mine:pin',
+      value: body.mine_pin.trim(),
+      updated_at: new Date().toISOString(),
+    });
+  }
+
   const { error } = await supabase
     .from('homekart_settings')
     .upsert(rows, { onConflict: 'key' });
@@ -74,5 +85,8 @@ export async function POST(req: NextRequest) {
     env_key: envKey,
     monthly_budget: cleanBudget,
     is_mine_shared: Boolean(body.is_mine_shared),
+    ...(typeof body.mine_pin === 'string'
+      ? { has_mine_pin: body.mine_pin.trim().length > 0, mine_pin: body.mine_pin.trim() }
+      : {}),
   });
 }
