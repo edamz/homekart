@@ -10,7 +10,7 @@ interface PasteModalProps {
   };
   pasteText: string;
   setPasteText: (v: string) => void;
-  pasteTextareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  pasteTextareaRef: React.RefObject<HTMLTextAreaElement>;
   onClose: () => void;
   onImport: () => void;
 }
