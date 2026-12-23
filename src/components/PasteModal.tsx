@@ -10,7 +10,7 @@ interface PasteModalProps {
   };
   pasteText: string;
   setPasteText: (v: string) => void;
-  pasteTextareaRef: React.RefObject<HTMLTextAreaElement>;
+  pasteTextareaRef?: React.Ref<HTMLTextAreaElement>;
   onClose: () => void;
   onImport: () => void;
 }
@@ -31,6 +31,7 @@ export default function PasteModal({
             Paste from Apple Notes
           </h2>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 text-slate-400 hover:text-slate-600"
           >
@@ -51,12 +52,14 @@ export default function PasteModal({
         />
         <div className="flex gap-2 mt-3">
           <button
+            type="button"
             onClick={onClose}
             className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={onImport}
             className={`flex-1 py-2.5 rounded-xl ${ui.btnPrimary} text-sm font-semibold shadow`}
           >
