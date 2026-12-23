@@ -16,7 +16,7 @@ interface QuickAddSheetProps {
   };
   quickInput: string;
   setQuickInput: (v: string) => void;
-  quickInputRef: React.RefObject<HTMLInputElement | null>;
+  quickInputRef: React.Ref<HTMLInputElement>;
   monthKey: string;
   resolveQuickDate: (raw: string, monthKey: string) => { cleaned: string; entryDate: string | null };
   quickPreview: { items: string; amount: number; dateLabel: string | null } | null;
