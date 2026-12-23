@@ -68,10 +68,13 @@ export async function POST(req: NextRequest) {
       : getMaldivesMonthKey();
 
   if (Array.isArray(body.lines)) {
-    const rows = body.lines
+    const rows = (body.lines as unknown[])
       .map((line: unknown) => normalizeSmartLine(line))
-      .filter((parsed): parsed is ParsedEntryLine => parsed !== null)
-      .map((parsed) => ({
+      .filter(
+        (parsed: ParsedEntryLine | null): parsed is ParsedEntryLine =>
+          parsed !== null
+      )
+      .map((parsed: ParsedEntryLine) => ({
         env_key: envKey,
         month_key: monthKey,
         items: parsed.items,
