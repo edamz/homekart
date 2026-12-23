@@ -60,7 +60,7 @@ const APP_THEMES: Record<
   }
 > = {
   mine: {
-    name: 'Mine',
+    name: 'Adam',
     headerBg: 'bg-slate-900',
     headerBorder: 'border-slate-800',
     brand: 'text-emerald-400',
@@ -76,7 +76,7 @@ const APP_THEMES: Record<
     toggleOn: 'bg-emerald-600',
   },
   spouse: {
-    name: 'Spouse',
+    name: 'Amee',
     headerBg: 'bg-indigo-950',
     headerBorder: 'border-indigo-900',
     brand: 'text-violet-400',
@@ -320,6 +320,11 @@ export default function HomeKartApp() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [envKey, setEnvKey] = useState<EnvKey>('mine');
   const [isMineShared, setIsMineShared] = useState<boolean>(false);
+  const [minePin, setMinePin] = useState<string>('');
+  const [pinInput, setPinInput] = useState<string>('');
+  const [showPinModal, setShowPinModal] = useState<boolean>(false);
+  const [pinEntry, setPinEntry] = useState<string>('');
+  const [pinError, setPinError] = useState<string | null>(null);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<'log' | 'trends' | 'export'>('log');
 
@@ -424,6 +429,10 @@ export default function HomeKartApp() {
       const json = await res.json();
       if (res.ok && typeof json.is_mine_shared === 'boolean') {
         setIsMineShared(json.is_mine_shared);
+      }
+      if (res.ok && typeof json.mine_pin === 'string') {
+        setMinePin(json.mine_pin);
+        setPinInput(json.mine_pin);
       }
       if (res.ok && typeof json.monthly_budget === 'number') {
         if (!onlyIfChanged || json.monthly_budget !== lastBudgetRef.current) {
@@ -1102,7 +1111,7 @@ export default function HomeKartApp() {
       const res = await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ env_key: envKey, monthly_budget: cleanVal, is_mine_shared: isMineShared }),
+        body: JSON.stringify({ env_key: envKey, monthly_budget: cleanVal, is_mine_shared: isMineShared, mine_pin: pinInput.trim() }),
       });
       const nextPinned = pinnedStaplesInput
         .split(',')
@@ -1117,6 +1126,7 @@ export default function HomeKartApp() {
       if (res.ok) {
         lastBudgetRef.current = cleanVal;
         setMonthlyBudget(cleanVal);
+        setMinePin(pinInput.trim());
         setShowSettingsModal(false);
       }
     } catch (err) {
@@ -1198,7 +1208,7 @@ export default function HomeKartApp() {
   const t = EXPORT_THEMES[exportTheme];
   const ui = APP_THEMES[envKey];
 
-  const handleSwitchEnv = (next: EnvKey) => {
+  const applyEnvSwitch = (next: EnvKey) => {
     setEnvKey(next);
     setEditingId(null);
     setDuplicateWarning(null);
@@ -1206,6 +1216,28 @@ export default function HomeKartApp() {
       localStorage.setItem('homekart_env_key', next);
     } catch {
       // Ignore storage errors
+    }
+  };
+
+  const handleSwitchEnv = (next: EnvKey) => {
+    if (next === 'mine' && envKey === 'spouse' && !isMineShared && minePin.length > 0) {
+      setPinEntry('');
+      setPinError(null);
+      setShowPinModal(true);
+      return;
+    }
+    applyEnvSwitch(next);
+  };
+
+  const handleUnlockMine = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinEntry.trim() === minePin) {
+      setShowPinModal(false);
+      setPinEntry('');
+      setPinError(null);
+      applyEnvSwitch('mine');
+    } else {
+      setPinError('Incorrect PIN');
     }
   };
 
@@ -1269,9 +1301,9 @@ export default function HomeKartApp() {
                     ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                     : 'bg-violet-500/20 text-violet-200 border-violet-400/50'
                 }`}
-                title="Switch environment (Mine / Spouse)"
+                title="Switch environment (Adam / Amee)"
               >
-                <span>{envKey === 'mine' ? 'Mine' : 'Spouse'}</span>
+                <span>{envKey === 'mine' ? 'Adam' : 'Amee'}</span>
                 {envKey === 'mine' && isMineShared && (
                   <Users className="w-2.5 h-2.5 text-emerald-300" />
                 )}
@@ -2132,7 +2164,7 @@ export default function HomeKartApp() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Mine (Emerald)
+                  Adam (Emerald)
                 </button>
                 <button
                   type="button"
@@ -2143,17 +2175,17 @@ export default function HomeKartApp() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Spouse (Violet)
+                  Amee (Violet)
                 </button>
               </div>
 
               <div className="flex items-center justify-between pt-1">
                 <div>
                   <span className="block text-xs font-bold text-slate-700">
-                    Share &ldquo;Mine&rdquo; Environment
+                    Share &ldquo;Adam&rdquo; Environment
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Allow spouse to view &amp; edit your list
+                    Allow Amee to view &amp; edit your list
                   </span>
                 </div>
                 <button
@@ -2171,6 +2203,27 @@ export default function HomeKartApp() {
                   />
                 </button>
               </div>
+
+              {envKey === 'mine' && (
+                <div className="pt-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-slate-500" />
+                    Adam Environment PIN (Optional)
+                  </label>
+                  <p className="text-[11px] text-slate-500 mb-1.5">
+                    Leave blank to disable. When set and sharing is off, switching from Amee to Adam requires this PIN.
+                  </p>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={pinInput}
+                    onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+                    placeholder="4–6 digits (optional)"
+                    className="w-full border border-slate-300 rounded-xl p-2 text-sm text-slate-900 tracking-widest focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              )}
             </div>
 
             <div>
@@ -2464,6 +2517,62 @@ export default function HomeKartApp() {
           </div>
         </div>
       )}
+      {showPinModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+          <form
+            onSubmit={handleUnlockMine}
+            className="bg-white w-full max-w-xs rounded-2xl p-4 shadow-2xl space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                <Lock className="w-4 h-4 text-emerald-600" />
+                Enter Adam&apos;s PIN
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowPinModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              autoFocus
+              value={pinEntry}
+              onChange={(e) => {
+                setPinEntry(e.target.value.replace(/\D/g, ''));
+                setPinError(null);
+              }}
+              placeholder="••••"
+              className="w-full border border-slate-300 rounded-xl p-2.5 text-center text-xl tracking-[0.4em] text-slate-900 focus:outline-none focus:border-emerald-600"
+            />
+            {pinError && (
+              <p className="text-xs font-semibold text-rose-600 text-center">
+                {pinError}
+              </p>
+            )}
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPinModal(false)}
+                className="flex-1 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold shadow"
+              >
+                Unlock
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
     </div>
   );
 }
