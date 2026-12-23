@@ -178,7 +178,7 @@ const EXPORT_THEMES: Record<
     tfootRow:
       'bg-[#f3ece0] text-stone-900 font-extrabold text-sm border-t border-dashed border-stone-500',
     tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-stone-800',
-    tfootAmount: 'py-2.5 px-2 text-center tabular-nums text-stone-900',
+    tfootAmount: 'py-2.5 px-3 text-center tabular-nums text-stone-900',
   },
 };
 
@@ -520,10 +520,17 @@ export default function HomeKartApp() {
     });
   };
 
+  const normalizeItemText = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   const findDuplicateEntry = (items: string, amount: number) => {
-    const normItems = items.trim().toLowerCase();
+    const normItems = normalizeItemText(items);
     return entries.find(
-      (e) => e.items.trim().toLowerCase() === normItems && Number(e.amount) === Number(amount)
+      (e) => normalizeItemText(e.items) === normItems && Number(e.amount) === Number(amount)
     );
   };
 
@@ -789,6 +796,7 @@ export default function HomeKartApp() {
       }
     } catch (err) {
       console.error('Add failed', err);
+      setErrorBanner('Could not add entry. Please check your connection.');
     }
   };
 
@@ -829,6 +837,7 @@ export default function HomeKartApp() {
       }
     } catch (err) {
       console.error('Bulk paste failed', err);
+      setErrorBanner('Could not import pasted lines.');
     }
     setPasteText('');
     setShowPasteModal(false);
@@ -871,6 +880,7 @@ export default function HomeKartApp() {
       }
     } catch (err) {
       console.error('Edit failed', err);
+      setErrorBanner('Could not save changes.');
     }
   };
 
@@ -937,6 +947,7 @@ export default function HomeKartApp() {
       ]);
     } catch (err) {
       console.error('Reorder failed', err);
+      setErrorBanner('Could not reorder entries; restored server order.');
       fetchEntries();
     } finally {
       setIsReordering(false);
@@ -959,13 +970,22 @@ export default function HomeKartApp() {
     }, 5000);
 
     try {
-      await fetch(`/api/entries?id=${encodeURIComponent(entry.id)}`, {
+      const res = await fetch(`/api/entries?id=${encodeURIComponent(entry.id)}`, {
         method: 'DELETE',
       });
+      if (!res.ok) throw new Error('Delete failed');
       fetchTrash();
       fetchTrends(monthKey);
     } catch (err) {
       console.error('Delete failed', err);
+      setErrorBanner('Could not delete entry on server; restored to list.');
+      setEntries((prev) => {
+        const next = [...prev];
+        next.splice(Math.min(index, next.length), 0, entry);
+        lastEntriesSigRef.current = getEntriesSignature(next);
+        return next;
+      });
+      setDeletedBackup(null);
     }
   };
 
@@ -1065,6 +1085,7 @@ export default function HomeKartApp() {
       }
     } catch (err) {
       console.error('Export failed:', err);
+      setErrorBanner('Could not generate export image.');
     } finally {
       setIsExporting(false);
     }
@@ -1390,6 +1411,7 @@ export default function HomeKartApp() {
               <button
                 type="button"
                 onClick={() => setSearchAllMonths((prev) => !prev)}
+                title="Search across all months"
                 className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
                   searchAllMonths
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1460,14 +1482,16 @@ export default function HomeKartApp() {
 
                     <div className="relative overflow-hidden">
                       {editingId !== entry.id && (
-                        <div className="absolute inset-y-0 right-0 flex items-center justify-end pr-4 bg-rose-600 text-white text-xs font-bold w-full pointer-events-none">
+                        <div className={`absolute inset-y-0 right-0 flex items-center justify-end pr-4 text-white text-xs font-bold w-full pointer-events-none transition-colors ${
+                          swipingId === entry.id && swipeOffset <= -75 ? 'bg-rose-700' : 'bg-rose-600'
+                        }`}>
                           <Trash2 className="w-4 h-4 mr-1" />
-                          Delete
+                          {swipingId === entry.id && swipeOffset <= -75 ? 'Release to Delete' : 'Delete'}
                         </div>
                       )}
                       <div
                         onTouchStart={(e) => {
-                          if (editingId === entry.id) return;
+                          if (editingId === entry.id || isSearching || e.touches.length !== 1) return;
                           touchStartRef.current = {
                             x: e.touches[0].clientX,
                             y: e.touches[0].clientY,
@@ -1477,7 +1501,7 @@ export default function HomeKartApp() {
                           setSwipeOffset(0);
                         }}
                         onTouchMove={(e) => {
-                          if (!touchStartRef.current || touchStartRef.current.id !== entry.id) return;
+                          if (!touchStartRef.current || touchStartRef.current.id !== entry.id || e.touches.length !== 1) return;
                           const dx = e.touches[0].clientX - touchStartRef.current.x;
                           const dy = e.touches[0].clientY - touchStartRef.current.y;
                           if (Math.abs(dy) > Math.abs(dx) && Math.abs(swipeOffset) < 10) {
@@ -1491,6 +1515,11 @@ export default function HomeKartApp() {
                           } else {
                             setSwipeOffset(0);
                           }
+                        }}
+                        onTouchCancel={() => {
+                          touchStartRef.current = null;
+                          setSwipingId(null);
+                          setSwipeOffset(0);
                         }}
                         onTouchEnd={() => {
                           if (touchStartRef.current && touchStartRef.current.id === entry.id) {
@@ -1524,6 +1553,7 @@ export default function HomeKartApp() {
                             type="text"
                             value={editItems}
                             onChange={(e) => setEditItems(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
                             placeholder="Items"
                             className="w-full min-w-0 bg-white border border-emerald-500 rounded-md px-2.5 py-1.5 text-base text-slate-900 focus:outline-none"
                           />
@@ -1533,6 +1563,7 @@ export default function HomeKartApp() {
                               inputMode="decimal"
                               value={editAmount}
                               onChange={(e) => setEditAmount(e.target.value)}
+                              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
                               placeholder="Amount"
                               className="w-24 min-w-0 bg-white border border-emerald-500 rounded-md px-2 py-1.5 text-base font-semibold text-slate-900 tabular-nums focus:outline-none"
                             />
