@@ -23,6 +23,8 @@ import {
   Settings,
   Copy,
   AlertTriangle,
+  Lock,
+  Users,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 
@@ -36,6 +38,60 @@ interface Entry {
 }
 
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
+type EnvKey = 'mine' | 'spouse';
+
+const APP_THEMES: Record<
+  EnvKey,
+  {
+    name: string;
+    headerBg: string;
+    headerBorder: string;
+    brand: string;
+    tabActive: string;
+    btnPrimary: string;
+    btnIcon: string;
+    chip: string;
+    bar: string;
+    focusBorder: string;
+    activeText: string;
+    activeBgSoft: string;
+    activeBorderSoft: string;
+    toggleOn: string;
+  }
+> = {
+  mine: {
+    name: 'Mine',
+    headerBg: 'bg-slate-900',
+    headerBorder: 'border-slate-800',
+    brand: 'text-emerald-400',
+    tabActive: 'bg-emerald-600 text-white shadow',
+    btnPrimary: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+    btnIcon: 'bg-emerald-600 disabled:bg-slate-300 text-white',
+    chip: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200',
+    bar: 'bg-emerald-500',
+    focusBorder: 'focus:border-emerald-600',
+    activeText: 'text-emerald-700',
+    activeBgSoft: 'bg-emerald-50',
+    activeBorderSoft: 'border-emerald-200',
+    toggleOn: 'bg-emerald-600',
+  },
+  spouse: {
+    name: 'Spouse',
+    headerBg: 'bg-indigo-950',
+    headerBorder: 'border-indigo-900',
+    brand: 'text-violet-400',
+    tabActive: 'bg-violet-600 text-white shadow',
+    btnPrimary: 'bg-violet-600 hover:bg-violet-700 text-white',
+    btnIcon: 'bg-violet-600 disabled:bg-slate-300 text-white',
+    chip: 'bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200',
+    bar: 'bg-violet-500',
+    focusBorder: 'focus:border-violet-600',
+    activeText: 'text-violet-700',
+    activeBgSoft: 'bg-violet-50',
+    activeBorderSoft: 'border-violet-200',
+    toggleOn: 'bg-violet-600',
+  },
+};
 
 interface TrendMonthData {
   monthKey: string;
@@ -262,6 +318,8 @@ function getEntriesSignature(list: Entry[]): string {
 
 export default function HomeKartApp() {
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [envKey, setEnvKey] = useState<EnvKey>('mine');
+  const [isMineShared, setIsMineShared] = useState<boolean>(false);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<'log' | 'trends' | 'export'>('log');
 
@@ -325,6 +383,10 @@ export default function HomeKartApp() {
 
   useEffect(() => {
     try {
+      const savedEnv = localStorage.getItem('homekart_env_key') as EnvKey | null;
+      if (savedEnv === 'mine' || savedEnv === 'spouse') {
+        setEnvKey(savedEnv);
+      }
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
       if (savedTheme && EXPORT_THEMES[savedTheme]) {
         setExportTheme(savedTheme);
@@ -358,8 +420,11 @@ export default function HomeKartApp() {
 
   const fetchBudget = useCallback(async (onlyIfChanged = false) => {
     try {
-      const res = await fetch('/api/settings');
+      const res = await fetch(`/api/settings?env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
+      if (res.ok && typeof json.is_mine_shared === 'boolean') {
+        setIsMineShared(json.is_mine_shared);
+      }
       if (res.ok && typeof json.monthly_budget === 'number') {
         if (!onlyIfChanged || json.monthly_budget !== lastBudgetRef.current) {
           lastBudgetRef.current = json.monthly_budget;
@@ -369,7 +434,7 @@ export default function HomeKartApp() {
     } catch {
       // Ignore network errors
     }
-  }, []);
+  }, [envKey]);
 
   useEffect(() => {
     fetchBudget(false);
@@ -402,7 +467,7 @@ export default function HomeKartApp() {
   const fetchTrends = useCallback(async (targetMonthKey: string) => {
     setLoadingTrends(true);
     try {
-      const res = await fetch(`/api/trends?month=${encodeURIComponent(targetMonthKey)}`);
+      const res = await fetch(`/api/trends?month=${encodeURIComponent(targetMonthKey)}&env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
       if (res.ok && Array.isArray(json.keys) && json.totals) {
         const results: TrendMonthData[] = json.keys.map((k: string) => ({
@@ -419,7 +484,7 @@ export default function HomeKartApp() {
     } finally {
       setLoadingTrends(false);
     }
-  }, []);
+  }, [envKey]);
 
   useEffect(() => {
     fetchTrends(monthKey);
@@ -428,7 +493,7 @@ export default function HomeKartApp() {
   const fetchTrash = useCallback(async () => {
     setLoadingTrash(true);
     try {
-      const res = await fetch('/api/entries?trash=true', { cache: 'no-store' });
+      const res = await fetch(`/api/entries?trash=true&env=${encodeURIComponent(envKey)}`, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) {
         setErrorBanner(json.error || 'Could not load Recycle Bin.');
@@ -447,7 +512,7 @@ export default function HomeKartApp() {
     } finally {
       setLoadingTrash(false);
     }
-  }, []);
+  }, [envKey]);
 
   useEffect(() => {
     fetchTrash();
@@ -493,7 +558,7 @@ export default function HomeKartApp() {
 
   const handleEmptyTrash = async () => {
     try {
-      const res = await fetch('/api/entries?empty_trash=true', {
+      const res = await fetch(`/api/entries?empty_trash=true&env=${encodeURIComponent(envKey)}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
@@ -562,7 +627,7 @@ export default function HomeKartApp() {
   const fetchEntries = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
+      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
       if (!res.ok) {
         setErrorBanner(json.error || 'Failed to load entries.');
@@ -581,7 +646,7 @@ export default function HomeKartApp() {
     } finally {
       setLoading(false);
     }
-  }, [monthKey]);
+  }, [monthKey, envKey]);
 
   const silentRefresh = useCallback(async () => {
     if (editingId || isReordering) return;
@@ -590,7 +655,7 @@ export default function HomeKartApp() {
     }
 
     try {
-      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}`);
+      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
       if (res.ok && Array.isArray(json.entries)) {
         const normalized = json.entries.map((row: Entry) => ({
@@ -608,7 +673,7 @@ export default function HomeKartApp() {
     } catch {
       // Ignore silent background errors
     }
-  }, [monthKey, editingId, isReordering, fetchBudget, fetchTrends]);
+  }, [monthKey, envKey, editingId, isReordering, fetchBudget, fetchTrends]);
 
   useEffect(() => {
     fetchEntries();
@@ -634,7 +699,7 @@ export default function HomeKartApp() {
     if (!searchAllMonths) return;
     let active = true;
     setLoadingAllEntries(true);
-    fetch('/api/entries?all=true', { cache: 'no-store' })
+    fetch(`/api/entries?all=true&env=${encodeURIComponent(envKey)}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((json) => {
         if (active && Array.isArray(json.entries)) {
@@ -653,7 +718,7 @@ export default function HomeKartApp() {
     return () => {
       active = false;
     };
-  }, [searchAllMonths, entries.length]);
+  }, [searchAllMonths, envKey, entries.length]);
 
   const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
 
@@ -776,6 +841,7 @@ export default function HomeKartApp() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          env_key: envKey,
           month_key: monthKey,
           items: parsed.items,
           amount: parsed.amount,
@@ -816,6 +882,7 @@ export default function HomeKartApp() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          env_key: envKey,
           month_key: monthKey,
           lines,
         }),
@@ -1001,6 +1068,7 @@ export default function HomeKartApp() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          env_key: envKey,
           month_key: entry.month_key,
           items: entry.items,
           amount: entry.amount,
@@ -1034,7 +1102,7 @@ export default function HomeKartApp() {
       const res = await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monthly_budget: cleanVal }),
+        body: JSON.stringify({ env_key: envKey, monthly_budget: cleanVal, is_mine_shared: isMineShared }),
       });
       const nextPinned = pinnedStaplesInput
         .split(',')
@@ -1128,14 +1196,26 @@ export default function HomeKartApp() {
     entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
 
   const t = EXPORT_THEMES[exportTheme];
+  const ui = APP_THEMES[envKey];
+
+  const handleSwitchEnv = (next: EnvKey) => {
+    setEnvKey(next);
+    setEditingId(null);
+    setDuplicateWarning(null);
+    try {
+      localStorage.setItem('homekart_env_key', next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   return (
     <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-slate-50 pb-24 shadow-xl">
-      <header className="sticky top-0 z-20 bg-slate-900 text-white px-4 pt-3.5 pb-3 shadow-md">
+      <header className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200`}>
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-extrabold tracking-wider text-emerald-400">
+              <h1 className={`text-lg font-extrabold tracking-wider ${ui.brand}`}>
                 HOMEKART
               </h1>
               <button
@@ -1181,6 +1261,21 @@ export default function HomeKartApp() {
                   )}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => handleSwitchEnv(envKey === 'mine' ? 'spouse' : 'mine')}
+                className={`ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${
+                  envKey === 'mine'
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                    : 'bg-violet-500/20 text-violet-200 border-violet-400/50'
+                }`}
+                title="Switch environment (Mine / Spouse)"
+              >
+                <span>{envKey === 'mine' ? 'Mine' : 'Spouse'}</span>
+                {envKey === 'mine' && isMineShared && (
+                  <Users className="w-2.5 h-2.5 text-emerald-300" />
+                )}
+              </button>
             </div>
 
             <div className="flex items-center gap-1 mt-1">
@@ -1263,7 +1358,7 @@ export default function HomeKartApp() {
                     ? 'bg-rose-500'
                     : budgetPercent >= 80
                     ? 'bg-amber-400'
-                    : 'bg-emerald-500'
+                    : ui.bar
                 }`}
                 style={{ width: `${budgetPercent}%` }}
               />
@@ -1276,7 +1371,7 @@ export default function HomeKartApp() {
             onClick={() => setTab('log')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'log'
-                ? 'bg-emerald-600 text-white shadow'
+                ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -1287,7 +1382,7 @@ export default function HomeKartApp() {
             onClick={() => setTab('trends')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'trends'
-                ? 'bg-emerald-600 text-white shadow'
+                ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -1298,7 +1393,7 @@ export default function HomeKartApp() {
             onClick={() => setTab('export')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'export'
-                ? 'bg-emerald-600 text-white shadow'
+                ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -1342,7 +1437,7 @@ export default function HomeKartApp() {
             <button
               type="submit"
               disabled={!parseSmartLine(resolveQuickDate(quickInput, monthKey).cleaned)}
-              className="shrink-0 bg-emerald-600 disabled:bg-slate-300 text-white px-3.5 rounded-lg font-semibold flex items-center justify-center shadow-sm active:scale-95 transition"
+              className={`shrink-0 ${ui.btnIcon} px-3.5 rounded-lg font-semibold flex items-center justify-center shadow-sm active:scale-95 transition`}
               aria-label="Add item"
             >
               <Plus className="w-5 h-5" />
@@ -1379,7 +1474,7 @@ export default function HomeKartApp() {
                   key={staple}
                   type="button"
                   onClick={() => handleStapleTap(staple)}
-                  className="shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-medium px-2.5 py-1 rounded-full active:scale-95 transition"
+                  className={`shrink-0 ${ui.chip} text-xs font-medium px-2.5 py-1 rounded-full active:scale-95 transition`}
                 >
                   + {staple}
                 </button>
@@ -2023,9 +2118,64 @@ export default function HomeKartApp() {
               </button>
             </div>
 
+            <div className="pb-2 border-b border-slate-100 space-y-2.5">
+              <span className="block text-xs font-bold text-slate-700">
+                Active Environment
+              </span>
+              <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchEnv('mine')}
+                  className={`py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                    envKey === 'mine'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Mine (Emerald)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchEnv('spouse')}
+                  className={`py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                    envKey === 'spouse'
+                      ? 'bg-violet-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Spouse (Violet)
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <div>
+                  <span className="block text-xs font-bold text-slate-700">
+                    Share &ldquo;Mine&rdquo; Environment
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Allow spouse to view &amp; edit your list
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMineShared((prev) => !prev)}
+                  aria-pressed={isMineShared}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                    isMineShared ? 'bg-emerald-600' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                      isMineShared ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Monthly Budget
+                Monthly Budget ({ui.name})
               </label>
               <p className="text-[11px] text-slate-500 mb-2">
                 Synced across your iPhone and PC. Leave blank or 0 to hide the
