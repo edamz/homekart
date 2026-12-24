@@ -34,6 +34,13 @@ interface SettingsModalProps {
   exportTheme: ExportThemeKey;
   exportThemes: Record<ExportThemeKey, { name: string }>;
   onSelectTheme: (key: ExportThemeKey) => void;
+  push: {
+    supported: boolean;
+    enabled: boolean;
+    busy: boolean;
+    error: string | null;
+    toggle: () => void;
+  };
   savingBudget: boolean;
   error: string | null;
   onSubmit: (e: React.FormEvent) => void;
@@ -63,6 +70,7 @@ export default function SettingsModal({
   exportTheme,
   exportThemes,
   onSelectTheme,
+  push,
   savingBudget,
   error,
   onSubmit,
@@ -213,6 +221,46 @@ export default function SettingsModal({
             className={`w-full border border-slate-300 rounded-xl p-2.5 text-sm text-slate-900 focus:outline-none ${ui.focusBorder}`}
           />
         </div>
+
+        {envKey === 'mine' && (
+          <div className="pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <span className="block text-xs font-bold text-slate-700">
+                  Shortcut Notifications
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  {push.supported
+                    ? 'Notify this device when a Shortcut adds to your list'
+                    : 'On iPhone, add HomeKart to your Home Screen and open it from there to use this.'}
+                </span>
+              </div>
+              {push.supported && (
+                <button
+                  type="button"
+                  onClick={push.toggle}
+                  disabled={push.busy}
+                  aria-pressed={push.enabled}
+                  aria-label="Shortcut notifications"
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
+                    push.enabled ? ui.toggleOn : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                      push.enabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              )}
+            </div>
+            {push.error && (
+              <p role="alert" className="mt-1.5 text-xs font-semibold text-rose-600">
+                {push.error}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="pt-2 border-t border-slate-100 space-y-2.5">
           <div className="flex items-center justify-between">
