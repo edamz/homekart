@@ -27,7 +27,7 @@ import {
   Users,
   ShoppingBasket,
 } from 'lucide-react';
-import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
+import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
@@ -320,7 +320,9 @@ function resolveQuickDate(raw: string, monthKey: string): {
     };
   }
 
-  return { cleaned: raw, entryDate: null };
+  // Today, unless adding to another month, where the day isn't known.
+  const today = getMaldivesDateKey();
+  return { cleaned: raw, entryDate: today.startsWith(monthKey) ? today : null };
 }
 
 /** Reads the link in the month-end notification, which opens Adam's photo export. */
@@ -1042,7 +1044,7 @@ export default function HomeKartApp() {
       month_key: getMaldivesMonthKey(),
       items,
       amount,
-      entry_date: null,
+      entry_date: getMaldivesDateKey(),
     });
 
   const handleBulkPaste = async () => {

@@ -2,7 +2,12 @@ import { after, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
 import { notifyMine } from '@/lib/push';
 import { parseEnvKey } from '@/lib/shortcut-auth';
-import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
+import {
+  getMaldivesDateKey,
+  getMaldivesMonthKey,
+  getSupabaseAdmin,
+  parseSmartLine,
+} from '@/lib/supabase';
 
 async function saveEntry(
   origin: string,
@@ -35,12 +40,22 @@ async function saveEntry(
   }
 
   const monthKey = monthKeyParam || getMaldivesMonthKey();
+  const today = getMaldivesDateKey();
   const envKey = parseEnvKey(env);
   const supabase = getSupabaseAdmin();
 
   const { data, error } = await supabase
     .from('homekart_entries')
-    .insert([{ env_key: envKey, month_key: monthKey, items: parsed.items, amount: parsed.amount }])
+    .insert([
+      {
+        env_key: envKey,
+        month_key: monthKey,
+        items: parsed.items,
+        amount: parsed.amount,
+        // The day isn't known when adding to another month.
+        entry_date: today.startsWith(monthKey) ? today : null,
+      },
+    ])
     .select()
     .single();
 

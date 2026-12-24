@@ -10,6 +10,7 @@ interface ShoppingItem {
   id: string;
   text: string;
   list: string;
+  added: string;
 }
 
 interface ShoppingListProps {
@@ -42,6 +43,12 @@ const storageKeys = (envKey: string) => ({
   selected: `homekart_shop_selected_${envKey}`,
   ticked: `homekart_shop_ticked_${envKey}`,
   removed: `homekart_shop_removed_${envKey}`,
+});
+
+const addedDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'Indian/Maldives',
 });
 
 function load<T>(key: string): T[] {
@@ -381,6 +388,16 @@ export default function ShoppingList({
                     {item.text}
                   </span>
                 </button>
+                {!Number.isNaN(Date.parse(item.added)) && (
+                  <span className="shrink-0 h-6 my-1.5 flex items-center">
+                    <span
+                      title="Date added"
+                      className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-500 leading-none"
+                    >
+                      {addedDate.format(new Date(item.added))}
+                    </span>
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => startEdit(item)}
