@@ -1876,7 +1876,7 @@ export default function HomeKartApp() {
                   <React.Fragment key={entry.id}>
 
                     <div className="relative overflow-hidden">
-                      {editingId !== entry.id && (
+                      {swipingId === entry.id && swipeOffset < 0 && (
                         <div className={`absolute inset-y-0 right-0 flex items-center justify-end pr-4 text-white text-xs font-bold w-full pointer-events-none transition-colors ${
                           swipingId === entry.id && swipeOffset <= -75 ? 'bg-rose-700' : 'bg-rose-600'
                         }`}>
@@ -1934,11 +1934,11 @@ export default function HomeKartApp() {
                           transition:
                             swipingId === entry.id ? 'none' : 'transform 180ms ease-out',
                         }}
-                        className={`relative z-10 p-2.5 flex items-start gap-2 ${
-                          editingId === entry.id ? `${ui.activeBgSoft}` : 'bg-white'
+                        className={`relative z-10 px-2.5 flex items-start gap-2 ${
+                          editingId === entry.id ? `${ui.activeBgSoft} py-2.5` : 'bg-white py-1.5'
                         }`}
                       >
-                      <span className="w-6 shrink-0 pt-1 text-center text-xs font-bold text-slate-400 tabular-nums">
+                      <span className="w-6 shrink-0 text-center text-xs leading-6 font-semibold text-slate-400 tabular-nums">
                         {isSearching ? idx + 1 : realIndex + 1}
                       </span>
 
@@ -2019,13 +2019,13 @@ export default function HomeKartApp() {
                         <>
                           <div
                             onClick={() => startEdit(entry)}
-                            className="min-w-0 flex-1 pt-0.5 text-sm text-slate-800 leading-snug break-words cursor-pointer"
+                            className="min-w-0 flex-1 py-0.5 text-sm text-slate-800 leading-5 break-words cursor-pointer"
                           >
                             {entry.items}
                           </div>
 
                           {(searchAllMonths && isSearching || formattedShortDate) && (
-                            <div className="shrink-0 pt-1 flex items-center gap-1">
+                            <div className="shrink-0 h-6 flex items-center gap-1">
                               {searchAllMonths && isSearching && (
                                 <span className={`px-1.5 py-0.5 rounded ${ui.activeBgSoft} border ${ui.activeBorderSoft} text-[9px] font-bold ${ui.activeText} uppercase leading-none`}>
                                   {formatShortMonth(entry.month_key)}
@@ -2050,7 +2050,7 @@ export default function HomeKartApp() {
                           {/* Amount */}
                           <div
                             onClick={() => startEdit(entry)}
-                            className="shrink-0 pt-0.5 text-sm font-bold text-slate-900 tabular-nums cursor-pointer"
+                            className="shrink-0 text-sm leading-6 font-bold text-slate-900 tabular-nums cursor-pointer"
                           >
                             {entry.amount.toLocaleString()}
                           </div>
@@ -2058,7 +2058,7 @@ export default function HomeKartApp() {
                           <button
                             type="button"
                             onClick={() => startEdit(entry)}
-                            className="hidden sm:inline-flex shrink-0 p-1.5 text-slate-400 hover:text-slate-600"
+                            className="hidden sm:inline-flex shrink-0 px-1.5 py-[5px] text-slate-400 hover:text-slate-600"
                             aria-label="Edit"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -2066,7 +2066,7 @@ export default function HomeKartApp() {
                           <button
                             type="button"
                             onClick={() => deleteEntryWithUndo(entry, realIndex)}
-                            className="shrink-0 p-1.5 text-slate-400 hover:text-rose-600"
+                            className="shrink-0 -my-1.5 -mr-1 px-2.5 py-[11px] text-slate-400 hover:text-rose-600"
                             aria-label="Delete"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
