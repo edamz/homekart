@@ -2455,6 +2455,7 @@ export default function HomeKartApp() {
           exportThemes={EXPORT_THEMES}
           onSelectTheme={handleSelectTheme}
           push={push}
+          apiFetch={apiFetch}
           savingBudget={savingBudget}
           error={settingsError}
           onSubmit={saveBudget}

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { X, Lock, Trash2 } from 'lucide-react';
+import BackupButton from '@/components/BackupButton';
 
 type EnvKey = 'mine' | 'spouse';
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
@@ -41,6 +42,7 @@ interface SettingsModalProps {
     error: string | null;
     toggle: () => void;
   };
+  apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   savingBudget: boolean;
   error: string | null;
   onSubmit: (e: React.FormEvent) => void;
@@ -71,6 +73,7 @@ export default function SettingsModal({
   exportThemes,
   onSelectTheme,
   push,
+  apiFetch,
   savingBudget,
   error,
   onSubmit,
@@ -298,6 +301,8 @@ export default function SettingsModal({
             Open Recycle Bin ({trashedCount})
           </button>
         </div>
+
+        <BackupButton envKey={envKey} name={ui.name} apiFetch={apiFetch} />
 
         <div className="pt-2 border-t border-slate-100">
           <span className="block text-xs font-bold text-slate-700 mb-2">
