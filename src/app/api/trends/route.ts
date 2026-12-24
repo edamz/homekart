@@ -1,13 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { getMaldivesMonthKey } from '@/lib/supabase';
+import { getSupabaseAdmin, getMaldivesMonthKey } from '@/lib/supabase';
 import { denyApp, denyEnv } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 function getLastSixMonthKeys(anchorMonthKey: string): string[] {
   const [year, month] = anchorMonthKey.split('-').map(Number);
@@ -25,6 +19,7 @@ export async function GET(req: NextRequest) {
   const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
   const denied = denyApp(req) ?? (await denyEnv(req, envKey));
   if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const anchorMonth = req.nextUrl.searchParams.get('month') || getMaldivesMonthKey();
   const keys = getLastSixMonthKeys(anchorMonth);

@@ -1,17 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '@/lib/supabase';
 import { denyApp, denyEnv, grantCookie } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 export async function GET(req: NextRequest) {
   const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
   const denied = denyApp(req) ?? (await denyEnv(req, envKey));
   if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const budgetKey = `${envKey}:monthly_budget`;
 
@@ -44,6 +40,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = denyApp(req, true);
   if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const body = await req.json();
   const envKey = parseEnvKey(body.env_key);

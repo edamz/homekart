@@ -1,13 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
+import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 import { denyApp, denyEnv, findEntryEnv } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 interface ParsedEntryLine {
   items: string;
@@ -40,6 +34,7 @@ export async function GET(req: NextRequest) {
   const envKey = parseEnvKey(searchParams.get('env'));
   const denied = denyApp(req) ?? (await denyEnv(req, envKey));
   if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const isTrash = searchParams.get('trash') === 'true';
   const isAll = searchParams.get('all') === 'true';
@@ -72,6 +67,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = denyApp(req, true);
   if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const body = await req.json();
   const envKey = parseEnvKey(body.env_key ?? body.env);
@@ -160,6 +156,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const denied = denyApp(req, true);
   if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const body = await req.json();
   const id = typeof body.id === 'string' ? body.id : '';
@@ -224,6 +221,7 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const denied = denyApp(req, true);
   if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const searchParams = req.nextUrl.searchParams;
   const envKey = parseEnvKey(searchParams.get('env'));
