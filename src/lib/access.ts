@@ -46,6 +46,12 @@ export function grantCookie(res: NextResponse, scope: Scope, credential: string)
   });
 }
 
+/** Restarts the 180 days for a device that already entered the current passcode. */
+export function renewAppCookie(req: NextRequest, res: NextResponse): void {
+  const passcode = getAppPasscode();
+  if (passcode && hasCookie(req, 'app', passcode)) grantCookie(res, 'app', passcode);
+}
+
 export function clearMineCookie(res: NextResponse): void {
   res.cookies.set(COOKIE_NAMES.mine, '', { path: '/', maxAge: 0 });
 }
