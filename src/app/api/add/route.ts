@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
+import { alertIfNearBudget } from '@/lib/budget';
 import { notifyMine } from '@/lib/push';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
@@ -55,6 +56,7 @@ async function saveEntry(
       },
       origin
     );
+    after(() => alertIfNearBudget(origin));
   }
 
   return NextResponse.json({

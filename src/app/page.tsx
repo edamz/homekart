@@ -25,12 +25,14 @@ import {
   Copy,
   AlertTriangle,
   Users,
+  ShoppingBasket,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
 import QuickAddSheet from '@/components/QuickAddSheet';
+import ShoppingList from '@/components/ShoppingList';
 import SettingsModal from '@/components/SettingsModal';
 import TrashModal from '@/components/TrashModal';
 import PasteModal from '@/components/PasteModal';
@@ -321,6 +323,17 @@ function resolveQuickDate(raw: string, monthKey: string): {
   return { cleaned: raw, entryDate: null };
 }
 
+/** Reads the link in the month-end notification, which opens Adam's photo export. */
+function readAppLink(search: string): { month: string } | null {
+  const params = new URLSearchParams(search);
+  const month = params.get('month') ?? '';
+  return params.get('list') === 'mine' &&
+    params.get('tab') === 'export' &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+    ? { month }
+    : null;
+}
+
 function isRealDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
@@ -340,7 +353,7 @@ export default function HomeKartApp() {
   const [pinInput, setPinInput] = useState<string>('');
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
-  const [tab, setTab] = useState<'log' | 'trends' | 'export'>('log');
+  const [tab, setTab] = useState<'log' | 'shop' | 'trends' | 'export'>('log');
 
   const [quickInput, setQuickInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -441,6 +454,15 @@ export default function HomeKartApp() {
       if (savedEnv === 'mine' || savedEnv === 'spouse') {
         startEnv = savedEnv;
         setEnvKey(savedEnv);
+      }
+      // Opened from a notification.
+      const link = readAppLink(window.location.search);
+      if (link) {
+        startEnv = 'mine';
+        setEnvKey('mine');
+        setTab('export');
+        setMonthKey(link.month);
+        window.history.replaceState(null, '', '/');
       }
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
       if (savedTheme && EXPORT_THEMES[savedTheme]) {
@@ -937,6 +959,39 @@ export default function HomeKartApp() {
     quickInputRef.current?.focus();
   };
 
+  /** Saves an entry, or keeps it to send later. Resolves to an error message, or null. */
+  const saveNewEntry = async (newEntry: PendingEntry): Promise<string | null> => {
+    let res: Response;
+    try {
+      res = await postEntry(newEntry, apiFetch);
+    } catch (err) {
+      try {
+        // No connection: keep it on this device and send it later.
+        addPending(newEntry);
+        return null;
+      } catch {
+        console.error('Add failed', err);
+        return 'Could not add entry. Check your connection and try again.';
+      }
+    }
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.entry) return json.error || 'Could not add entry.';
+
+    if (newEntry.month_key === monthKey) {
+      setEntries((prev) => {
+        const next = [...prev, { ...json.entry, amount: Number(json.entry.amount) }];
+        lastEntriesSigRef.current = getEntriesSignature(next);
+        return next;
+      });
+    } else {
+      setDuplicateWarning(
+        `Added to ${formatMonthLabel(newEntry.month_key)}, not the month shown here.`
+      );
+    }
+    fetchTrends(monthKey);
+    return null;
+  };
+
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const { cleaned, entryDate } = resolveQuickDate(quickInput, monthKey);
@@ -970,44 +1025,25 @@ export default function HomeKartApp() {
 
     savingRef.current = true;
     setSavingEntry(true);
-    setFormError(null);
-    try {
-      const res = await postEntry(newEntry, apiFetch);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.entry) {
-        if (inViewedMonth) {
-          setEntries((prev) => {
-            const next = [
-              ...prev,
-              { ...json.entry, amount: Number(json.entry.amount) },
-            ];
-            lastEntriesSigRef.current = getEntriesSignature(next);
-            return next;
-          });
-        } else {
-          setDuplicateWarning(`Added to ${formatMonthLabel(entryMonth)}, not the month shown here.`);
-        }
-        fetchTrends(monthKey);
-        setQuickInput('');
-        setShowQuickAdd(false);
-      } else {
-        setFormError(json.error || 'Could not add entry.');
-      }
-    } catch (err) {
-      try {
-        // No connection: keep it on this device and send it later.
-        addPending(newEntry);
-        setQuickInput('');
-        setShowQuickAdd(false);
-      } catch {
-        console.error('Add failed', err);
-        setFormError('Could not add entry. Check your connection and try again.');
-      }
-    } finally {
-      savingRef.current = false;
-      setSavingEntry(false);
+    const message = await saveNewEntry(newEntry);
+    savingRef.current = false;
+    setSavingEntry(false);
+    setFormError(message);
+    if (!message) {
+      setQuickInput('');
+      setShowQuickAdd(false);
     }
   };
+
+  const handleCheckout = (items: string, amount: number) =>
+    saveNewEntry({
+      id: crypto.randomUUID(),
+      env_key: envKey,
+      month_key: getMaldivesMonthKey(),
+      items,
+      amount,
+      entry_date: null,
+    });
 
   const handleBulkPaste = async () => {
     if (savingRef.current) return;
@@ -1458,6 +1494,35 @@ export default function HomeKartApp() {
     }
   };
 
+  // A notification was tapped while the app was already open.
+  const openLinkRef = useRef<(url: string) => void>(() => undefined);
+  useEffect(() => {
+    openLinkRef.current = (url) => {
+      const link = readAppLink(url.split('?')[1] ?? '');
+      if (!link) return;
+      setTab('export');
+      setMonthKey(link.month);
+      if (access === 'ready') handleSwitchEnv('mine');
+    };
+  });
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (typeof event.data?.open === 'string') openLinkRef.current(event.data.open);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
+
+  const shoppingList = (
+    <ShoppingList
+      ui={ui}
+      suggestions={frequentStaples}
+      apiFetch={apiFetch}
+      onCheckout={handleCheckout}
+    />
+  );
+
   const submitUnlock = async (
     credential: { passcode: string } | { pin: string }
   ): Promise<string | null> => {
@@ -1522,6 +1587,7 @@ export default function HomeKartApp() {
               </button>
             </div>
             <PendingEntries entries={visiblePending} onDiscard={discardPending} />
+            <div className="w-full max-w-sm bg-slate-50 rounded-2xl pb-3">{shoppingList}</div>
             {showQuickAdd && quickAddSheet()}
           </>
         )}
@@ -1715,7 +1781,7 @@ export default function HomeKartApp() {
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-1.5 mt-3 bg-slate-800 p-1 rounded-lg">
+        <div className="grid grid-cols-[1.3fr_1.05fr_1fr_1fr] gap-1 mt-3 bg-slate-800 p-1 rounded-lg">
           <button
             onClick={() => setTab('log')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
@@ -1726,6 +1792,17 @@ export default function HomeKartApp() {
           >
             <List className="w-3.5 h-3.5" />
             Entries ({entries.length})
+          </button>
+          <button
+            onClick={() => setTab('shop')}
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+              tab === 'shop'
+                ? ui.tabActive
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <ShoppingBasket className="w-3.5 h-3.5" />
+            To Buy
           </button>
           <button
             onClick={() => setTab('trends')}
@@ -1769,7 +1846,7 @@ export default function HomeKartApp() {
         </div>
       )}
 
-      {tab === 'log' && (
+      {(tab === 'log' || tab === 'shop') && (
         <PendingEntries entries={visiblePending} onDiscard={discardPending} />
       )}
 
@@ -2087,6 +2164,8 @@ export default function HomeKartApp() {
           )}
         </main>
       )}
+
+      {tab === 'shop' && shoppingList}
 
       {tab === 'trends' && (
         <main className="flex-1 px-3 pt-3 space-y-3">
@@ -2455,6 +2534,12 @@ export default function HomeKartApp() {
           exportThemes={EXPORT_THEMES}
           onSelectTheme={handleSelectTheme}
           push={push}
+          apiFetch={apiFetch}
+          onRestored={() => {
+            fetchEntries();
+            fetchTrash();
+            fetchTrends(monthKey);
+          }}
           savingBudget={savingBudget}
           error={settingsError}
           onSubmit={saveBudget}

@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { resetBudgetAlert } from '@/lib/budget';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { denyApp, denyEnv, grantCookie } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
@@ -124,6 +125,8 @@ export async function POST(req: NextRequest) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+
+  if (envKey === 'mine' && body.monthly_budget !== undefined) after(resetBudgetAlert);
 
   const res = NextResponse.json({
     ok: true,

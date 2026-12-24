@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { X, Lock, Trash2 } from 'lucide-react';
+import BackupSection from '@/components/BackupSection';
 
 type EnvKey = 'mine' | 'spouse';
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
@@ -41,6 +42,8 @@ interface SettingsModalProps {
     error: string | null;
     toggle: () => void;
   };
+  apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
+  onRestored: () => void;
   savingBudget: boolean;
   error: string | null;
   onSubmit: (e: React.FormEvent) => void;
@@ -71,6 +74,8 @@ export default function SettingsModal({
   exportThemes,
   onSelectTheme,
   push,
+  apiFetch,
+  onRestored,
   savingBudget,
   error,
   onSubmit,
@@ -228,11 +233,11 @@ export default function SettingsModal({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <span className="block text-xs font-bold text-slate-700">
-                  Shortcut Notifications
+                  Notifications
                 </span>
                 <span className="text-[11px] text-slate-500">
                   {push.supported
-                    ? 'Notify this device when a Shortcut adds to your list'
+                    ? 'Shortcut entries, budget alerts and a summary each month'
                     : 'On iPhone, add HomeKart to your Home Screen and open it from there to use this.'}
                 </span>
               </div>
@@ -242,7 +247,7 @@ export default function SettingsModal({
                   onClick={push.toggle}
                   disabled={push.busy}
                   aria-pressed={push.enabled}
-                  aria-label="Shortcut notifications"
+                  aria-label="Notifications"
                   className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
                     push.enabled ? ui.toggleOn : 'bg-slate-300'
                   }`}
@@ -298,6 +303,13 @@ export default function SettingsModal({
             Open Recycle Bin ({trashedCount})
           </button>
         </div>
+
+        <BackupSection
+          envKey={envKey}
+          name={ui.name}
+          apiFetch={apiFetch}
+          onRestored={onRestored}
+        />
 
         <div className="pt-2 border-t border-slate-100">
           <span className="block text-xs font-bold text-slate-700 mb-2">

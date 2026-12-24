@@ -20,6 +20,8 @@ interface StoredSubscription {
 export interface PushMessage {
   title: string;
   body: string;
+  /** Where in the app a tap leads. */
+  url?: string;
 }
 
 export function parseSubscription(raw: unknown): webpush.PushSubscription | null {

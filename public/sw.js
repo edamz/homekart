@@ -65,15 +65,20 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(message.title || 'HomeKart', {
       body: message.body || 'A new entry was added.',
       icon: '/icon-192.png',
+      data: { url: message.url || '/' },
     })
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) =>
-      windows.length > 0 ? windows[0].focus() : self.clients.openWindow('/')
-    )
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      if (windows.length === 0) return self.clients.openWindow(url);
+      // Tell the open app where to go, rather than reloading it mid-edit.
+      windows[0].postMessage({ open: url });
+      return windows[0].focus();
+    })
   );
 });

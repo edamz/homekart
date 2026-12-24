@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { alertIfNearBudget } from '@/lib/budget';
 import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 import { denyApp, denyEnv, findEntryEnv } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
@@ -6,6 +7,12 @@ import { parseEnvKey } from '@/lib/shortcut-auth';
 interface ParsedEntryLine {
   items: string;
   amount: number;
+}
+
+/** Runs once the reply is sent, so saving stays quick. */
+function checkBudgetAfter(req: NextRequest, envKey: 'mine' | 'spouse') {
+  const { origin } = req.nextUrl;
+  if (envKey === 'mine') after(() => alertIfNearBudget(origin));
 }
 
 function isRealDate(value: string): boolean {
@@ -107,6 +114,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    checkBudgetAfter(req, envKey);
     return NextResponse.json({ entries: data ?? [] }, { status: 201 });
   }
 
@@ -169,6 +177,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  checkBudgetAfter(req, envKey);
   return NextResponse.json({ entry: data }, { status: 201 });
 }
 
@@ -206,6 +215,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    checkBudgetAfter(req, target.envKey);
     return NextResponse.json({ entry: data });
   }
 
@@ -234,6 +244,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  checkBudgetAfter(req, target.envKey);
   return NextResponse.json({ entry: data });
 }
 
