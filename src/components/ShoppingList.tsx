@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Plus, X } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { Check, Pencil, Plus, X } from 'lucide-react';
 
 interface ShoppingItem {
   id: string;
@@ -56,6 +57,9 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
+  const [editing, setEditing] = useState<ShoppingItem | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const editInputRef = useRef<HTMLInputElement>(null);
 
   const show = useCallback((next: ShoppingItem[]) => {
     const removed = new Set(load<string>(REMOVED_KEY));
@@ -65,7 +69,7 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
   }, []);
 
   const send = useCallback(
-    (method: 'POST' | 'DELETE', body: object) =>
+    (method: 'POST' | 'PATCH' | 'DELETE', body: object) =>
       apiFetch('/api/shopping', {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -111,26 +115,57 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
     };
   }, [refresh]);
 
-  const add = async (texts: string[]): Promise<boolean> => {
-    if (texts.length === 0 || busyRef.current) return false;
+  /** Sends a change that needs a connection. Resolves to whether it was saved. */
+  const change = async (
+    method: 'POST' | 'PATCH',
+    body: object,
+    offlineMessage: string
+  ): Promise<boolean> => {
+    if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const res = await send('POST', { items: texts });
+      const res = await send(method, body);
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error || 'Could not add that.');
+        setError(json.error || 'Could not save that.');
         return false;
       }
       show(json.items);
       return true;
     } catch {
-      setError('No connection, so that was not added.');
+      setError(offlineMessage);
       return false;
     } finally {
       busyRef.current = false;
       setBusy(false);
+    }
+  };
+
+  const add = async (texts: string[]): Promise<boolean> =>
+    texts.length > 0 &&
+    change('POST', { items: texts }, 'No connection, so that was not added.');
+
+  const startEdit = (item: ShoppingItem) => {
+    // Focus during the tap, or iPhones won't open the keyboard.
+    flushSync(() => {
+      setError(null);
+      setRemovingId(null);
+      setEditing({ id: item.id, text: item.text });
+    });
+    editInputRef.current?.focus();
+  };
+
+  const handleEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || !editing.text.trim()) return;
+    const current = items.find((item) => item.id === editing.id);
+    if (
+      current?.text === editing.text.trim() ||
+      (await change('PATCH', editing, 'No connection, so that was not changed.'))
+    ) {
+      setEditing(null);
     }
   };
 
@@ -234,6 +269,66 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
         <ul className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 shadow-sm overflow-hidden">
           {items.map((item) => {
             const isTicked = ticked.includes(item.id);
+            if (editing?.id === item.id) {
+              return (
+                <li key={item.id}>
+                  <form onSubmit={handleEdit} className="flex items-center gap-1.5 px-2 py-1.5">
+                    <input
+                      ref={editInputRef}
+                      type="text"
+                      maxLength={80}
+                      value={editing.text}
+                      onChange={(e) => setEditing({ id: item.id, text: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setEditing(null);
+                      }}
+                      aria-label={`Edit ${item.text}`}
+                      className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-base focus:outline-none ${ui.focusBorder}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditing(null)}
+                      className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busy || !editing.text.trim()}
+                      className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold`}
+                    >
+                      Save
+                    </button>
+                  </form>
+                </li>
+              );
+            }
+            if (removingId === item.id) {
+              return (
+                <li key={item.id} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50">
+                  <span className="min-w-0 flex-1 break-words text-sm leading-5 text-slate-800">
+                    Remove {item.text}?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRemovingId(null)}
+                    className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+                  >
+                    Keep
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemovingId(null);
+                      remove([item.id]);
+                    }}
+                    className="shrink-0 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold"
+                  >
+                    Remove
+                  </button>
+                </li>
+              );
+            }
             return (
               <li key={item.id} className="flex items-center">
                 <button
@@ -264,7 +359,18 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
                 </button>
                 <button
                   type="button"
-                  onClick={() => remove([item.id])}
+                  onClick={() => startEdit(item)}
+                  aria-label={`Edit ${item.text}`}
+                  className="shrink-0 px-2.5 py-2.5 text-slate-400 hover:text-slate-700"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(null);
+                    setRemovingId(item.id);
+                  }}
                   aria-label={`Remove ${item.text}`}
                   className="shrink-0 px-3 py-2.5 text-slate-400 hover:text-rose-600"
                 >

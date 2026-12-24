@@ -81,6 +81,37 @@ export async function POST(req: NextRequest) {
   }
 }
 
+export async function PATCH(req: NextRequest) {
+  const denied = denyApp(req, true);
+  if (denied) return denied;
+  const body = await req.json().catch(() => null);
+  const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id : null;
+  const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 80) : '';
+  if (!id || !text) return NextResponse.json({ error: 'Type an item name.' }, { status: 400 });
+
+  try {
+    const items = await readItems();
+    const item = items.find((other) => other.id === id);
+    if (!item) {
+      return NextResponse.json({ error: 'That item was already removed.' }, { status: 404 });
+    }
+    if (items.some((other) => other.id !== id && other.text.toLowerCase() === text.toLowerCase())) {
+      return NextResponse.json({ error: `${text} is already on the list.` }, { status: 409 });
+    }
+    const { error } = await getSupabaseAdmin()
+      .from('homekart_settings')
+      .update({
+        value: JSON.stringify({ text, added: item.added }),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('key', PREFIX + id);
+    if (error) throw new Error(error.message);
+    return NextResponse.json({ items: await readItems() });
+  } catch (err) {
+    return failed(err);
+  }
+}
+
 export async function DELETE(req: NextRequest) {
   const denied = denyApp(req, true);
   if (denied) return denied;
