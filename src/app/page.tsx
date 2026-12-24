@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
+import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
+import PendingEntries from '@/components/PendingEntries';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import SettingsModal from '@/components/SettingsModal';
 import TrashModal from '@/components/TrashModal';
@@ -318,6 +320,11 @@ function resolveQuickDate(raw: string, monthKey: string): {
   return { cleaned: raw, entryDate: null };
 }
 
+function isRealDate(value: string): boolean {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 function getEntriesSignature(list: Entry[]): string {
   return list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}:${e.entry_date ?? ''}`).join('|');
 }
@@ -442,20 +449,24 @@ export default function HomeKartApp() {
       if (savedAutoHide === 'true') {
         setAutoHideBinIcon(true);
       }
-      const savedPinned = localStorage.getItem('homekart_pinned_staples');
-      if (savedPinned) {
-        const parsedPinned = savedPinned
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        setPinnedStaples(parsedPinned);
-        setPinnedStaplesInput(parsedPinned.join(', '));
-      }
     } catch {
       // Ignore storage errors
     }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('/sw.js')
+        .catch((err) => console.error('Service worker failed', err));
+    }
     checkAccess(startEnv);
   }, [checkAccess]);
+
+  // Leave the offline screen by itself once the connection is back.
+  useEffect(() => {
+    if (access !== 'error') return;
+    const retry = () => checkAccess(envKey);
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [access, envKey, checkAccess]);
 
   const handleSelectTheme = (themeKey: ExportThemeKey) => {
     setExportTheme(themeKey);
@@ -474,6 +485,30 @@ export default function HomeKartApp() {
       if (res.ok && !settingsOpenRef.current) {
         setIsMineShared(json.is_mine_shared === true);
         setHasMinePin(json.has_mine_pin === true);
+        const saved: string[] | null = Array.isArray(json.pinned_staples)
+          ? json.pinned_staples
+          : null;
+        // Staples used to live on each device. Add this device's to the list once.
+        const legacy = (localStorage.getItem('homekart_pinned_staples') ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (legacy.length > 0) {
+          const known = new Set((saved ?? []).map((s) => s.toLowerCase()));
+          const merged = [
+            ...(saved ?? []),
+            ...legacy.filter((s) => !known.has(s.toLowerCase())),
+          ];
+          setPinnedStaples(merged);
+          const mergeRes = await apiFetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ env_key: envKey, pinned_staples: merged }),
+          });
+          if (mergeRes.ok) localStorage.removeItem('homekart_pinned_staples');
+        } else {
+          setPinnedStaples(saved ?? []);
+        }
       }
       if (res.ok && typeof json.monthly_budget === 'number') {
         if (!onlyIfChanged || json.monthly_budget !== lastBudgetRef.current) {
@@ -484,7 +519,7 @@ export default function HomeKartApp() {
     } catch {
       // Ignore network errors
     }
-  }, [envKey]);
+  }, [envKey, apiFetch]);
 
   useEffect(() => {
     if (access === 'ready') fetchBudget(false);
@@ -743,6 +778,17 @@ export default function HomeKartApp() {
     if (access === 'ready') fetchEntries();
   }, [access, fetchEntries]);
 
+  const {
+    pending,
+    add: addPending,
+    discard: discardPending,
+  } = usePendingEntries(() => {
+    if (access !== 'ready') return;
+    fetchEntries();
+    fetchTrends(monthKey);
+  });
+  const visiblePending = pending.filter((entry) => entry.env_key === envKey);
+
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -892,6 +938,11 @@ export default function HomeKartApp() {
     const parsed = parseSmartLine(cleaned);
     if (!parsed || savingRef.current) return;
 
+    if (entryDate && !isRealDate(entryDate)) {
+      setFormError(`${entryDate} is not a valid date.`);
+      return;
+    }
+
     // "yesterday" can fall outside the month being viewed.
     const entryMonth = entryDate ? entryDate.slice(0, 7) : monthKey;
     const inViewedMonth = entryMonth === monthKey;
@@ -903,22 +954,21 @@ export default function HomeKartApp() {
       setDuplicateWarning(null);
     }
 
+    const newEntry: PendingEntry = {
+      id: crypto.randomUUID(),
+      env_key: envKey,
+      month_key: entryMonth,
+      items: parsed.items,
+      amount: parsed.amount,
+      entry_date: entryDate,
+    };
+
     savingRef.current = true;
     setSavingEntry(true);
     setFormError(null);
     try {
-      const res = await apiFetch('/api/entries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          env_key: envKey,
-          month_key: entryMonth,
-          items: parsed.items,
-          amount: parsed.amount,
-          ...(entryDate ? { entry_date: entryDate } : {}),
-        }),
-      });
-      const json = await res.json();
+      const res = await postEntry(newEntry, apiFetch);
+      const json = await res.json().catch(() => ({}));
       if (res.ok && json.entry) {
         if (inViewedMonth) {
           setEntries((prev) => {
@@ -939,8 +989,15 @@ export default function HomeKartApp() {
         setFormError(json.error || 'Could not add entry.');
       }
     } catch (err) {
-      console.error('Add failed', err);
-      setFormError('Could not add entry. Check your connection and try again.');
+      try {
+        // No connection: keep it on this device and send it later.
+        addPending(newEntry);
+        setQuickInput('');
+        setShowQuickAdd(false);
+      } catch {
+        console.error('Add failed', err);
+        setFormError('Could not add entry. Check your connection and try again.');
+      }
     } finally {
       savingRef.current = false;
       setSavingEntry(false);
@@ -1232,6 +1289,11 @@ export default function HomeKartApp() {
     const val = parseFloat(budgetInput);
     const cleanVal = !isNaN(val) && val > 0 ? val : 0;
 
+    const nextPinned = pinnedStaplesInput
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+
     setSavingBudget(true);
     setSettingsError(null);
     try {
@@ -1241,24 +1303,16 @@ export default function HomeKartApp() {
         body: JSON.stringify({
           env_key: envKey,
           monthly_budget: cleanVal,
+          pinned_staples: nextPinned,
           // Sharing and the PIN belong to Adam's profile. A blank PIN means no change.
           ...(envKey === 'mine' ? { is_mine_shared: isMineShared } : {}),
           ...(envKey === 'mine' && (removePin || pinInput) ? { mine_pin: pinInput } : {}),
         }),
       });
-      const nextPinned = pinnedStaplesInput
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      setPinnedStaples(nextPinned);
-      try {
-        localStorage.setItem('homekart_pinned_staples', nextPinned.join(', '));
-      } catch {
-        // Ignore storage errors
-      }
       if (res.ok) {
         lastBudgetRef.current = cleanVal;
         setMonthlyBudget(cleanVal);
+        setPinnedStaples(nextPinned);
         if (removePin || pinInput) {
           setHasMinePin(!removePin);
           push.refresh();
@@ -1416,6 +1470,25 @@ export default function HomeKartApp() {
     }
   };
 
+  const quickAddSheet = (onOpenPaste?: () => void) => (
+    <QuickAddSheet
+      ui={ui}
+      quickInput={quickInput}
+      setQuickInput={setQuickInput}
+      quickInputRef={quickInputRef}
+      monthKey={monthKey}
+      resolveQuickDate={resolveQuickDate}
+      quickPreview={quickPreview}
+      frequentStaples={frequentStaples}
+      onStapleTap={handleStapleTap}
+      onSubmit={handleQuickAdd}
+      error={formError}
+      saving={savingEntry}
+      onClose={() => setShowQuickAdd(false)}
+      onOpenPaste={onOpenPaste}
+    />
+  );
+
   if (access !== 'ready') {
     return (
       <div className="min-h-screen max-w-lg mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
@@ -1423,14 +1496,28 @@ export default function HomeKartApp() {
         {access === 'checking' && <p>Loading...</p>}
         {access === 'error' && (
           <>
-            <p>Could not connect.</p>
-            <button
-              type="button"
-              onClick={() => checkAccess(envKey)}
-              className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold"
-            >
-              Try again
-            </button>
+            <p className="px-6 text-center">
+              No connection. You can still add to {ui.name}&apos;s list, and it will be sent
+              when you&apos;re back online.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => checkAccess(envKey)}
+                className="px-4 py-2 rounded-xl border border-slate-600 font-semibold"
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowQuickAdd(true)}
+                className={`px-4 py-2 rounded-xl font-semibold ${ui.btnPrimary}`}
+              >
+                Add an entry
+              </button>
+            </div>
+            <PendingEntries entries={visiblePending} onDiscard={discardPending} />
+            {showQuickAdd && quickAddSheet()}
           </>
         )}
         {access === 'passcode' && (
@@ -1489,6 +1576,7 @@ export default function HomeKartApp() {
               </button>
               <button
                 onClick={() => {
+                  setPinnedStaplesInput(pinnedStaples.join(', '));
                   setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
                   fetchTrash();
                   setShowSettingsModal(true);
@@ -1674,6 +1762,10 @@ export default function HomeKartApp() {
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
+      )}
+
+      {tab === 'log' && (
+        <PendingEntries entries={visiblePending} onDiscard={discardPending} />
       )}
 
       {tab === 'log' && (
@@ -2321,25 +2413,10 @@ export default function HomeKartApp() {
       )}
 
       {showQuickAdd && (
-        <QuickAddSheet
-          ui={ui}
-          quickInput={quickInput}
-          setQuickInput={setQuickInput}
-          quickInputRef={quickInputRef}
-          monthKey={monthKey}
-          resolveQuickDate={resolveQuickDate}
-          quickPreview={quickPreview}
-          frequentStaples={frequentStaples}
-          onStapleTap={handleStapleTap}
-          onSubmit={handleQuickAdd}
-          error={formError}
-          saving={savingEntry}
-          onClose={() => setShowQuickAdd(false)}
-          onOpenPaste={() => {
-            setShowQuickAdd(false);
-            setShowPasteModal(true);
-          }}
-        />
+        quickAddSheet(() => {
+          setShowQuickAdd(false);
+          setShowPasteModal(true);
+        })
       )}
 
       {showSettingsModal && (

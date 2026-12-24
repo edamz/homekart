@@ -24,7 +24,8 @@ interface QuickAddSheetProps {
   onStapleTap: (staple: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
-  onOpenPaste: () => void;
+  /** Left out when offline, where pasting is not available. */
+  onOpenPaste?: () => void;
   error: string | null;
   saving: boolean;
 }
@@ -86,14 +87,16 @@ export default function QuickAddSheet({
           >
             <Plus className="w-5 h-5" />
           </button>
-          <button
-            type="button"
-            onClick={onOpenPaste}
-            className="shrink-0 bg-slate-200 hover:bg-slate-300 text-slate-700 px-3.5 rounded-xl flex items-center justify-center transition"
-            title="Paste from Apple Notes"
-          >
-            <ClipboardPaste className="w-4 h-4" />
-          </button>
+          {onOpenPaste && (
+            <button
+              type="button"
+              onClick={onOpenPaste}
+              className="shrink-0 bg-slate-200 hover:bg-slate-300 text-slate-700 px-3.5 rounded-xl flex items-center justify-center transition"
+              title="Paste from Apple Notes"
+            >
+              <ClipboardPaste className="w-4 h-4" />
+            </button>
+          )}
         </form>
 
         {error && (

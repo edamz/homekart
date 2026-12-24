@@ -211,7 +211,8 @@ export default function SettingsModal({
             Pinned Quick-Add Staples
           </label>
           <p className="text-[11px] text-slate-500 mb-2">
-            Comma-separated items pinned to the front of your chip bar.
+            Comma-separated items pinned to the front of your chip bar. Synced
+            across your devices.
           </p>
           <input
             type="text"

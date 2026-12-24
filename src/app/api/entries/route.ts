@@ -134,9 +134,15 @@ export async function POST(req: NextRequest) {
       : null;
   if (entryDate && !isRealDate(entryDate)) return invalidDate(entryDate);
 
+  const id = typeof body.id === 'string' ? body.id : null;
+  if (id && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+    return NextResponse.json({ error: 'Invalid entry id.' }, { status: 400 });
+  }
+
   const { data, error } = await supabase
     .from('homekart_entries')
     .insert({
+      ...(id ? { id } : {}),
       env_key: envKey,
       month_key: monthKey,
       items,
@@ -145,6 +151,19 @@ export async function POST(req: NextRequest) {
     })
     .select('id, env_key, month_key, items, amount, entry_date, deleted_at, created_at')
     .single();
+
+  // The same entry sent again, because the first reply never reached the phone.
+  if (id && error?.code === '23505') {
+    const { data: existing } = await supabase
+      .from('homekart_entries')
+      .select('id, env_key, month_key, items, amount, entry_date, deleted_at, created_at')
+      .eq('id', id)
+      .maybeSingle();
+    if (existing && parseEnvKey(existing.env_key) === envKey) {
+      return NextResponse.json({ entry: existing });
+    }
+    return NextResponse.json({ error: 'Entry id already used.' }, { status: 409 });
+  }
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
