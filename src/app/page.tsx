@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import { toPng } from 'html-to-image';
 import {
   Plus,
@@ -550,9 +551,6 @@ export default function HomeKartApp() {
 
   useEffect(() => {
     setFormError(null);
-    if (showQuickAdd) {
-      setTimeout(() => quickInputRef.current?.focus(), 60);
-    }
   }, [showQuickAdd]);
 
   useEffect(() => {
@@ -931,6 +929,13 @@ export default function HomeKartApp() {
       dateLabel: entryDate ? formatEntryDate(entryDate) : null,
     };
   }, [quickInput, monthKey]);
+
+  // iPhones only open the keyboard if the field is focused during the tap itself,
+  // so the sheet has to be on screen before this handler returns.
+  const openQuickAdd = () => {
+    flushSync(() => setShowQuickAdd(true));
+    quickInputRef.current?.focus();
+  };
 
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1510,7 +1515,7 @@ export default function HomeKartApp() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowQuickAdd(true)}
+                onClick={openQuickAdd}
                 className={`px-4 py-2 rounded-xl font-semibold ${ui.btnPrimary}`}
               >
                 Add an entry
@@ -2404,7 +2409,7 @@ export default function HomeKartApp() {
       {tab === 'log' && (
         <button
           type="button"
-          onClick={() => setShowQuickAdd(true)}
+          onClick={openQuickAdd}
           aria-label="Add expense"
           className={`fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
         >
