@@ -23,7 +23,6 @@ import {
   Settings,
   Copy,
   AlertTriangle,
-  Lock,
   Users,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
@@ -31,6 +30,7 @@ import QuickAddSheet from '@/components/QuickAddSheet';
 import SettingsModal from '@/components/SettingsModal';
 import TrashModal from '@/components/TrashModal';
 import PasteModal from '@/components/PasteModal';
+import UnlockDialog from '@/components/UnlockDialog';
 
 interface Entry {
   id: string;
@@ -43,6 +43,7 @@ interface Entry {
 
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
 type EnvKey = 'mine' | 'spouse';
+type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'ready';
 
 const APP_THEMES: Record<
   EnvKey,
@@ -324,11 +325,11 @@ export default function HomeKartApp() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [envKey, setEnvKey] = useState<EnvKey>('mine');
   const [isMineShared, setIsMineShared] = useState<boolean>(false);
-  const [minePin, setMinePin] = useState<string>('');
+  const [access, setAccess] = useState<Access>('checking');
+  const [hasMinePin, setHasMinePin] = useState<boolean>(false);
+  const [removePin, setRemovePin] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>('');
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
-  const [pinEntry, setPinEntry] = useState<string>('');
-  const [pinError, setPinError] = useState<string | null>(null);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<'log' | 'trends' | 'export'>('log');
 
@@ -350,6 +351,9 @@ export default function HomeKartApp() {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteText, setPasteText] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [savingEntry, setSavingEntry] = useState(false);
+  const savingRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [exportTheme, setExportTheme] = useState<ExportThemeKey>('emerald');
@@ -360,6 +364,8 @@ export default function HomeKartApp() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const settingsOpenRef = useRef(false);
   const [autoHideBinIcon, setAutoHideBinIcon] = useState<boolean>(false);
 
   const [showTrashModal, setShowTrashModal] = useState(false);
@@ -380,6 +386,7 @@ export default function HomeKartApp() {
     entry: Entry;
     index: number;
   } | null>(null);
+  const pendingDeleteRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [swipingId, setSwipingId] = useState<string | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<number>(0);
@@ -391,10 +398,37 @@ export default function HomeKartApp() {
   const budgetInputRef = useRef<HTMLInputElement>(null);
   const pasteTextareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // Shows the right lock screen if access is withdrawn while the app is open.
+  const apiFetch = useCallback(async (url: string, init?: RequestInit) => {
+    const res = await fetch(url, init);
+    if (res.status === 401 || res.status === 403) {
+      const body = await res.clone().json().catch(() => null);
+      if (body?.code === 'passcode_required') setAccess('passcode');
+      if (body?.code === 'mine_locked') setAccess('pin');
+    }
+    return res;
+  }, []);
+
+  const checkAccess = useCallback(async (env: EnvKey) => {
+    setAccess('checking');
+    try {
+      const res = await fetch('/api/auth', { cache: 'no-store' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+      if (json.app_locked) setAccess('passcode');
+      else if (env === 'mine' && json.mine_locked) setAccess('pin');
+      else setAccess('ready');
+    } catch {
+      setAccess('error');
+    }
+  }, []);
+
   useEffect(() => {
+    let startEnv: EnvKey = 'mine';
     try {
       const savedEnv = localStorage.getItem('homekart_env_key') as EnvKey | null;
       if (savedEnv === 'mine' || savedEnv === 'spouse') {
+        startEnv = savedEnv;
         setEnvKey(savedEnv);
       }
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
@@ -417,7 +451,8 @@ export default function HomeKartApp() {
     } catch {
       // Ignore storage errors
     }
-  }, []);
+    checkAccess(startEnv);
+  }, [checkAccess]);
 
   const handleSelectTheme = (themeKey: ExportThemeKey) => {
     setExportTheme(themeKey);
@@ -430,14 +465,12 @@ export default function HomeKartApp() {
 
   const fetchBudget = useCallback(async (onlyIfChanged = false) => {
     try {
-      const res = await fetch(`/api/settings?env=${encodeURIComponent(envKey)}`);
+      const res = await apiFetch(`/api/settings?env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
-      if (res.ok && typeof json.is_mine_shared === 'boolean') {
-        setIsMineShared(json.is_mine_shared);
-      }
-      if (res.ok && typeof json.mine_pin === 'string') {
-        setMinePin(json.mine_pin);
-        setPinInput(json.mine_pin);
+      // Do not overwrite the sharing toggle while it is being edited.
+      if (res.ok && !settingsOpenRef.current) {
+        setIsMineShared(json.is_mine_shared === true);
+        setHasMinePin(json.has_mine_pin === true);
       }
       if (res.ok && typeof json.monthly_budget === 'number') {
         if (!onlyIfChanged || json.monthly_budget !== lastBudgetRef.current) {
@@ -451,8 +484,8 @@ export default function HomeKartApp() {
   }, [envKey]);
 
   useEffect(() => {
-    fetchBudget(false);
-  }, [fetchBudget]);
+    if (access === 'ready') fetchBudget(false);
+  }, [access, fetchBudget]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -468,18 +501,24 @@ export default function HomeKartApp() {
   }, [showPasteModal, showQuickAdd, showSettingsModal, showTrashModal]);
 
   useEffect(() => {
+    settingsOpenRef.current = showSettingsModal;
     if (showSettingsModal) {
+      setPinInput('');
+      setRemovePin(false);
+      setSettingsError(null);
       setTimeout(() => budgetInputRef.current?.focus(), 50);
     }
   }, [showSettingsModal]);
 
   useEffect(() => {
+    setFormError(null);
     if (showQuickAdd) {
       setTimeout(() => quickInputRef.current?.focus(), 60);
     }
   }, [showQuickAdd]);
 
   useEffect(() => {
+    setFormError(null);
     if (showPasteModal) {
       setTimeout(() => pasteTextareaRef.current?.focus(), 50);
     }
@@ -488,7 +527,7 @@ export default function HomeKartApp() {
   const fetchTrends = useCallback(async (targetMonthKey: string) => {
     setLoadingTrends(true);
     try {
-      const res = await fetch(`/api/trends?month=${encodeURIComponent(targetMonthKey)}&env=${encodeURIComponent(envKey)}`);
+      const res = await apiFetch(`/api/trends?month=${encodeURIComponent(targetMonthKey)}&env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
       if (res.ok && Array.isArray(json.keys) && json.totals) {
         const results: TrendMonthData[] = json.keys.map((k: string) => ({
@@ -508,13 +547,13 @@ export default function HomeKartApp() {
   }, [envKey]);
 
   useEffect(() => {
-    fetchTrends(monthKey);
-  }, [monthKey, fetchTrends]);
+    if (access === 'ready') fetchTrends(monthKey);
+  }, [access, monthKey, fetchTrends]);
 
   const fetchTrash = useCallback(async () => {
     setLoadingTrash(true);
     try {
-      const res = await fetch(`/api/entries?trash=true&env=${encodeURIComponent(envKey)}`, { cache: 'no-store' });
+      const res = await apiFetch(`/api/entries?trash=true&env=${encodeURIComponent(envKey)}`, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) {
         setErrorBanner(json.error || 'Could not load Recycle Bin.');
@@ -536,12 +575,12 @@ export default function HomeKartApp() {
   }, [envKey]);
 
   useEffect(() => {
-    fetchTrash();
-  }, [fetchTrash]);
+    if (access === 'ready') fetchTrash();
+  }, [access, fetchTrash]);
 
   const handleRestoreEntry = async (id: string) => {
     try {
-      const res = await fetch('/api/entries', {
+      const res = await apiFetch('/api/entries', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, restore: true }),
@@ -561,7 +600,7 @@ export default function HomeKartApp() {
 
   const handlePermanentDelete = async (id: string) => {
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/entries?id=${encodeURIComponent(id)}&permanent=true`,
         { method: 'DELETE' }
       );
@@ -579,7 +618,7 @@ export default function HomeKartApp() {
 
   const handleEmptyTrash = async () => {
     try {
-      const res = await fetch(`/api/entries?empty_trash=true&env=${encodeURIComponent(envKey)}`, {
+      const res = await apiFetch(`/api/entries?empty_trash=true&env=${encodeURIComponent(envKey)}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
@@ -648,7 +687,7 @@ export default function HomeKartApp() {
   const fetchEntries = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
+      const res = await apiFetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
       if (!res.ok) {
         setErrorBanner(json.error || 'Failed to load entries.');
@@ -670,13 +709,13 @@ export default function HomeKartApp() {
   }, [monthKey, envKey]);
 
   const silentRefresh = useCallback(async () => {
-    if (editingId || isReordering) return;
+    if (access !== 'ready' || editingId || isReordering) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
       return;
     }
 
     try {
-      const res = await fetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
+      const res = await apiFetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
       if (res.ok && Array.isArray(json.entries)) {
         const normalized = json.entries.map((row: Entry) => ({
@@ -694,11 +733,11 @@ export default function HomeKartApp() {
     } catch {
       // Ignore silent background errors
     }
-  }, [monthKey, envKey, editingId, isReordering, fetchBudget, fetchTrends]);
+  }, [access, monthKey, envKey, editingId, isReordering, fetchBudget, fetchTrends]);
 
   useEffect(() => {
-    fetchEntries();
-  }, [fetchEntries]);
+    if (access === 'ready') fetchEntries();
+  }, [access, fetchEntries]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -720,7 +759,7 @@ export default function HomeKartApp() {
     if (!searchAllMonths) return;
     let active = true;
     setLoadingAllEntries(true);
-    fetch(`/api/entries?all=true&env=${encodeURIComponent(envKey)}`, { cache: 'no-store' })
+    apiFetch(`/api/entries?all=true&env=${encodeURIComponent(envKey)}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((json) => {
         if (active && Array.isArray(json.entries)) {
@@ -847,7 +886,7 @@ export default function HomeKartApp() {
     e.preventDefault();
     const { cleaned, entryDate } = resolveQuickDate(quickInput, monthKey);
     const parsed = parseSmartLine(cleaned);
-    if (!parsed) return;
+    if (!parsed || savingRef.current) return;
 
     const dup = findDuplicateEntry(parsed.items, parsed.amount);
     if (dup) {
@@ -856,9 +895,11 @@ export default function HomeKartApp() {
       setDuplicateWarning(null);
     }
 
-    setQuickInput('');
+    savingRef.current = true;
+    setSavingEntry(true);
+    setFormError(null);
     try {
-      const res = await fetch('/api/entries', {
+      const res = await apiFetch('/api/entries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -880,56 +921,85 @@ export default function HomeKartApp() {
           return next;
         });
         fetchTrends(monthKey);
+        setQuickInput('');
         setShowQuickAdd(false);
+      } else {
+        setFormError(json.error || 'Could not add entry.');
       }
     } catch (err) {
       console.error('Add failed', err);
-      setErrorBanner('Could not add entry. Please check your connection.');
+      setFormError('Could not add entry. Check your connection and try again.');
+    } finally {
+      savingRef.current = false;
+      setSavingEntry(false);
     }
   };
 
   const handleBulkPaste = async () => {
-    const lines = pasteText.split(/\r?\n/);
-    const dupCount = lines
-      .map((l) => parseSmartLine(l))
-      .filter((p): p is { items: string; amount: number } => Boolean(p && findDuplicateEntry(p.items, p.amount)))
-      .length;
-    if (dupCount > 0) {
-      setDuplicateWarning(`${dupCount} pasted ${dupCount === 1 ? 'line matches' : 'lines match'} an existing entry this month.`);
-    } else {
-      setDuplicateWarning(null);
+    if (savingRef.current) return;
+    const lines = pasteText.split(/\r?\n/).filter((l) => l.trim());
+    const parsedLines = lines.map((l) => parseSmartLine(l));
+    const readable = lines.filter((_, i) => parsedLines[i]);
+    const unreadable = lines.filter((_, i) => !parsedLines[i]);
+    if (readable.length === 0) {
+      setFormError('No lines with a price were found.');
+      return;
     }
+
+    const dupCount = parsedLines.filter((p) => p && findDuplicateEntry(p.items, p.amount)).length;
+
+    savingRef.current = true;
+    setSavingEntry(true);
+    setFormError(null);
     try {
-      const res = await fetch('/api/entries', {
+      const res = await apiFetch('/api/entries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           env_key: envKey,
           month_key: monthKey,
-          lines,
+          lines: readable,
         }),
       });
       const json = await res.json();
-      if (res.ok && Array.isArray(json.entries)) {
-        setEntries((prev) => {
-          const next = [
-            ...prev,
-            ...json.entries.map((row: Entry) => ({
-              ...row,
-              amount: Number(row.amount),
-            })),
-          ];
-          lastEntriesSigRef.current = getEntriesSignature(next);
-          return next;
-        });
-        fetchTrends(monthKey);
+      if (!res.ok || !Array.isArray(json.entries)) {
+        setFormError(json.error || 'Could not import pasted lines.');
+        return;
+      }
+      setEntries((prev) => {
+        const next = [
+          ...prev,
+          ...json.entries.map((row: Entry) => ({
+            ...row,
+            amount: Number(row.amount),
+          })),
+        ];
+        lastEntriesSigRef.current = getEntriesSignature(next);
+        return next;
+      });
+      setDuplicateWarning(
+        dupCount > 0
+          ? `${dupCount} pasted ${dupCount === 1 ? 'line matches' : 'lines match'} an existing entry this month.`
+          : null
+      );
+      fetchTrends(monthKey);
+
+      // Keep anything that was not imported so it can be fixed.
+      setPasteText(unreadable.join('\n'));
+      if (unreadable.length > 0) {
+        setFormError(
+          `Added ${json.entries.length}. The ${unreadable.length === 1 ? 'line' : 'lines'} left above had no price.`
+        );
+      } else {
+        setShowPasteModal(false);
       }
     } catch (err) {
       console.error('Bulk paste failed', err);
-      setErrorBanner('Could not import pasted lines.');
+      setFormError('Could not import. Check your connection and try again.');
+    } finally {
+      savingRef.current = false;
+      setSavingEntry(false);
     }
-    setPasteText('');
-    setShowPasteModal(false);
   };
 
   const startEdit = (entry: Entry) => {
@@ -944,7 +1014,7 @@ export default function HomeKartApp() {
     if (!editItems.trim() || isNaN(num)) return;
 
     try {
-      const res = await fetch('/api/entries', {
+      const res = await apiFetch('/api/entries', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -966,6 +1036,9 @@ export default function HomeKartApp() {
         });
         setEditingId(null);
         fetchTrends(monthKey);
+      } else {
+        const json = await res.json().catch(() => null);
+        setErrorBanner(json?.error || 'Could not save changes.');
       }
     } catch (err) {
       console.error('Edit failed', err);
@@ -1022,8 +1095,8 @@ export default function HomeKartApp() {
     }
 
     try {
-      await Promise.all([
-        fetch('/api/entries', {
+      const responses = await Promise.all([
+        apiFetch('/api/entries', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1033,7 +1106,7 @@ export default function HomeKartApp() {
             entry_date: targetDate,
           }),
         }),
-        fetch('/api/entries', {
+        apiFetch('/api/entries', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1044,10 +1117,26 @@ export default function HomeKartApp() {
           }),
         }),
       ]);
+      if (responses.some((r) => !r.ok)) throw new Error('Reorder rejected');
     } catch (err) {
       console.error('Reorder failed', err);
-      setErrorBanner('Could not reorder entries; restored server order.');
-      fetchEntries();
+      // A half-finished swap would overwrite one entry, so put both back.
+      await Promise.allSettled(
+        [currentEntry, targetEntry].map((item) =>
+          apiFetch('/api/entries', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: item.id,
+              items: item.items,
+              amount: item.amount,
+              entry_date: item.entry_date ?? null,
+            }),
+          })
+        )
+      );
+      await fetchEntries();
+      setErrorBanner('Could not reorder entries. Please check the list.');
     } finally {
       setIsReordering(false);
     }
@@ -1068,10 +1157,13 @@ export default function HomeKartApp() {
       setDeletedBackup(null);
     }, 5000);
 
+    const request = apiFetch(`/api/entries?id=${encodeURIComponent(entry.id)}`, {
+      method: 'DELETE',
+    });
+    pendingDeleteRef.current = request.then((r) => r.ok, () => false);
+
     try {
-      const res = await fetch(`/api/entries?id=${encodeURIComponent(entry.id)}`, {
-        method: 'DELETE',
-      });
+      const res = await request;
       if (!res.ok) throw new Error('Delete failed');
       fetchTrash();
       fetchTrends(monthKey);
@@ -1092,35 +1184,34 @@ export default function HomeKartApp() {
     if (!deletedBackup) return;
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
 
-    const { entry } = deletedBackup;
+    const { entry, index } = deletedBackup;
     setDeletedBackup(null);
 
+    // Restoring before the delete lands would leave the entry in the bin.
+    const deleted = await pendingDeleteRef.current;
+    if (!deleted) return;
+
     try {
-      const res = await fetch('/api/entries', {
-        method: 'POST',
+      const res = await apiFetch('/api/entries', {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          env_key: envKey,
-          month_key: entry.month_key,
-          items: entry.items,
-          amount: entry.amount,
-          entry_date: entry.entry_date ?? null,
-        }),
+        body: JSON.stringify({ id: entry.id, restore: true }),
       });
-      const json = await res.json();
-      if (res.ok && json.entry) {
+      if (!res.ok) throw new Error('Restore failed');
+      if (entry.month_key === monthKey) {
         setEntries((prev) => {
-          const next = [
-            ...prev,
-            { ...json.entry, amount: Number(json.entry.amount) },
-          ];
+          if (prev.some((item) => item.id === entry.id)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(index, next.length), 0, entry);
           lastEntriesSigRef.current = getEntriesSignature(next);
           return next;
         });
-        fetchTrends(monthKey);
       }
+      fetchTrash();
+      fetchTrends(monthKey);
     } catch (err) {
       console.error('Undo failed', err);
+      setErrorBanner('Could not undo. The entry is still in the Recycle Bin.');
     }
   };
 
@@ -1130,11 +1221,18 @@ export default function HomeKartApp() {
     const cleanVal = !isNaN(val) && val > 0 ? val : 0;
 
     setSavingBudget(true);
+    setSettingsError(null);
     try {
-      const res = await fetch('/api/settings', {
+      const res = await apiFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ env_key: envKey, monthly_budget: cleanVal, is_mine_shared: isMineShared, mine_pin: pinInput.trim() }),
+        body: JSON.stringify({
+          env_key: envKey,
+          monthly_budget: cleanVal,
+          // Sharing and the PIN belong to Adam's profile. A blank PIN means no change.
+          ...(envKey === 'mine' ? { is_mine_shared: isMineShared } : {}),
+          ...(envKey === 'mine' && (removePin || pinInput) ? { mine_pin: pinInput } : {}),
+        }),
       });
       const nextPinned = pinnedStaplesInput
         .split(',')
@@ -1149,11 +1247,15 @@ export default function HomeKartApp() {
       if (res.ok) {
         lastBudgetRef.current = cleanVal;
         setMonthlyBudget(cleanVal);
-        setMinePin(pinInput.trim());
+        if (removePin || pinInput) setHasMinePin(!removePin);
         setShowSettingsModal(false);
+      } else {
+        const json = await res.json().catch(() => null);
+        setSettingsError(json?.error || 'Could not save settings.');
       }
     } catch (err) {
       console.error('Failed to save budget', err);
+      setSettingsError('Could not save settings. Check your connection.');
     } finally {
       setSavingBudget(false);
     }
@@ -1235,6 +1337,14 @@ export default function HomeKartApp() {
     setEnvKey(next);
     setEditingId(null);
     setDuplicateWarning(null);
+    // Drop the other profile's data so it never shows under this one.
+    setEntries([]);
+    setAllEntries([]);
+    setTrashedEntries([]);
+    setTrendMonths([]);
+    setMonthlyBudget(0);
+    setDeletedBackup(null);
+    setShowSettingsModal(false);
     try {
       localStorage.setItem('homekart_env_key', next);
     } catch {
@@ -1242,27 +1352,103 @@ export default function HomeKartApp() {
     }
   };
 
-  const handleSwitchEnv = (next: EnvKey) => {
-    if (next === 'mine' && envKey === 'spouse' && !isMineShared && minePin.length > 0) {
-      setPinEntry('');
-      setPinError(null);
-      setShowPinModal(true);
-      return;
+  const handleSwitchEnv = async (next: EnvKey) => {
+    if (next === envKey) return;
+    try {
+      if (next === 'spouse') {
+        // Leaving Adam's profile locks it again on this device.
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lock_mine: true }),
+        });
+        if (!res.ok) throw new Error('Lock failed');
+      } else {
+        const res = await fetch('/api/auth', { cache: 'no-store' });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error);
+        if (json.app_locked) {
+          setAccess('passcode');
+          return;
+        }
+        if (json.mine_locked) {
+          setShowSettingsModal(false);
+          setShowPinModal(true);
+          return;
+        }
+      }
+      applyEnvSwitch(next);
+    } catch {
+      setShowSettingsModal(false);
+      setErrorBanner('Could not switch profile. Check your connection.');
     }
-    applyEnvSwitch(next);
   };
 
-  const handleUnlockMine = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pinEntry.trim() === minePin) {
-      setShowPinModal(false);
-      setPinEntry('');
-      setPinError(null);
-      applyEnvSwitch('mine');
-    } else {
-      setPinError('Incorrect PIN');
+  const submitUnlock = async (
+    credential: { passcode: string } | { pin: string }
+  ): Promise<string | null> => {
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credential),
+      });
+      if (res.ok) return null;
+      const json = await res.json();
+      return json.error || 'Could not unlock.';
+    } catch {
+      return 'Could not connect. Try again.';
     }
   };
+
+  if (access !== 'ready') {
+    return (
+      <div className="min-h-screen max-w-lg mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
+        <h1 className="text-lg font-extrabold tracking-wider text-emerald-400">HOMEKART</h1>
+        {access === 'checking' && <p>Loading...</p>}
+        {access === 'error' && (
+          <>
+            <p>Could not connect.</p>
+            <button
+              type="button"
+              onClick={() => checkAccess(envKey)}
+              className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold"
+            >
+              Try again
+            </button>
+          </>
+        )}
+        {access === 'passcode' && (
+          <UnlockDialog
+            key="passcode"
+            title="Enter household passcode"
+            onSubmit={async (passcode) => {
+              const message = await submitUnlock({ passcode });
+              if (!message) await checkAccess(envKey);
+              return message;
+            }}
+          />
+        )}
+        {access === 'pin' && (
+          <UnlockDialog
+            key="pin"
+            title="Enter Adam's PIN"
+            numeric
+            onSubmit={async (pin) => {
+              const message = await submitUnlock({ pin });
+              if (!message) setAccess('ready');
+              return message;
+            }}
+            cancelLabel="Open Amee"
+            onCancel={() => {
+              applyEnvSwitch('spouse');
+              setAccess('ready');
+            }}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-slate-50 pb-24 shadow-xl">
@@ -2122,6 +2308,8 @@ export default function HomeKartApp() {
           frequentStaples={frequentStaples}
           onStapleTap={handleStapleTap}
           onSubmit={handleQuickAdd}
+          error={formError}
+          saving={savingEntry}
           onClose={() => setShowQuickAdd(false)}
           onOpenPaste={() => {
             setShowQuickAdd(false);
@@ -2137,6 +2325,9 @@ export default function HomeKartApp() {
           onSwitchEnv={handleSwitchEnv}
           isMineShared={isMineShared}
           setIsMineShared={setIsMineShared}
+          hasMinePin={hasMinePin}
+          removePin={removePin}
+          setRemovePin={setRemovePin}
           pinInput={pinInput}
           setPinInput={setPinInput}
           budgetInput={budgetInput}
@@ -2158,6 +2349,7 @@ export default function HomeKartApp() {
           exportThemes={EXPORT_THEMES}
           onSelectTheme={handleSelectTheme}
           savingBudget={savingBudget}
+          error={settingsError}
           onSubmit={saveBudget}
           onClose={() => setShowSettingsModal(false)}
         />
@@ -2190,65 +2382,26 @@ export default function HomeKartApp() {
           pasteTextareaRef={pasteTextareaRef}
           onClose={() => setShowPasteModal(false)}
           onImport={handleBulkPaste}
+          error={formError}
+          saving={savingEntry}
         />
       )}
 
       {showPinModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
-          <form
-            onSubmit={handleUnlockMine}
-            className="bg-white w-full max-w-xs rounded-2xl p-4 shadow-2xl space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                <Lock className="w-4 h-4 text-emerald-600" />
-                Enter Adam&apos;s PIN
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowPinModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              autoFocus
-              value={pinEntry}
-              onChange={(e) => {
-                setPinEntry(e.target.value.replace(/\D/g, ''));
-                setPinError(null);
-              }}
-              placeholder="••••"
-              className="w-full border border-slate-300 rounded-xl p-2.5 text-center text-xl tracking-[0.4em] text-slate-900 focus:outline-none focus:border-emerald-600"
-            />
-            {pinError && (
-              <p className="text-xs font-semibold text-rose-600 text-center">
-                {pinError}
-              </p>
-            )}
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowPinModal(false)}
-                className="flex-1 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold shadow"
-              >
-                Unlock
-              </button>
-            </div>
-          </form>
-        </div>
+        <UnlockDialog
+          title="Enter Adam's PIN"
+          numeric
+          onSubmit={async (pin) => {
+            const message = await submitUnlock({ pin });
+            if (!message) {
+              setShowPinModal(false);
+              applyEnvSwitch('mine');
+            }
+            return message;
+          }}
+          onCancel={() => setShowPinModal(false)}
+        />
       )}
-
     </div>
   );
 }

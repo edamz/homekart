@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { isAuthorizedWrite, parseEnvKey } from '@/lib/shortcut-auth';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { getSupabaseAdmin } from '@/lib/supabase';
+import { denyApp, denyEnv, grantCookie } from '@/lib/access';
+import { parseEnvKey } from '@/lib/shortcut-auth';
 
 export async function GET(req: NextRequest) {
   const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
+  const denied = denyApp(req) ?? (await denyEnv(req, envKey));
+  if (denied) return denied;
+  const supabase = getSupabaseAdmin();
+
   const budgetKey = `${envKey}:monthly_budget`;
 
   const { data, error } = await supabase
@@ -34,17 +34,26 @@ export async function GET(req: NextRequest) {
     monthly_budget: Number.isFinite(monthlyBudget) ? monthlyBudget : 0,
     is_mine_shared: isMineShared,
     has_mine_pin: minePin.length > 0,
-    mine_pin: minePin,
   });
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthorizedWrite(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = denyApp(req, true);
+  if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const body = await req.json();
   const envKey = parseEnvKey(body.env_key);
+  const changesMineAccess =
+    typeof body.is_mine_shared === 'boolean' || typeof body.mine_pin === 'string';
+  const envDenied = await denyEnv(req, changesMineAccess ? 'mine' : envKey);
+  if (envDenied) return envDenied;
+
+  const newPin = typeof body.mine_pin === 'string' ? body.mine_pin.trim() : null;
+  if (newPin && !/^\d{4,6}$/.test(newPin)) {
+    return NextResponse.json({ error: 'PIN must be 4 to 6 digits.' }, { status: 400 });
+  }
+
   const budget = Number(body.monthly_budget ?? 0);
   const cleanBudget = Number.isFinite(budget) && budget > 0 ? budget : 0;
 
@@ -64,10 +73,10 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  if (typeof body.mine_pin === 'string') {
+  if (newPin !== null) {
     rows.push({
       key: 'mine:pin',
-      value: body.mine_pin.trim(),
+      value: newPin,
       updated_at: new Date().toISOString(),
     });
   }
@@ -80,13 +89,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({
+  const res = NextResponse.json({
     ok: true,
     env_key: envKey,
     monthly_budget: cleanBudget,
-    is_mine_shared: Boolean(body.is_mine_shared),
-    ...(typeof body.mine_pin === 'string'
-      ? { has_mine_pin: body.mine_pin.trim().length > 0, mine_pin: body.mine_pin.trim() }
-      : {}),
+    ...(newPin !== null ? { has_mine_pin: newPin.length > 0 } : {}),
   });
+  // Keep the device that set the PIN signed in.
+  if (newPin) grantCookie(res, 'mine', newPin);
+  return res;
 }

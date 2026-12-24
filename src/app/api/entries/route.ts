@@ -1,16 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
-import { isAuthorizedWrite, parseEnvKey } from '@/lib/shortcut-auth';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
+import { denyApp, denyEnv, findEntryEnv } from '@/lib/access';
+import { parseEnvKey } from '@/lib/shortcut-auth';
 
 interface ParsedEntryLine {
   items: string;
   amount: number;
+}
+
+function isRealDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function invalidDate(value: string) {
+  return NextResponse.json({ error: `${value} is not a valid date.` }, { status: 400 });
 }
 
 function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
@@ -27,6 +32,10 @@ function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
 export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const envKey = parseEnvKey(searchParams.get('env'));
+  const denied = denyApp(req) ?? (await denyEnv(req, envKey));
+  if (denied) return denied;
+  const supabase = getSupabaseAdmin();
+
   const isTrash = searchParams.get('trash') === 'true';
   const isAll = searchParams.get('all') === 'true';
   const monthKey = searchParams.get('month') || getMaldivesMonthKey();
@@ -56,12 +65,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthorizedWrite(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = denyApp(req, true);
+  if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const body = await req.json();
   const envKey = parseEnvKey(body.env_key ?? body.env);
+  const envDenied = await denyEnv(req, envKey);
+  if (envDenied) return envDenied;
+
   const monthKey =
     typeof body.month_key === 'string' && body.month_key.trim()
       ? body.month_key.trim()
@@ -120,6 +132,7 @@ export async function POST(req: NextRequest) {
     typeof body.entry_date === 'string' && body.entry_date.trim()
       ? body.entry_date.trim()
       : null;
+  if (entryDate && !isRealDate(entryDate)) return invalidDate(entryDate);
 
   const { data, error } = await supabase
     .from('homekart_entries')
@@ -141,9 +154,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!isAuthorizedWrite(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = denyApp(req, true);
+  if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const body = await req.json();
   const id = typeof body.id === 'string' ? body.id : '';
@@ -151,6 +164,16 @@ export async function PATCH(req: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: 'Missing entry id.' }, { status: 400 });
   }
+
+  const target = await findEntryEnv(id);
+  if (target.error) {
+    return NextResponse.json({ error: target.error }, { status: 500 });
+  }
+  if (!target.envKey) {
+    return NextResponse.json({ error: 'Entry not found.' }, { status: 404 });
+  }
+  const envDenied = await denyEnv(req, target.envKey);
+  if (envDenied) return envDenied;
 
   if (body.restore === true) {
     const { data, error } = await supabase
@@ -175,6 +198,9 @@ export async function PATCH(req: NextRequest) {
     updates.amount = Number(body.amount);
   }
   if (body.entry_date !== undefined) {
+    if (body.entry_date && !isRealDate(String(body.entry_date))) {
+      return invalidDate(String(body.entry_date));
+    }
     updates.entry_date = body.entry_date || null;
   }
 
@@ -193,9 +219,9 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!isAuthorizedWrite(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = denyApp(req, true);
+  if (denied) return denied;
+  const supabase = getSupabaseAdmin();
 
   const searchParams = req.nextUrl.searchParams;
   const envKey = parseEnvKey(searchParams.get('env'));
@@ -204,6 +230,9 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get('id');
 
   if (emptyTrash) {
+    const envDenied = await denyEnv(req, envKey);
+    if (envDenied) return envDenied;
+
     const { error } = await supabase
       .from('homekart_entries')
       .delete()
@@ -220,6 +249,15 @@ export async function DELETE(req: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: 'Missing entry id.' }, { status: 400 });
   }
+
+  const target = await findEntryEnv(id);
+  if (target.error) {
+    return NextResponse.json({ error: target.error }, { status: 500 });
+  }
+  // Already gone, e.g. removed from another device.
+  if (!target.envKey) return NextResponse.json({ ok: true });
+  const envDenied = await denyEnv(req, target.envKey);
+  if (envDenied) return envDenied;
 
   if (permanent) {
     const { error } = await supabase
