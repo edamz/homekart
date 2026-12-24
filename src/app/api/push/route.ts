@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
         subscription,
         {
           title: 'HomeKart notifications are on',
-          body: "You'll be told when a Shortcut adds to Adam's list.",
+          body: "You'll hear about Shortcut entries, your budget and each month's total.",
         },
         req.nextUrl.origin
       );
