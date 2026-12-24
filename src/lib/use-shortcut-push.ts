@@ -39,7 +39,6 @@ export function useShortcutPush(ready: boolean, apiFetch: ApiFetch) {
   useEffect(() => {
     if (!isSupported()) return;
     setSupported(true);
-    navigator.serviceWorker.register('/sw.js').catch(() => setSupported(false));
   }, []);
 
   const save = useCallback(
