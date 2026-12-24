@@ -17,6 +17,9 @@ interface SettingsModalProps {
   onSwitchEnv: (next: EnvKey) => void;
   isMineShared: boolean;
   setIsMineShared: React.Dispatch<React.SetStateAction<boolean>>;
+  hasMinePin: boolean;
+  removePin: boolean;
+  setRemovePin: React.Dispatch<React.SetStateAction<boolean>>;
   pinInput: string;
   setPinInput: (v: string) => void;
   budgetInput: string;
@@ -32,6 +35,7 @@ interface SettingsModalProps {
   exportThemes: Record<ExportThemeKey, { name: string }>;
   onSelectTheme: (key: ExportThemeKey) => void;
   savingBudget: boolean;
+  error: string | null;
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
 }
@@ -42,6 +46,9 @@ export default function SettingsModal({
   onSwitchEnv,
   isMineShared,
   setIsMineShared,
+  hasMinePin,
+  removePin,
+  setRemovePin,
   pinInput,
   setPinInput,
   budgetInput,
@@ -57,6 +64,7 @@ export default function SettingsModal({
   exportThemes,
   onSelectTheme,
   savingBudget,
+  error,
   onSubmit,
   onClose,
 }: SettingsModalProps) {
@@ -106,30 +114,32 @@ export default function SettingsModal({
             </button>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <div>
-              <span className="block text-xs font-bold text-slate-700">
-                Share &ldquo;Adam&rdquo; Environment
-              </span>
-              <span className="text-[11px] text-slate-500">
-                Allow Amee to view &amp; edit your list
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsMineShared((prev) => !prev)}
-              aria-pressed={isMineShared}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-                isMineShared ? 'bg-emerald-600' : 'bg-slate-300'
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                  isMineShared ? 'translate-x-6' : 'translate-x-1'
+          {envKey === 'mine' && (
+            <div className="flex items-center justify-between pt-1">
+              <div>
+                <span className="block text-xs font-bold text-slate-700">
+                  Share &ldquo;Adam&rdquo; Environment
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Allow Amee to view &amp; edit your list
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMineShared((prev) => !prev)}
+                aria-pressed={isMineShared}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                  isMineShared ? 'bg-emerald-600' : 'bg-slate-300'
                 }`}
-              />
-            </button>
-          </div>
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                    isMineShared ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
 
           {envKey === 'mine' && (
             <div className="pt-1">
@@ -138,17 +148,33 @@ export default function SettingsModal({
                 Adam Environment PIN (Optional)
               </label>
               <p className="text-[11px] text-slate-500 mb-1.5">
-                Leave blank to disable. When set and sharing is off, switching from Amee to Adam requires this PIN.
+                {hasMinePin
+                  ? 'A PIN is set. Type a new one to change it, or leave blank to keep it.'
+                  : 'When set and sharing is off, each device needs this PIN to open Adam.'}
               </p>
               <input
                 type="password"
                 inputMode="numeric"
                 maxLength={6}
                 value={pinInput}
+                disabled={removePin}
                 onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-                placeholder="4–6 digits (optional)"
-                className="w-full border border-slate-300 rounded-xl p-2 text-sm text-slate-900 tracking-widest focus:outline-none focus:border-emerald-600"
+                placeholder={hasMinePin ? 'New PIN (4–6 digits)' : '4–6 digits (optional)'}
+                className="w-full disabled:opacity-50 border border-slate-300 rounded-xl p-2 text-sm text-slate-900 tracking-widest focus:outline-none focus:border-emerald-600"
               />
+              {hasMinePin && (
+                <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={removePin}
+                    onChange={(e) => {
+                      setRemovePin(e.target.checked);
+                      setPinInput('');
+                    }}
+                  />
+                  Remove PIN when I save
+                </label>
+              )}
             </div>
           )}
         </div>
@@ -250,6 +276,11 @@ export default function SettingsModal({
           </div>
         </div>
 
+        {error && (
+          <p role="alert" className="text-xs font-semibold text-rose-600">
+            {error}
+          </p>
+        )}
         <button
           type="submit"
           disabled={savingBudget}

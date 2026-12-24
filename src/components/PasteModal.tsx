@@ -13,6 +13,8 @@ interface PasteModalProps {
   pasteTextareaRef?: React.Ref<HTMLTextAreaElement>;
   onClose: () => void;
   onImport: () => void;
+  error: string | null;
+  saving: boolean;
 }
 
 export default function PasteModal({
@@ -22,6 +24,8 @@ export default function PasteModal({
   pasteTextareaRef,
   onClose,
   onImport,
+  error,
+  saving,
 }: PasteModalProps) {
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
@@ -50,6 +54,11 @@ export default function PasteModal({
           placeholder={`Apples, banana, noodles 87\nHoney, yoghurt 122\nButter 40`}
           className={`w-full border border-slate-300 rounded-xl p-2.5 text-base text-slate-900 focus:outline-none ${ui.focusBorder}`}
         />
+        {error && (
+          <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
+            {error}
+          </p>
+        )}
         <div className="flex gap-2 mt-3">
           <button
             type="button"
@@ -61,9 +70,10 @@ export default function PasteModal({
           <button
             type="button"
             onClick={onImport}
-            className={`flex-1 py-2.5 rounded-xl ${ui.btnPrimary} text-sm font-semibold shadow`}
+            disabled={saving}
+            className={`flex-1 py-2.5 rounded-xl ${ui.btnPrimary} disabled:opacity-50 text-sm font-semibold shadow`}
           >
-            Import Lines
+            {saving ? 'Importing...' : 'Import Lines'}
           </button>
         </div>
       </div>

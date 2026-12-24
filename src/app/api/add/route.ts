@@ -1,10 +1,22 @@
 import { NextResponse } from 'next/server';
+import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 
-async function saveEntry(rawEntry: string | null, secret: string | null, monthKeyParam?: string | null) {
+async function saveEntry(
+  rawEntry: string | null,
+  secret: string | null,
+  monthKeyParam?: string | null,
+  env?: string | null
+) {
   const expectedSecret = process.env.SHORTCUT_API_SECRET;
   if (expectedSecret && secret !== expectedSecret) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!expectedSecret && process.env.HOMEKART_PASSCODE?.trim()) {
+    return NextResponse.json(
+      { error: 'Set SHORTCUT_API_SECRET to use Shortcuts when a passcode is on.' },
+      { status: 401 }
+    );
   }
 
   if (!rawEntry || typeof rawEntry !== 'string') {
@@ -24,7 +36,7 @@ async function saveEntry(rawEntry: string | null, secret: string | null, monthKe
 
   const { data, error } = await supabase
     .from('homekart_entries')
-    .insert([{ month_key: monthKey, items: parsed.items, amount: parsed.amount }])
+    .insert([{ env_key: parseEnvKey(env), month_key: monthKey, items: parsed.items, amount: parsed.amount }])
     .select()
     .single();
 
@@ -45,7 +57,7 @@ export async function GET(request: Request) {
   const entry = searchParams.get('entry');
   const key = searchParams.get('key') || request.headers.get('x-api-key');
   const month = searchParams.get('month');
-  return saveEntry(entry, key, month);
+  return saveEntry(entry, key, month, searchParams.get('env'));
 }
 
 // Still supports POST requests as well
@@ -53,7 +65,7 @@ export async function POST(request: Request) {
   try {
     const apiKey = request.headers.get('x-api-key');
     const body = await request.json();
-    return saveEntry(body?.entry, apiKey, body?.month_key);
+    return saveEntry(body?.entry, apiKey, body?.month_key, body?.env_key ?? body?.env);
   } catch {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }

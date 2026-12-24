@@ -25,6 +25,8 @@ interface QuickAddSheetProps {
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
   onOpenPaste: () => void;
+  error: string | null;
+  saving: boolean;
 }
 
 export default function QuickAddSheet({
@@ -40,6 +42,8 @@ export default function QuickAddSheet({
   onSubmit,
   onClose,
   onOpenPaste,
+  error,
+  saving,
 }: QuickAddSheetProps) {
   return (
     <div
@@ -76,7 +80,7 @@ export default function QuickAddSheet({
           />
           <button
             type="submit"
-            disabled={!parseSmartLine(resolveQuickDate(quickInput, monthKey).cleaned)}
+            disabled={saving || !parseSmartLine(resolveQuickDate(quickInput, monthKey).cleaned)}
             className={`shrink-0 ${ui.btnIcon} px-4 rounded-xl font-semibold flex items-center justify-center shadow-sm active:scale-95 transition`}
             aria-label="Add item"
           >
@@ -91,6 +95,12 @@ export default function QuickAddSheet({
             <ClipboardPaste className="w-4 h-4" />
           </button>
         </form>
+
+        {error && (
+          <p role="alert" className="text-xs font-semibold text-rose-600">
+            {error}
+          </p>
+        )}
 
         {quickPreview && (
           <div className={`inline-flex items-center gap-1.5 ${ui.activeBgSoft} border ${ui.activeBorderSoft} ${ui.activeText} text-[11px] font-medium px-2.5 py-1 rounded-full`}>
