@@ -139,7 +139,7 @@ const EXPORT_THEMES: Record<
     outerCanvas: 'bg-slate-200 p-2.5 sm:p-3',
     card: 'w-full bg-white rounded-xl border-2 border-slate-900 shadow-md overflow-hidden',
     banner:
-      'bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b-2 border-emerald-500',
+      'bg-slate-900 text-white px-4 py-2 flex items-center justify-between border-b-2 border-emerald-500',
     brand: 'text-base font-black tracking-widest text-emerald-400',
     month: 'text-xs font-semibold text-slate-200 text-right',
     theadRow:
@@ -166,7 +166,7 @@ const EXPORT_THEMES: Record<
     outerCanvas: 'bg-slate-200 p-2.5 sm:p-3',
     card: 'w-full bg-white rounded-xl border-2 border-slate-900 shadow-md overflow-hidden',
     banner:
-      'bg-white text-slate-900 px-4 py-3 flex items-center justify-between border-b-2 border-slate-900',
+      'bg-white text-slate-900 px-4 py-2 flex items-center justify-between border-b-2 border-slate-900',
     brand: 'text-base font-black tracking-widest text-slate-900',
     month: 'text-xs font-bold text-slate-600 text-right',
     theadRow:
@@ -192,7 +192,7 @@ const EXPORT_THEMES: Record<
     outerCanvas: 'bg-slate-900 p-2.5 sm:p-3',
     card: 'w-full bg-slate-950 rounded-xl border border-slate-700 shadow-xl overflow-hidden',
     banner:
-      'bg-slate-950 text-white px-4 py-3 flex items-center justify-between border-b border-emerald-500/60',
+      'bg-slate-950 text-white px-4 py-2 flex items-center justify-between border-b border-emerald-500/60',
     brand: 'text-base font-black tracking-widest text-emerald-400',
     month: 'text-xs font-semibold text-slate-300 text-right',
     theadRow:
@@ -220,7 +220,7 @@ const EXPORT_THEMES: Record<
     outerCanvas: 'bg-[#e7e0d2] p-2.5 sm:p-3',
     card: 'w-full bg-[#faf6ee] rounded-xl border border-stone-400 shadow-md overflow-hidden font-mono',
     banner:
-      'bg-[#f3ece0] text-stone-900 px-4 py-3 flex items-center justify-between border-b border-dashed border-stone-400',
+      'bg-[#f3ece0] text-stone-900 px-4 py-2 flex items-center justify-between border-b border-dashed border-stone-400',
     brand: 'text-base font-black tracking-widest text-stone-900',
     month: 'text-xs font-bold text-stone-600 text-right',
     theadRow:
