@@ -9,6 +9,7 @@ import {
   grantCookie,
   isAppUnlocked,
   isMineLocked,
+  renewAppCookie,
   safeEqual,
 } from '@/lib/access';
 
@@ -19,7 +20,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ app_locked: true, mine_locked: true });
   }
   try {
-    return NextResponse.json({ app_locked: false, mine_locked: await isMineLocked(req) });
+    const res = NextResponse.json({ app_locked: false, mine_locked: await isMineLocked(req) });
+    // The app calls this each time it opens, so a device in use stays unlocked.
+    renewAppCookie(req, res);
+    return res;
   } catch {
     return NextResponse.json({ error: 'Could not check access.' }, { status: 500 });
   }
