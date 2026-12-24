@@ -26,6 +26,7 @@ interface TrashModalProps {
   onRestore: (id: string) => void;
   onPermanentDelete: (id: string) => void;
   onEmptyTrash: () => void;
+  error: string | null;
   onClose: () => void;
 }
 
@@ -43,6 +44,7 @@ export default function TrashModal({
   onRestore,
   onPermanentDelete,
   onEmptyTrash,
+  error,
   onClose,
 }: TrashModalProps) {
   const visible = trashedEntries.filter(
@@ -148,6 +150,12 @@ export default function TrashModal({
             ))
           )}
         </div>
+
+        {error && (
+          <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
+            {error}
+          </p>
+        )}
 
         <div className="flex gap-2 mt-3">
           {trashedEntries.length > 0 && (
