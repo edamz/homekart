@@ -26,6 +26,7 @@ import {
   Users,
 } from 'lucide-react';
 import { parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
+import { useShortcutPush } from '@/lib/use-shortcut-push';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import SettingsModal from '@/components/SettingsModal';
 import TrashModal from '@/components/TrashModal';
@@ -408,6 +409,8 @@ export default function HomeKartApp() {
     }
     return res;
   }, []);
+
+  const push = useShortcutPush(access === 'ready' && envKey === 'mine', apiFetch);
 
   const checkAccess = useCallback(async (env: EnvKey) => {
     setAccess('checking');
@@ -1256,7 +1259,10 @@ export default function HomeKartApp() {
       if (res.ok) {
         lastBudgetRef.current = cleanVal;
         setMonthlyBudget(cleanVal);
-        if (removePin || pinInput) setHasMinePin(!removePin);
+        if (removePin || pinInput) {
+          setHasMinePin(!removePin);
+          push.refresh();
+        }
         setShowSettingsModal(false);
       } else {
         const json = await res.json().catch(() => null);
@@ -2366,6 +2372,7 @@ export default function HomeKartApp() {
           exportTheme={exportTheme}
           exportThemes={EXPORT_THEMES}
           onSelectTheme={handleSelectTheme}
+          push={push}
           savingBudget={savingBudget}
           error={settingsError}
           onSubmit={saveBudget}

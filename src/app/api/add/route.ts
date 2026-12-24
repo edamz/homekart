@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { notifyMine } from '@/lib/push';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 
 async function saveEntry(
+  origin: string,
   rawEntry: string | null,
   secret: string | null,
   monthKeyParam?: string | null,
@@ -32,16 +34,27 @@ async function saveEntry(
   }
 
   const monthKey = monthKeyParam || getMaldivesMonthKey();
+  const envKey = parseEnvKey(env);
   const supabase = getSupabaseAdmin();
 
   const { data, error } = await supabase
     .from('homekart_entries')
-    .insert([{ env_key: parseEnvKey(env), month_key: monthKey, items: parsed.items, amount: parsed.amount }])
+    .insert([{ env_key: envKey, month_key: monthKey, items: parsed.items, amount: parsed.amount }])
     .select()
     .single();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  if (envKey === 'mine') {
+    await notifyMine(
+      {
+        title: "Added to Adam's list",
+        body: `${parsed.items} — ${parsed.amount.toLocaleString('en-US')}`,
+      },
+      origin
+    );
   }
 
   return NextResponse.json({
@@ -53,11 +66,11 @@ async function saveEntry(
 
 // Supports reliable GET requests for iPhone Shortcuts on 4G
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
+  const { origin, searchParams } = new URL(request.url);
   const entry = searchParams.get('entry');
   const key = searchParams.get('key') || request.headers.get('x-api-key');
   const month = searchParams.get('month');
-  return saveEntry(entry, key, month, searchParams.get('env'));
+  return saveEntry(origin, entry, key, month, searchParams.get('env'));
 }
 
 // Still supports POST requests as well
@@ -65,7 +78,8 @@ export async function POST(request: Request) {
   try {
     const apiKey = request.headers.get('x-api-key');
     const body = await request.json();
-    return saveEntry(body?.entry, apiKey, body?.month_key, body?.env_key ?? body?.env);
+    const { origin } = new URL(request.url);
+    return saveEntry(origin, body?.entry, apiKey, body?.month_key, body?.env_key ?? body?.env);
   } catch {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }

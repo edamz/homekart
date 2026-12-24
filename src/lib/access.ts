@@ -35,6 +35,15 @@ function hasCookie(req: NextRequest, scope: Scope, credential: string): boolean 
   return safeEqual(signature, sign(scope, expires, credential));
 }
 
+export function hasMineCookie(req: NextRequest, pin: string): boolean {
+  return pin.length > 0 && hasCookie(req, 'mine', pin);
+}
+
+/** Identifies the current passcode or PIN without storing it. */
+export function credentialTag(scope: Scope, credential: string): string {
+  return sign(scope, 'push', credential);
+}
+
 export function grantCookie(res: NextResponse, scope: Scope, credential: string): void {
   const expires = String(Date.now() + COOKIE_MAX_AGE * 1000);
   res.cookies.set(COOKIE_NAMES[scope], `${expires}.${sign(scope, expires, credential)}`, {
