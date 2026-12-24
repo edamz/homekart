@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Check, Pencil, Plus, X } from 'lucide-react';
+import { Check, ClipboardPaste, Pencil, Plus, X } from 'lucide-react';
 
 interface ShoppingItem {
   id: string;
@@ -48,6 +48,28 @@ function store(key: string, value: unknown[]) {
   }
 }
 
+/** Splits a pasted list into items, dropping bullets, numbering, checkboxes and repeats. */
+function parsePastedList(text: string): string[] {
+  const seen = new Set<string>();
+  return text
+    .replace(/(\d),(?=\d)/g, '$1\u0000') // Keep the comma in amounts such as 1,5 kg.
+    .split(/[\r\n,;]+/)
+    .map((part) =>
+      part
+        .replace(/\u0000/g, ',')
+        .trim()
+        .replace(/^(?:[-*•‣◦·–—]+\s*|\d+[.)]\s+)?(?:\[[ xX]?\]\s*|[☐☑☒✓✔✅]\uFE0F?\s*)?/, '')
+        .trim()
+        .slice(0, 80)
+    )
+    .filter((item) => {
+      const key = item.toLowerCase();
+      if (!item || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
 export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: ShoppingListProps) {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [ticked, setTicked] = useState<string[]>([]);
@@ -59,6 +81,8 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
   const busyRef = useRef(false);
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [pasteText, setPasteText] = useState<string | null>(null);
+  const pasteRef = useRef<HTMLTextAreaElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
 
   const show = useCallback((next: ShoppingItem[]) => {
@@ -147,6 +171,14 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
     texts.length > 0 &&
     change('POST', { items: texts }, 'No connection, so that was not added.');
 
+  const openPaste = (initial: string) => {
+    flushSync(() => {
+      setError(null);
+      setPasteText(initial);
+    });
+    pasteRef.current?.focus();
+  };
+
   const startEdit = (item: ShoppingItem) => {
     // Focus during the tap, or iPhones won't open the keyboard.
     flushSync(() => {
@@ -208,6 +240,8 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
   };
 
   const known = new Set(items.map((item) => item.text.toLowerCase()));
+  const pasted = parsePastedList(pasteText ?? '');
+  const newPasted = pasted.filter((item) => !known.has(item.toLowerCase()));
   const chips = suggestions.filter((s) => !known.has(s.toLowerCase()));
 
   return (
@@ -217,6 +251,13 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            // This field holds one line, so a longer list goes to the paste box.
+            const clip = e.clipboardData.getData('text');
+            if (!/\S[\r\n]+\s*\S/.test(clip)) return;
+            e.preventDefault();
+            openPaste(clip);
+          }}
           placeholder="Add to buy, e.g. milk, eggs"
           aria-label="Add to shopping list"
           className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}`}
@@ -229,7 +270,68 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
         >
           <Plus className="w-5 h-5" />
         </button>
+        <button
+          type="button"
+          onClick={() => (pasteText === null ? openPaste('') : setPasteText(null))}
+          aria-label="Paste a list"
+          aria-expanded={pasteText !== null}
+          className="shrink-0 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-600 active:scale-95 transition"
+        >
+          <ClipboardPaste className="w-4 h-4" />
+        </button>
       </form>
+
+      {pasteText !== null && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await add(newPasted)) setPasteText(null);
+          }}
+          className="mb-2 p-3 bg-white rounded-xl border border-slate-200 shadow-sm"
+        >
+          <textarea
+            ref={pasteRef}
+            rows={5}
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+            placeholder={'Paste a list from Notes or WhatsApp\nMilk\nEggs\nRice 5kg'}
+            aria-label="List to paste"
+            className={`w-full border border-slate-200 rounded-lg px-3 py-2 text-base placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}`}
+          />
+          {pasted.length > 0 && (
+            <p className="mt-1 text-xs text-slate-600 break-words max-h-24 overflow-y-auto">
+              {newPasted.length > 0 && (
+                <>
+                  <span className="font-semibold">Will add:</span> {newPasted.join(' · ')}
+                </>
+              )}
+              {pasted.length > newPasted.length && (
+                <span className="block text-slate-500">
+                  {pasted.length - newPasted.length} already on the list
+                </span>
+              )}
+            </p>
+          )}
+          <div className="flex justify-end gap-1.5 mt-2">
+            <button
+              type="button"
+              onClick={() => setPasteText(null)}
+              className="px-3 py-2 text-xs font-semibold text-slate-600"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy || newPasted.length === 0}
+              className={`${ui.btnPrimary} disabled:opacity-50 px-3.5 py-2 rounded-lg text-xs font-semibold`}
+            >
+              {newPasted.length === 0
+                ? 'Add items'
+                : `Add ${newPasted.length} ${newPasted.length === 1 ? 'item' : 'items'}`}
+            </button>
+          </div>
+        </form>
+      )}
 
       {chips.length > 0 && (
         <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
