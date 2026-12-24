@@ -1,50 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { denyApp } from '@/lib/access';
+import { parseEnvKey } from '@/lib/shortcut-auth';
+import {
+  denyShopping,
+  itemKeys,
+  MAIN_LIST,
+  readShopping,
+  shoppingFailed,
+  UUID,
+} from '@/lib/shopping';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
-// One list for the household, one row per item so two people can edit at once.
 export const dynamic = 'force-dynamic';
 
-const PREFIX = 'shop:';
 const MAX_ITEMS = 200;
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-
-interface ShoppingItem {
-  id: string;
-  text: string;
-  added: string;
-}
-
-async function readItems(): Promise<ShoppingItem[]> {
-  const { data, error } = await getSupabaseAdmin()
-    .from('homekart_settings')
-    .select('key, value')
-    .like('key', `${PREFIX}%`);
-  if (error) throw new Error(error.message);
-  return (data ?? [])
-    .map((row) => ({ id: row.key.slice(PREFIX.length), ...JSON.parse(row.value) }))
-    .sort((a, b) => a.added.localeCompare(b.added) || a.id.localeCompare(b.id));
-}
-
-function failed(err: unknown) {
-  console.error('Shopping list failed', err);
-  return NextResponse.json({ error: 'Could not update the shopping list.' }, { status: 500 });
-}
 
 export async function GET(req: NextRequest) {
-  const denied = denyApp(req);
+  const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
+  const denied = await denyShopping(req, envKey);
   if (denied) return denied;
   try {
-    return NextResponse.json({ items: await readItems() });
+    return NextResponse.json(await readShopping(envKey));
   } catch (err) {
-    return failed(err);
+    return shoppingFailed(err);
   }
 }
 
 export async function POST(req: NextRequest) {
-  const denied = denyApp(req, true);
-  if (denied) return denied;
   const body = await req.json().catch(() => null);
+  const envKey = parseEnvKey(body?.env_key);
+  const denied = await denyShopping(req, envKey, true);
+  if (denied) return denied;
   const texts: string[] = (Array.isArray(body?.items) ? body.items : [])
     .filter((item: unknown): item is string => typeof item === 'string')
     .map((item: string) => item.trim().slice(0, 80))
@@ -54,8 +39,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const existing = await readItems();
-    const known = new Set(existing.map((item) => item.text.toLowerCase()));
+    const { lists, items: existing } = await readShopping(envKey);
+    const list = body.list ?? MAIN_LIST;
+    if (!lists.some((other) => other.id === list)) {
+      return NextResponse.json({ error: 'That list was deleted.' }, { status: 404 });
+    }
+    const known = new Set(
+      existing.filter((item) => item.list === list).map((item) => item.text.toLowerCase())
+    );
     const now = Date.now();
     const rows: Array<{ key: string; value: string; updated_at: string }> = [];
     for (const text of texts) {
@@ -63,8 +54,8 @@ export async function POST(req: NextRequest) {
       known.add(text.toLowerCase());
       const added = new Date(now + rows.length).toISOString();
       rows.push({
-        key: `${PREFIX}${crypto.randomUUID()}`,
-        value: JSON.stringify({ text, added }),
+        key: itemKeys(envKey, crypto.randomUUID())[0],
+        value: JSON.stringify({ text, added, list }),
         updated_at: added,
       });
     }
@@ -75,16 +66,56 @@ export async function POST(req: NextRequest) {
       const { error } = await getSupabaseAdmin().from('homekart_settings').insert(rows);
       if (error) throw new Error(error.message);
     }
-    return NextResponse.json({ items: await readItems() });
+    return NextResponse.json(await readShopping(envKey));
   } catch (err) {
-    return failed(err);
+    return shoppingFailed(err);
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const body = await req.json().catch(() => null);
+  const envKey = parseEnvKey(body?.env_key);
+  const denied = await denyShopping(req, envKey, true);
+  if (denied) return denied;
+  const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id : null;
+  const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 80) : '';
+  if (!id || !text) return NextResponse.json({ error: 'Type an item name.' }, { status: 400 });
+
+  try {
+    const { items } = await readShopping(envKey);
+    const item = items.find((other) => other.id === id);
+    if (!item) {
+      return NextResponse.json({ error: 'That item was already removed.' }, { status: 404 });
+    }
+    if (
+      items.some(
+        (other) =>
+          other.id !== id &&
+          other.list === item.list &&
+          other.text.toLowerCase() === text.toLowerCase()
+      )
+    ) {
+      return NextResponse.json({ error: `${text} is already on the list.` }, { status: 409 });
+    }
+    const { error } = await getSupabaseAdmin()
+      .from('homekart_settings')
+      .update({
+        value: JSON.stringify({ text, added: item.added, list: item.list }),
+        updated_at: new Date().toISOString(),
+      })
+      .in('key', itemKeys(envKey, id));
+    if (error) throw new Error(error.message);
+    return NextResponse.json(await readShopping(envKey));
+  } catch (err) {
+    return shoppingFailed(err);
   }
 }
 
 export async function DELETE(req: NextRequest) {
-  const denied = denyApp(req, true);
-  if (denied) return denied;
   const body = await req.json().catch(() => null);
+  const envKey = parseEnvKey(body?.env_key);
+  const denied = await denyShopping(req, envKey, true);
+  if (denied) return denied;
   const ids: string[] = (Array.isArray(body?.ids) ? body.ids : []).filter(
     (id: unknown) => typeof id === 'string' && UUID.test(id)
   );
@@ -94,10 +125,10 @@ export async function DELETE(req: NextRequest) {
     const { error } = await getSupabaseAdmin()
       .from('homekart_settings')
       .delete()
-      .in('key', ids.slice(0, MAX_ITEMS).map((id) => PREFIX + id));
+      .in('key', ids.slice(0, MAX_ITEMS).flatMap((id) => itemKeys(envKey, id)));
     if (error) throw new Error(error.message);
-    return NextResponse.json({ items: await readItems() });
+    return NextResponse.json(await readShopping(envKey));
   } catch (err) {
-    return failed(err);
+    return shoppingFailed(err);
   }
 }

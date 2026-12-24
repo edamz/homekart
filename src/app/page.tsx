@@ -1514,10 +1514,13 @@ export default function HomeKartApp() {
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
   }, []);
 
-  const shoppingList = (
+  const shoppingList = (canAdd: boolean) => (
     <ShoppingList
+      key={envKey}
+      envKey={envKey}
       ui={ui}
       suggestions={frequentStaples}
+      canAdd={canAdd}
       apiFetch={apiFetch}
       onCheckout={handleCheckout}
     />
@@ -1587,7 +1590,7 @@ export default function HomeKartApp() {
               </button>
             </div>
             <PendingEntries entries={visiblePending} onDiscard={discardPending} />
-            <div className="w-full max-w-sm bg-slate-50 rounded-2xl pb-3">{shoppingList}</div>
+            <div className="w-full max-w-sm bg-slate-50 rounded-2xl pb-3">{shoppingList(false)}</div>
             {showQuickAdd && quickAddSheet()}
           </>
         )}
@@ -1797,7 +1800,7 @@ export default function HomeKartApp() {
             onClick={() => setTab('shop')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'shop'
-                ? ui.tabActive
+                ? 'bg-amber-400 text-slate-900 shadow-sm'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -2165,7 +2168,7 @@ export default function HomeKartApp() {
         </main>
       )}
 
-      {tab === 'shop' && shoppingList}
+      {tab === 'shop' && shoppingList(true)}
 
       {tab === 'trends' && (
         <main className="flex-1 px-3 pt-3 space-y-3">

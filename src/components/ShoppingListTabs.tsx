@@ -1,0 +1,179 @@
+'use client';
+
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+
+export interface ShoppingListInfo {
+  id: string;
+  name: string;
+}
+
+interface ShoppingListTabsProps {
+  ui: { btnPrimary: string; focusBorder: string };
+  lists: ShoppingListInfo[];
+  current: ShoppingListInfo;
+  /** The main list is always there, so it can't be deleted. */
+  isMain: boolean;
+  counts: Record<string, number>;
+  canEdit: boolean;
+  busy: boolean;
+  onSelect: (id: string) => void;
+  /** Makes a list, or renames the one given. Resolves to whether it was saved. */
+  onSave: (name: string, id?: string) => Promise<boolean>;
+  onDelete: (id: string) => Promise<boolean>;
+}
+
+export default function ShoppingListTabs({
+  ui,
+  lists,
+  current,
+  isMain,
+  counts,
+  canEdit,
+  busy,
+  onSelect,
+  onSave,
+  onDelete,
+}: ShoppingListTabsProps) {
+  const [form, setForm] = useState<{ id?: string; name: string } | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const formOpen = form !== null;
+
+  useLayoutEffect(() => {
+    if (formOpen) inputRef.current?.focus();
+  }, [formOpen]);
+
+  const openForm = (next: { id?: string; name: string }) =>
+    // On screen before the tap ends, or iPhones won't open the keyboard.
+    flushSync(() => {
+      setDeletingId(null);
+      setForm(next);
+    });
+  const count = counts[current.id] ?? 0;
+
+  if (!canEdit && lists.length < 2) return null;
+
+  return (
+    <div className="mb-2">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Buy lists">
+        {lists.map((list) => (
+          <button
+            key={list.id}
+            type="button"
+            aria-pressed={list.id === current.id}
+            onClick={() => {
+              setForm(null);
+              setDeletingId(null);
+              onSelect(list.id);
+            }}
+            className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+              list.id === current.id
+                ? `${ui.btnPrimary} border-transparent`
+                : 'bg-white border-slate-200 text-slate-600'
+            }`}
+          >
+            {list.name}
+            {counts[list.id] > 0 && ` (${counts[list.id]})`}
+          </button>
+        ))}
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => openForm({ name: '' })}
+            className="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-dashed border-slate-300 text-slate-600 flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            New list
+          </button>
+        )}
+      </div>
+
+      {form ? (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await onSave(form.name.trim(), form.id)) setForm(null);
+          }}
+          className="mt-1 flex items-center gap-1.5"
+        >
+          <input
+            ref={inputRef}
+            type="text"
+            maxLength={30}
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setForm(null);
+            }}
+            placeholder="e.g. Friday meal list"
+            aria-label="List name"
+            className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}`}
+          />
+          <button
+            type="button"
+            onClick={() => setForm(null)}
+            className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={busy || !form.name.trim()}
+            className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold`}
+          >
+            {form.id ? 'Rename' : 'Create'}
+          </button>
+        </form>
+      ) : deletingId === current.id ? (
+        <div className="mt-1 flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 rounded-lg">
+          <span className="min-w-0 flex-1 break-words text-sm leading-5 text-slate-800">
+            Delete {current.name}
+            {count > 0 && ` and its ${count} ${count === 1 ? 'item' : 'items'}`}?
+          </span>
+          <button
+            type="button"
+            onClick={() => setDeletingId(null)}
+            className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+          >
+            Keep
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              if (await onDelete(current.id)) setDeletingId(null);
+            }}
+            className="shrink-0 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold"
+          >
+            Delete
+          </button>
+        </div>
+      ) : (
+        canEdit && (
+          <div className="flex justify-end gap-1 text-xs font-medium text-slate-500">
+            <button
+              type="button"
+              onClick={() => openForm({ id: current.id, name: current.name })}
+              className="px-2 py-1 flex items-center gap-1"
+            >
+              <Pencil className="w-3 h-3" />
+              Rename list
+            </button>
+            {!isMain && (
+              <button
+                type="button"
+                onClick={() => setDeletingId(current.id)}
+                className="px-2 py-1 flex items-center gap-1"
+              >
+                <Trash2 className="w-3 h-3" />
+                Delete list
+              </button>
+            )}
+          </div>
+        )
+      )}
+    </div>
+  );
+}

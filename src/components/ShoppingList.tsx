@@ -1,16 +1,23 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Plus, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import ShoppingAddSheet from '@/components/ShoppingAddSheet';
+import ShoppingListTabs, { type ShoppingListInfo } from '@/components/ShoppingListTabs';
 
 interface ShoppingItem {
   id: string;
   text: string;
+  list: string;
 }
 
 interface ShoppingListProps {
+  /** Whose list. Give the component a matching `key`, so switching starts afresh. */
+  envKey: 'mine' | 'spouse';
   ui: {
     name: string;
+    activeText: string;
     btnPrimary: string;
     btnIcon: string;
     chip: string;
@@ -19,16 +26,23 @@ interface ShoppingListProps {
     activeBorderSoft: string;
   };
   suggestions: string[];
+  /** False on the offline screen, where new items can't be sent. */
+  canAdd?: boolean;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   /** Saves the shop as one entry. Resolves to an error message, or null. */
   onCheckout: (items: string, amount: number) => Promise<string | null>;
 }
 
+const MAIN: ShoppingListInfo = { id: 'main', name: 'Main' };
 const REFRESH_MS = 10000;
 // Kept on the device so the list and ticks survive a shop with no signal.
-const LIST_KEY = 'homekart_shop_list';
-const TICKED_KEY = 'homekart_shop_ticked';
-const REMOVED_KEY = 'homekart_shop_removed';
+const storageKeys = (envKey: string) => ({
+  items: `homekart_shop_items_${envKey}`,
+  lists: `homekart_shop_lists_${envKey}`,
+  selected: `homekart_shop_selected_${envKey}`,
+  ticked: `homekart_shop_ticked_${envKey}`,
+  removed: `homekart_shop_removed_${envKey}`,
+});
 
 function load<T>(key: string): T[] {
   try {
@@ -47,56 +61,82 @@ function store(key: string, value: unknown[]) {
   }
 }
 
-export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: ShoppingListProps) {
-  const [items, setItems] = useState<ShoppingItem[]>([]);
+export default function ShoppingList({
+  envKey,
+  ui,
+  suggestions,
+  canAdd = true,
+  apiFetch,
+  onCheckout,
+}: ShoppingListProps) {
+  const keys = useMemo(() => storageKeys(envKey), [envKey]);
+  const [allItems, setAllItems] = useState<ShoppingItem[]>([]);
+  const [lists, setLists] = useState<ShoppingListInfo[]>([MAIN]);
+  const [selected, setSelected] = useState(MAIN.id);
   const [ticked, setTicked] = useState<string[]>([]);
-  const [text, setText] = useState('');
+  const [showAdd, setShowAdd] = useState(false);
   const [total, setTotal] = useState('');
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
+  const [editing, setEditing] = useState<ShoppingItem | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const editInputRef = useRef<HTMLInputElement>(null);
 
-  const show = useCallback((next: ShoppingItem[]) => {
-    const removed = new Set(load<string>(REMOVED_KEY));
-    const visible = next.filter((item) => !removed.has(item.id));
-    store(LIST_KEY, visible);
-    setItems(visible);
-  }, []);
+  const current = lists.find((list) => list.id === selected) ?? lists[0] ?? MAIN;
+  const items = allItems.filter((item) => item.list === current.id);
+
+  const show = useCallback(
+    (next: { items: ShoppingItem[]; lists?: ShoppingListInfo[] }) => {
+      const removed = new Set(load<string>(keys.removed));
+      const visible = next.items.filter((item) => !removed.has(item.id));
+      store(keys.items, visible);
+      setAllItems(visible);
+      if (next.lists) {
+        store(keys.lists, next.lists);
+        setLists(next.lists);
+      }
+    },
+    [keys]
+  );
 
   const send = useCallback(
-    (method: 'POST' | 'DELETE', body: object) =>
-      apiFetch('/api/shopping', {
+    (method: 'POST' | 'PATCH' | 'DELETE', body: object, path = '') =>
+      apiFetch(`/api/shopping${path}`, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, env_key: envKey }),
       }),
-    [apiFetch]
+    [apiFetch, envKey]
   );
 
   /** Sends removals made while offline, then loads the latest list. */
   const refresh = useCallback(async () => {
     try {
-      const removed = load<string>(REMOVED_KEY);
+      const removed = load<string>(keys.removed);
       const res =
         removed.length > 0
           ? await send('DELETE', { ids: removed })
-          : await apiFetch('/api/shopping', { cache: 'no-store' });
+          : await apiFetch(`/api/shopping?env=${envKey}`, { cache: 'no-store' });
       if (!res.ok) return;
       const json = await res.json();
       if (removed.length > 0) {
-        store(REMOVED_KEY, load<string>(REMOVED_KEY).filter((id) => !removed.includes(id)));
+        store(keys.removed, load<string>(keys.removed).filter((id) => !removed.includes(id)));
       }
-      show(json.items);
+      show(json);
       setOffline(false);
     } catch {
       setOffline(true);
     }
-  }, [apiFetch, send, show]);
+  }, [apiFetch, envKey, keys, send, show]);
 
   useEffect(() => {
-    setItems(load<ShoppingItem>(LIST_KEY));
-    setTicked(load<string>(TICKED_KEY));
+    setAllItems(load<ShoppingItem>(keys.items));
+    const savedLists = load<ShoppingListInfo>(keys.lists);
+    if (savedLists.length > 0) setLists(savedLists);
+    setSelected(load<string>(keys.selected)[0] ?? MAIN.id);
+    setTicked(load<string>(keys.ticked));
     refresh();
     const retry = () => {
       if (document.visibilityState === 'visible') refresh();
@@ -109,24 +149,40 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
       document.removeEventListener('visibilitychange', retry);
       window.removeEventListener('online', retry);
     };
-  }, [refresh]);
+  }, [keys, refresh]);
 
-  const add = async (texts: string[]): Promise<boolean> => {
-    if (texts.length === 0 || busyRef.current) return false;
+  const select = (id: string) => {
+    store(keys.selected, [id]);
+    setSelected(id);
+    setError(null);
+    setEditing(null);
+    setRemovingId(null);
+  };
+
+  /** Sends a change that needs a connection. Resolves to whether it was saved. */
+  const change = async (
+    method: 'POST' | 'PATCH' | 'DELETE',
+    body: object,
+    offlineMessage: string,
+    path = ''
+  ): Promise<boolean> => {
+    if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const res = await send('POST', { items: texts });
+      const res = await send(method, body, path);
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error || 'Could not add that.');
+        setError(json.error || 'Could not save that.');
         return false;
       }
-      show(json.items);
+      show(json);
+      // Open a list that was just made.
+      if (json.saved_id) select(json.saved_id);
       return true;
     } catch {
-      setError('No connection, so that was not added.');
+      setError(offlineMessage);
       return false;
     } finally {
       busyRef.current = false;
@@ -134,24 +190,41 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
     }
   };
 
-  const handleAdd = async (e: React.FormEvent) => {
+  const add = async (texts: string[]): Promise<boolean> =>
+    texts.length > 0 &&
+    change('POST', { items: texts, list: current.id }, 'No connection, so that was not added.');
+
+  const startEdit = (item: ShoppingItem) => {
+    // Focus during the tap, or iPhones won't open the keyboard.
+    flushSync(() => {
+      setError(null);
+      setRemovingId(null);
+      setEditing({ ...item });
+    });
+    editInputRef.current?.focus();
+  };
+
+  const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const texts = text
-      .split(',')
-      .map((part) => part.trim())
-      .filter(Boolean);
-    if (await add(texts)) setText('');
+    if (!editing || !editing.text.trim()) return;
+    const saved = items.find((item) => item.id === editing.id);
+    if (
+      saved?.text === editing.text.trim() ||
+      (await change('PATCH', editing, 'No connection, so that was not changed.'))
+    ) {
+      setEditing(null);
+    }
   };
 
   const setTicks = (next: string[]) => {
-    store(TICKED_KEY, next);
+    store(keys.ticked, next);
     setTicked(next);
   };
 
   const remove = (ids: string[]) => {
-    store(REMOVED_KEY, [...load<string>(REMOVED_KEY), ...ids]);
+    store(keys.removed, [...load<string>(keys.removed), ...ids]);
     setTicks(ticked.filter((id) => !ids.includes(id)));
-    show(items);
+    show({ items: allItems });
     refresh();
   };
 
@@ -172,47 +245,31 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
     remove(tickedItems.map((item) => item.id));
   };
 
+  const counts: Record<string, number> = {};
+  for (const item of allItems) counts[item.list] = (counts[item.list] ?? 0) + 1;
+
   const known = new Set(items.map((item) => item.text.toLowerCase()));
-  const chips = suggestions.filter((s) => !known.has(s.toLowerCase()));
 
   return (
     <main className="w-full flex-1 px-3 pt-3 text-slate-900">
-      <form onSubmit={handleAdd} className="flex gap-1.5 mb-2">
-        <input
-          type="text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Add to buy, e.g. milk, eggs"
-          aria-label="Add to shopping list"
-          className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}`}
-        />
-        <button
-          type="submit"
-          disabled={busy || !text.trim()}
-          aria-label="Add to list"
-          className={`shrink-0 ${ui.btnIcon} px-3.5 rounded-lg active:scale-95 transition`}
-        >
-          <Plus className="w-5 h-5" />
-        </button>
-      </form>
+      <ShoppingListTabs
+        ui={ui}
+        lists={lists}
+        current={current}
+        isMain={current.id === MAIN.id}
+        counts={counts}
+        canEdit={canAdd}
+        busy={busy}
+        onSelect={select}
+        onSave={(name, id) =>
+          change('POST', { name, id }, 'No connection, so the list was not saved.', '/lists')
+        }
+        onDelete={(id) =>
+          change('DELETE', { id }, 'No connection, so the list was not deleted.', '/lists')
+        }
+      />
 
-      {chips.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
-          {chips.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              disabled={busy}
-              onClick={() => add([chip])}
-              className={`shrink-0 ${ui.chip} text-xs font-medium px-2.5 py-1 rounded-full active:scale-95 transition`}
-            >
-              + {chip}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {error && (
+      {error && !showAdd && (
         <p role="alert" className="mb-2 text-xs font-semibold text-rose-600">
           {error}
         </p>
@@ -227,15 +284,75 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
         <div className="text-center py-14 px-4 bg-white rounded-xl border border-dashed border-slate-300">
           <p className="text-sm font-medium text-slate-600">Nothing to buy</p>
           <p className="text-xs text-slate-400 mt-1">
-            Adam and Amee share this list. Tick things off as you shop.
+            {canAdd ? 'Tap the + button below to add items.' : `${current.name} is empty.`}
           </p>
         </div>
       ) : (
         <ul className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 shadow-sm overflow-hidden">
           {items.map((item) => {
             const isTicked = ticked.includes(item.id);
+            if (editing?.id === item.id) {
+              return (
+                <li key={item.id}>
+                  <form onSubmit={handleEdit} className="flex items-center gap-1.5 px-2 py-1.5">
+                    <input
+                      ref={editInputRef}
+                      type="text"
+                      maxLength={80}
+                      value={editing.text}
+                      onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setEditing(null);
+                      }}
+                      aria-label={`Edit ${item.text}`}
+                      className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-base focus:outline-none ${ui.focusBorder}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditing(null)}
+                      className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busy || !editing.text.trim()}
+                      className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold`}
+                    >
+                      Save
+                    </button>
+                  </form>
+                </li>
+              );
+            }
+            if (removingId === item.id) {
+              return (
+                <li key={item.id} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50">
+                  <span className="min-w-0 flex-1 break-words text-sm leading-5 text-slate-800">
+                    Remove {item.text}?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRemovingId(null)}
+                    className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+                  >
+                    Keep
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemovingId(null);
+                      remove([item.id]);
+                    }}
+                    className="shrink-0 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold"
+                  >
+                    Remove
+                  </button>
+                </li>
+              );
+            }
             return (
-              <li key={item.id} className="flex items-center">
+              <li key={item.id} className="flex items-start pr-1.5">
                 <button
                   type="button"
                   role="checkbox"
@@ -245,17 +362,19 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
                       isTicked ? ticked.filter((id) => id !== item.id) : [...ticked, item.id]
                     )
                   }
-                  className="min-w-0 flex-1 flex items-center gap-2.5 px-3 py-2 text-left"
+                  className="min-w-0 flex-1 flex items-start gap-2 pl-2.5 py-1.5 text-left"
                 >
-                  <span
-                    className={`shrink-0 w-5 h-5 rounded-md border flex items-center justify-center ${
-                      isTicked ? `${ui.btnPrimary} border-transparent` : 'border-slate-300'
-                    }`}
-                  >
-                    {isTicked && <Check className="w-3.5 h-3.5" />}
+                  <span className="w-6 h-6 shrink-0 flex items-center justify-center">
+                    <span
+                      className={`w-5 h-5 rounded-md border flex items-center justify-center ${
+                        isTicked ? `${ui.btnPrimary} border-transparent` : 'border-slate-300'
+                      }`}
+                    >
+                      {isTicked && <Check className="w-3.5 h-3.5" />}
+                    </span>
                   </span>
                   <span
-                    className={`min-w-0 break-words text-sm leading-5 ${
+                    className={`min-w-0 py-0.5 break-words text-sm leading-5 ${
                       isTicked ? 'line-through text-slate-400' : 'text-slate-800'
                     }`}
                   >
@@ -264,11 +383,22 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
                 </button>
                 <button
                   type="button"
-                  onClick={() => remove([item.id])}
-                  aria-label={`Remove ${item.text}`}
-                  className="shrink-0 px-3 py-2.5 text-slate-400 hover:text-rose-600"
+                  onClick={() => startEdit(item)}
+                  aria-label={`Edit ${item.text}`}
+                  className="shrink-0 px-2.5 py-[11px] text-slate-400 hover:text-slate-700"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(null);
+                    setRemovingId(item.id);
+                  }}
+                  aria-label={`Remove ${item.text}`}
+                  className="shrink-0 px-2.5 py-[11px] text-slate-400 hover:text-rose-600"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </li>
             );
@@ -305,6 +435,38 @@ export default function ShoppingList({ ui, suggestions, apiFetch, onCheckout }: 
             </button>
           </div>
         </form>
+      )}
+
+      {canAdd && (
+        <button
+          type="button"
+          onClick={() =>
+            // On screen before the tap ends, or iPhones won't open the keyboard.
+            flushSync(() => {
+              setError(null);
+              setShowAdd(true);
+            })
+          }
+          aria-label="Add to buy"
+          className={`fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
+        >
+          <Plus className="w-7 h-7" />
+        </button>
+      )}
+      {showAdd && (
+        <ShoppingAddSheet
+          title={`${current.name === MAIN.name ? 'Buy List' : current.name} (${ui.name})`}
+          ui={ui}
+          known={known}
+          suggestions={suggestions}
+          error={error}
+          busy={busy}
+          onAdd={add}
+          onClose={() => {
+            setError(null);
+            setShowAdd(false);
+          }}
+        />
       )}
     </main>
   );
