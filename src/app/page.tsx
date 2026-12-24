@@ -1800,7 +1800,7 @@ export default function HomeKartApp() {
             onClick={() => setTab('shop')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
               tab === 'shop'
-                ? ui.tabActive
+                ? 'bg-amber-400 text-slate-900 shadow-sm'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
