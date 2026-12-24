@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import ShoppingAddSheet from '@/components/ShoppingAddSheet';
+import ShoppingListTabs, { type ShoppingListInfo } from '@/components/ShoppingListTabs';
 
 interface ShoppingItem {
   id: string;
   text: string;
+  list: string;
 }
 
 interface ShoppingListProps {
@@ -31,10 +33,13 @@ interface ShoppingListProps {
   onCheckout: (items: string, amount: number) => Promise<string | null>;
 }
 
+const MAIN: ShoppingListInfo = { id: 'main', name: 'Main' };
 const REFRESH_MS = 10000;
 // Kept on the device so the list and ticks survive a shop with no signal.
 const storageKeys = (envKey: string) => ({
-  list: `homekart_shop_list_${envKey}`,
+  items: `homekart_shop_items_${envKey}`,
+  lists: `homekart_shop_lists_${envKey}`,
+  selected: `homekart_shop_selected_${envKey}`,
   ticked: `homekart_shop_ticked_${envKey}`,
   removed: `homekart_shop_removed_${envKey}`,
 });
@@ -65,7 +70,9 @@ export default function ShoppingList({
   onCheckout,
 }: ShoppingListProps) {
   const keys = useMemo(() => storageKeys(envKey), [envKey]);
-  const [items, setItems] = useState<ShoppingItem[]>([]);
+  const [allItems, setAllItems] = useState<ShoppingItem[]>([]);
+  const [lists, setLists] = useState<ShoppingListInfo[]>([MAIN]);
+  const [selected, setSelected] = useState(MAIN.id);
   const [ticked, setTicked] = useState<string[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [total, setTotal] = useState('');
@@ -77,16 +84,26 @@ export default function ShoppingList({
   const [removingId, setRemovingId] = useState<string | null>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
 
-  const show = useCallback((next: ShoppingItem[]) => {
-    const removed = new Set(load<string>(keys.removed));
-    const visible = next.filter((item) => !removed.has(item.id));
-    store(keys.list, visible);
-    setItems(visible);
-  }, [keys]);
+  const current = lists.find((list) => list.id === selected) ?? lists[0] ?? MAIN;
+  const items = allItems.filter((item) => item.list === current.id);
+
+  const show = useCallback(
+    (next: { items: ShoppingItem[]; lists?: ShoppingListInfo[] }) => {
+      const removed = new Set(load<string>(keys.removed));
+      const visible = next.items.filter((item) => !removed.has(item.id));
+      store(keys.items, visible);
+      setAllItems(visible);
+      if (next.lists) {
+        store(keys.lists, next.lists);
+        setLists(next.lists);
+      }
+    },
+    [keys]
+  );
 
   const send = useCallback(
-    (method: 'POST' | 'PATCH' | 'DELETE', body: object) =>
-      apiFetch('/api/shopping', {
+    (method: 'POST' | 'PATCH' | 'DELETE', body: object, path = '') =>
+      apiFetch(`/api/shopping${path}`, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...body, env_key: envKey }),
@@ -107,7 +124,7 @@ export default function ShoppingList({
       if (removed.length > 0) {
         store(keys.removed, load<string>(keys.removed).filter((id) => !removed.includes(id)));
       }
-      show(json.items);
+      show(json);
       setOffline(false);
     } catch {
       setOffline(true);
@@ -115,7 +132,10 @@ export default function ShoppingList({
   }, [apiFetch, envKey, keys, send, show]);
 
   useEffect(() => {
-    setItems(load<ShoppingItem>(keys.list));
+    setAllItems(load<ShoppingItem>(keys.items));
+    const savedLists = load<ShoppingListInfo>(keys.lists);
+    if (savedLists.length > 0) setLists(savedLists);
+    setSelected(load<string>(keys.selected)[0] ?? MAIN.id);
     setTicked(load<string>(keys.ticked));
     refresh();
     const retry = () => {
@@ -131,24 +151,35 @@ export default function ShoppingList({
     };
   }, [keys, refresh]);
 
+  const select = (id: string) => {
+    store(keys.selected, [id]);
+    setSelected(id);
+    setError(null);
+    setEditing(null);
+    setRemovingId(null);
+  };
+
   /** Sends a change that needs a connection. Resolves to whether it was saved. */
   const change = async (
-    method: 'POST' | 'PATCH',
+    method: 'POST' | 'PATCH' | 'DELETE',
     body: object,
-    offlineMessage: string
+    offlineMessage: string,
+    path = ''
   ): Promise<boolean> => {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const res = await send(method, body);
+      const res = await send(method, body, path);
       const json = await res.json();
       if (!res.ok) {
         setError(json.error || 'Could not save that.');
         return false;
       }
-      show(json.items);
+      show(json);
+      // Open a list that was just made.
+      if (json.saved_id) select(json.saved_id);
       return true;
     } catch {
       setError(offlineMessage);
@@ -161,14 +192,14 @@ export default function ShoppingList({
 
   const add = async (texts: string[]): Promise<boolean> =>
     texts.length > 0 &&
-    change('POST', { items: texts }, 'No connection, so that was not added.');
+    change('POST', { items: texts, list: current.id }, 'No connection, so that was not added.');
 
   const startEdit = (item: ShoppingItem) => {
     // Focus during the tap, or iPhones won't open the keyboard.
     flushSync(() => {
       setError(null);
       setRemovingId(null);
-      setEditing({ id: item.id, text: item.text });
+      setEditing({ ...item });
     });
     editInputRef.current?.focus();
   };
@@ -176,9 +207,9 @@ export default function ShoppingList({
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || !editing.text.trim()) return;
-    const current = items.find((item) => item.id === editing.id);
+    const saved = items.find((item) => item.id === editing.id);
     if (
-      current?.text === editing.text.trim() ||
+      saved?.text === editing.text.trim() ||
       (await change('PATCH', editing, 'No connection, so that was not changed.'))
     ) {
       setEditing(null);
@@ -193,7 +224,7 @@ export default function ShoppingList({
   const remove = (ids: string[]) => {
     store(keys.removed, [...load<string>(keys.removed), ...ids]);
     setTicks(ticked.filter((id) => !ids.includes(id)));
-    show(items);
+    show({ items: allItems });
     refresh();
   };
 
@@ -214,10 +245,30 @@ export default function ShoppingList({
     remove(tickedItems.map((item) => item.id));
   };
 
+  const counts: Record<string, number> = {};
+  for (const item of allItems) counts[item.list] = (counts[item.list] ?? 0) + 1;
+
   const known = new Set(items.map((item) => item.text.toLowerCase()));
 
   return (
     <main className="w-full flex-1 px-3 pt-3 text-slate-900">
+      <ShoppingListTabs
+        ui={ui}
+        lists={lists}
+        current={current}
+        isMain={current.id === MAIN.id}
+        counts={counts}
+        canEdit={canAdd}
+        busy={busy}
+        onSelect={select}
+        onSave={(name, id) =>
+          change('POST', { name, id }, 'No connection, so the list was not saved.', '/lists')
+        }
+        onDelete={(id) =>
+          change('DELETE', { id }, 'No connection, so the list was not deleted.', '/lists')
+        }
+      />
+
       {error && !showAdd && (
         <p role="alert" className="mb-2 text-xs font-semibold text-rose-600">
           {error}
@@ -233,7 +284,7 @@ export default function ShoppingList({
         <div className="text-center py-14 px-4 bg-white rounded-xl border border-dashed border-slate-300">
           <p className="text-sm font-medium text-slate-600">Nothing to buy</p>
           <p className="text-xs text-slate-400 mt-1">
-            {canAdd ? 'Tap the + button below to add items.' : `${ui.name}'s list is empty.`}
+            {canAdd ? 'Tap the + button below to add items.' : `${current.name} is empty.`}
           </p>
         </div>
       ) : (
@@ -249,7 +300,7 @@ export default function ShoppingList({
                       type="text"
                       maxLength={80}
                       value={editing.text}
-                      onChange={(e) => setEditing({ id: item.id, text: e.target.value })}
+                      onChange={(e) => setEditing({ ...editing, text: e.target.value })}
                       onKeyDown={(e) => {
                         if (e.key === 'Escape') setEditing(null);
                       }}
@@ -404,7 +455,7 @@ export default function ShoppingList({
       )}
       {showAdd && (
         <ShoppingAddSheet
-          name={ui.name}
+          title={`${current.name === MAIN.name ? 'Buy List' : current.name} (${ui.name})`}
           ui={ui}
           known={known}
           suggestions={suggestions}

@@ -5,7 +5,8 @@ import { flushSync } from 'react-dom';
 import { ClipboardPaste, Plus, X } from 'lucide-react';
 
 interface ShoppingAddSheetProps {
-  name: string;
+  /** The list and whose it is, such as Pharmacy (Adam). */
+  title: string;
   ui: {
     btnPrimary: string;
     btnIcon: string;
@@ -45,7 +46,7 @@ function parsePastedList(text: string): string[] {
 }
 
 export default function ShoppingAddSheet({
-  name,
+  title,
   ui,
   known,
   suggestions,
@@ -96,7 +97,7 @@ export default function ShoppingAddSheet({
       >
         <form onSubmit={submit} className="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl">
           <div className="flex items-center justify-between mb-2">
-            <h2 className="text-base font-bold text-slate-900">Paste a Buy List ({name})</h2>
+            <h2 className="text-base font-bold text-slate-900">Paste into {title}</h2>
             <button
               type="button"
               onClick={onClose}
@@ -168,7 +169,7 @@ export default function ShoppingAddSheet({
       >
         <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto sm:hidden" />
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">Add to Buy List ({name})</h2>
+          <h2 className="text-sm font-bold text-slate-900">Add to {title}</h2>
           <button
             type="button"
             onClick={onClose}
