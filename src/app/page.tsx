@@ -703,6 +703,7 @@ export default function HomeKartApp() {
       }
     } catch (e) {
       console.error('Failed to fetch entries', e);
+      setErrorBanner('Could not load entries. Check your connection.');
     } finally {
       setLoading(false);
     }
@@ -888,7 +889,11 @@ export default function HomeKartApp() {
     const parsed = parseSmartLine(cleaned);
     if (!parsed || savingRef.current) return;
 
-    const dup = findDuplicateEntry(parsed.items, parsed.amount);
+    // "yesterday" can fall outside the month being viewed.
+    const entryMonth = entryDate ? entryDate.slice(0, 7) : monthKey;
+    const inViewedMonth = entryMonth === monthKey;
+
+    const dup = inViewedMonth ? findDuplicateEntry(parsed.items, parsed.amount) : undefined;
     if (dup) {
       setDuplicateWarning(`Possible duplicate in ${formatMonthLabel(monthKey)}: "${dup.items}" (${dup.amount.toLocaleString()})`);
     } else {
@@ -904,7 +909,7 @@ export default function HomeKartApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           env_key: envKey,
-          month_key: monthKey,
+          month_key: entryMonth,
           items: parsed.items,
           amount: parsed.amount,
           ...(entryDate ? { entry_date: entryDate } : {}),
@@ -912,14 +917,18 @@ export default function HomeKartApp() {
       });
       const json = await res.json();
       if (res.ok && json.entry) {
-        setEntries((prev) => {
-          const next = [
-            ...prev,
-            { ...json.entry, amount: Number(json.entry.amount) },
-          ];
-          lastEntriesSigRef.current = getEntriesSignature(next);
-          return next;
-        });
+        if (inViewedMonth) {
+          setEntries((prev) => {
+            const next = [
+              ...prev,
+              { ...json.entry, amount: Number(json.entry.amount) },
+            ];
+            lastEntriesSigRef.current = getEntriesSignature(next);
+            return next;
+          });
+        } else {
+          setDuplicateWarning(`Added to ${formatMonthLabel(entryMonth)}, not the month shown here.`);
+        }
         fetchTrends(monthKey);
         setQuickInput('');
         setShowQuickAdd(false);
@@ -1496,7 +1505,7 @@ export default function HomeKartApp() {
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {trashedEntries.length > 0 && (
-                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full ${ui.bar} text-slate-950 text-[9px] font-bold flex items-center justify-center leading-none">
+                    <span className={`absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full ${ui.bar} text-slate-950 text-[9px] font-bold flex items-center justify-center leading-none`}>
                       {trashedEntries.length}
                     </span>
                   )}
@@ -1644,16 +1653,25 @@ export default function HomeKartApp() {
         </div>
       </header>
 
+      {errorBanner && (
+        <div
+          role="alert"
+          className="mx-3 mt-3 flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 text-rose-800 text-xs px-3 py-2 rounded-lg"
+        >
+          <span>{errorBanner}</span>
+          <button
+            type="button"
+            onClick={() => setErrorBanner(null)}
+            className="text-rose-500 hover:text-rose-700"
+            aria-label="Dismiss error"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {tab === 'log' && (
         <main className="flex-1 px-3 pt-3">
-          {errorBanner && (
-            <div className="mb-2 flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 text-rose-800 text-xs px-3 py-2 rounded-lg">
-              <span>{errorBanner}</span>
-              <button type="button" onClick={() => setErrorBanner(null)} className="text-rose-500 hover:text-rose-700">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
           {duplicateWarning && (
             <div className="mb-2 flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-2 rounded-lg">
               <span className="flex items-center gap-1.5 min-w-0">
@@ -1675,7 +1693,7 @@ export default function HomeKartApp() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search items or date (e.g. eggs, Dec 18)..."
-                  className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}"
+                  className={`w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}`}
                 />
                 {searchQuery && (
                   <button
@@ -2370,6 +2388,7 @@ export default function HomeKartApp() {
           onRestore={handleRestoreEntry}
           onPermanentDelete={handlePermanentDelete}
           onEmptyTrash={handleEmptyTrash}
+          error={errorBanner}
           onClose={() => setShowTrashModal(false)}
         />
       )}
