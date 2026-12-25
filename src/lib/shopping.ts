@@ -17,6 +17,7 @@ export interface ShoppingItem {
   text: string;
   added: string;
   list: string;
+  ticked: boolean;
   /** Where it is stored, which for a shared list can be with the other person. */
   key: string;
 }
@@ -82,13 +83,21 @@ export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
   const items: ShoppingItem[] = [];
   for (const { key, id, value } of rows) {
     if (!key.startsWith(ITEM_PREFIX)) continue;
-    const { text, added, list } = JSON.parse(value);
+    const { text, added, list, ticked: isTicked } = JSON.parse(value);
+    const ticked = isTicked === true;
     const isOwn = itemKeys(envKey, id).includes(key);
     if (isOwn) {
       // An item added just as its list was deleted moves to the main one.
-      items.push({ id, text, added, list: owners.get(list) === envKey ? list : MAIN_LIST, key });
+      items.push({
+        id,
+        text,
+        added,
+        list: owners.get(list) === envKey ? list : MAIN_LIST,
+        ticked,
+        key,
+      });
     } else if (owners.has(list) && owners.get(list) !== envKey) {
-      items.push({ id, text, added, list, key });
+      items.push({ id, text, added, list, ticked, key });
     }
   }
   items.sort(byAge);
@@ -106,6 +115,37 @@ export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
     ],
     items,
   };
+}
+
+/**
+ * Changes part of an item without undoing a change the other phone makes at the
+ * same moment. Resolves to false if the item is gone.
+ */
+export async function patchItem(
+  key: string,
+  change: { text?: string; ticked?: boolean }
+): Promise<boolean> {
+  const supabase = getSupabaseAdmin();
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const { data, error } = await supabase
+      .from('homekart_settings')
+      .select('value')
+      .eq('key', key)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return false;
+    const value = JSON.stringify({ ...JSON.parse(data.value), ...change });
+    if (value === data.value) return true;
+    const { data: updated, error: updateError } = await supabase
+      .from('homekart_settings')
+      .update({ value, updated_at: new Date().toISOString() })
+      .eq('key', key)
+      .eq('value', data.value)
+      .select('key');
+    if (updateError) throw new Error(updateError.message);
+    if ((updated ?? []).length > 0) return true;
+  }
+  throw new Error('The item kept changing');
 }
 
 /** Adds items to a list, skipping any already on it. */

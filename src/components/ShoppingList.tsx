@@ -11,6 +11,7 @@ interface ShoppingItem {
   text: string;
   list: string;
   added: string;
+  ticked?: boolean;
 }
 
 interface ShoppingListProps {
@@ -36,6 +37,8 @@ interface ShoppingListProps {
 
 const MAIN: ShoppingListInfo = { id: 'main', name: 'Main' };
 const REFRESH_MS = 10000;
+/** While a shared list is open, so two people can shop from it together. */
+const SHARED_REFRESH_MS = 4000;
 /** How long a fully ticked list waits for its total before it goes by itself. */
 const FINISHED_MS = 12 * 60 * 60 * 1000;
 // Kept on the device so the list and ticks survive a shop with no signal.
@@ -43,7 +46,10 @@ const storageKeys = (envKey: string) => ({
   items: `homekart_shop_items_${envKey}`,
   lists: `homekart_shop_lists_${envKey}`,
   selected: `homekart_shop_selected_${envKey}`,
-  ticked: `homekart_shop_ticked_${envKey}`,
+  /** Ticks not yet sent, as [id, ticked]. */
+  pendingTicks: `homekart_shop_pending_ticks_${envKey}`,
+  /** Where ticks were kept when they stayed on one device. */
+  oldTicks: `homekart_shop_ticked_${envKey}`,
   removed: `homekart_shop_removed_${envKey}`,
   /** Finished lists still to be deleted on the server. */
   finished: `homekart_shop_finished_${envKey}`,
@@ -87,7 +93,9 @@ export default function ShoppingList({
   const [lists, setLists] = useState<ShoppingListInfo[]>([MAIN]);
   const [selected, setSelected] = useState(MAIN.id);
   const [ready, setReady] = useState(false);
-  const [ticked, setTicked] = useState<string[]>([]);
+  const [pendingTicks, setPendingTicks] = useState<Array<[string, boolean]>>([]);
+  const refreshingRef = useRef(false);
+  const refreshAgainRef = useRef(false);
   const [showAdd, setShowAdd] = useState(false);
   const [total, setTotal] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,6 +108,10 @@ export default function ShoppingList({
 
   const current = lists.find((list) => list.id === selected) ?? lists[0] ?? MAIN;
   const items = allItems.filter((item) => item.list === current.id);
+  const ticked = useMemo(() => {
+    const pending = new Map(pendingTicks);
+    return allItems.filter((item) => pending.get(item.id) ?? item.ticked).map((item) => item.id);
+  }, [allItems, pendingTicks]);
 
   const show = useCallback(
     (next: { items: ShoppingItem[]; lists?: ShoppingListInfo[] }) => {
@@ -129,13 +141,33 @@ export default function ShoppingList({
     [apiFetch, envKey]
   );
 
-  /** Sends removals made while offline, then loads the latest list. */
-  const refresh = useCallback(async () => {
+  const storePendingTicks = useCallback(
+    (next: Array<[string, boolean]>) => {
+      store(keys.pendingTicks, next);
+      setPendingTicks(next);
+    },
+    [keys]
+  );
+
+  /** Sends ticks and removals not yet sent, then loads the latest list. */
+  const sync = useCallback(async () => {
     try {
       const removed = load<string>(keys.removed);
       // Read together with the removals: a list finished after this point still has
       // items on the server, so it must wait for the next refresh.
       const finished = load<string>(keys.finished);
+      const ticks = load<[string, boolean]>(keys.pendingTicks);
+      if (ticks.length > 0) {
+        const tickRes = await send('PATCH', { ticks });
+        if (!tickRes.ok) return;
+        const state = await tickRes.json();
+        // Keep any item ticked again since, which goes with the next refresh.
+        const sent = new Map(ticks);
+        storePendingTicks(
+          load<[string, boolean]>(keys.pendingTicks).filter(([id, on]) => sent.get(id) !== on)
+        );
+        show(state);
+      }
       const res =
         removed.length > 0
           ? await send('DELETE', { ids: removed })
@@ -157,7 +189,19 @@ export default function ShoppingList({
     } catch {
       setOffline(true);
     }
-  }, [apiFetch, envKey, keys, send, show]);
+  }, [apiFetch, envKey, keys, send, show, storePendingTicks]);
+
+  /** One at a time, so a tick and an untick can't arrive in the wrong order. */
+  const refresh = useCallback(async () => {
+    refreshAgainRef.current = true;
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    while (refreshAgainRef.current) {
+      refreshAgainRef.current = false;
+      await sync();
+    }
+    refreshingRef.current = false;
+  }, [sync]);
 
   useEffect(() => {
     setAllItems(load<ShoppingItem>(keys.items));
@@ -165,12 +209,24 @@ export default function ShoppingList({
     if (savedLists.length > 0) setLists(savedLists);
     setSelected(load<string>(keys.selected)[0] ?? MAIN.id);
     setReady(true);
-    setTicked(load<string>(keys.ticked));
+    const oldTicks = load<string>(keys.oldTicks);
+    if (oldTicks.length > 0) {
+      store(keys.pendingTicks, [
+        ...oldTicks.map((id) => [id, true]),
+        ...load<[string, boolean]>(keys.pendingTicks),
+      ]);
+      store(keys.oldTicks, []);
+    }
+    setPendingTicks(load<[string, boolean]>(keys.pendingTicks));
     refresh();
+  }, [keys, refresh]);
+
+  const refreshMs = current.shared ? SHARED_REFRESH_MS : REFRESH_MS;
+  useEffect(() => {
     const retry = () => {
       if (document.visibilityState === 'visible') refresh();
     };
-    const interval = setInterval(retry, REFRESH_MS);
+    const interval = setInterval(retry, refreshMs);
     document.addEventListener('visibilitychange', retry);
     window.addEventListener('online', retry);
     return () => {
@@ -178,7 +234,10 @@ export default function ShoppingList({
       document.removeEventListener('visibilitychange', retry);
       window.removeEventListener('online', retry);
     };
-  }, [keys, refresh]);
+  }, [refresh, refreshMs]);
+
+  // A total typed for one list must not carry over to another.
+  useEffect(() => setTotal(''), [current.id]);
 
   const select = (id: string) => {
     store(keys.selected, [id]);
@@ -245,14 +304,19 @@ export default function ShoppingList({
     }
   };
 
-  const setTicks = (next: string[]) => {
-    store(keys.ticked, next);
-    setTicked(next);
+  const setTicks = (ids: string[], on: boolean) => {
+    storePendingTicks([
+      ...load<[string, boolean]>(keys.pendingTicks).filter(([id]) => !ids.includes(id)),
+      ...ids.map((id): [string, boolean] => [id, on]),
+    ]);
+    refresh();
   };
 
   const remove = (ids: string[]) => {
     store(keys.removed, [...load<string>(keys.removed), ...ids]);
-    setTicks(ticked.filter((id) => !ids.includes(id)));
+    storePendingTicks(
+      load<[string, boolean]>(keys.pendingTicks).filter(([id]) => !ids.includes(id))
+    );
     show({ items: allItems, lists });
     refresh();
   };
@@ -265,8 +329,10 @@ export default function ShoppingList({
   /** Deletes a fully ticked list. The main one is only emptied, and a kept one unticked. */
   const finish = (listId: string) => {
     if (lists.find((list) => list.id === listId)?.keep) {
-      const onList = new Set(allItems.filter((i) => i.list === listId).map((i) => i.id));
-      setTicks(ticked.filter((id) => !onList.has(id)));
+      setTicks(
+        allItems.filter((item) => item.list === listId && ticked.includes(item.id)).map((i) => i.id),
+        false
+      );
       return;
     }
     if (listId !== MAIN.id) store(keys.finished, [...load<string>(keys.finished), listId]);
@@ -439,9 +505,7 @@ export default function ShoppingList({
                   role="checkbox"
                   aria-checked={isTicked}
                   onClick={() =>
-                    setTicks(
-                      isTicked ? ticked.filter((id) => id !== item.id) : [...ticked, item.id]
-                    )
+                    setTicks([item.id], !isTicked)
                   }
                   className="min-w-0 flex-1 flex items-start gap-2 pl-2.5 py-1.5 text-left"
                 >
