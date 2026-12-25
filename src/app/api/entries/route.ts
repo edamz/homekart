@@ -1,6 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
-import { getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
+import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
 import { denyApp, denyEnv, findEntryEnv } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
@@ -47,28 +47,27 @@ export async function GET(req: NextRequest) {
   const isAll = searchParams.get('all') === 'true';
   const monthKey = searchParams.get('month') || getMaldivesMonthKey();
 
-  let query = supabase
-    .from('homekart_entries')
-    .select('id, env_key, month_key, items, amount, entry_date, deleted_at, created_at')
-    .eq('env_key', envKey);
-
-  if (isTrash) {
-    query = query.not('deleted_at', 'is', null).order('deleted_at', { ascending: false });
-  } else {
-    query = query.is('deleted_at', null);
-    if (!isAll) {
-      query = query.eq('month_key', monthKey);
+  const buildQuery = () => {
+    const query = supabase
+      .from('homekart_entries')
+      .select('id, env_key, month_key, items, amount, entry_date, deleted_at, created_at')
+      .eq('env_key', envKey);
+    if (isTrash) {
+      return query.not('deleted_at', 'is', null).order('deleted_at', { ascending: false });
     }
-    query = query.order('created_at', { ascending: true });
+    const live = query.is('deleted_at', null);
+    return (isAll ? live : live.eq('month_key', monthKey)).order('created_at', { ascending: true });
+  };
+
+  try {
+    const entries = await fetchAllRows((from, to) =>
+      buildQuery().order('id', { ascending: true }).range(from, to)
+    );
+    return NextResponse.json({ entries });
+  } catch (err) {
+    console.error('Loading entries failed', err);
+    return NextResponse.json({ error: 'Could not load entries.' }, { status: 500 });
   }
-
-  const { data, error } = await query;
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ entries: data ?? [] });
 }
 
 export async function POST(req: NextRequest) {

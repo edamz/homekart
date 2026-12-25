@@ -11,6 +11,7 @@ interface ShoppingItem {
   text: string;
   list: string;
   added: string;
+  ticked?: boolean;
 }
 
 interface ShoppingListProps {
@@ -36,6 +37,8 @@ interface ShoppingListProps {
 
 const MAIN: ShoppingListInfo = { id: 'main', name: 'Main' };
 const REFRESH_MS = 10000;
+/** While a shared list is open, so two people can shop from it together. */
+const SHARED_REFRESH_MS = 4000;
 /** How long a fully ticked list waits for its total before it goes by itself. */
 const FINISHED_MS = 12 * 60 * 60 * 1000;
 // Kept on the device so the list and ticks survive a shop with no signal.
@@ -43,7 +46,10 @@ const storageKeys = (envKey: string) => ({
   items: `homekart_shop_items_${envKey}`,
   lists: `homekart_shop_lists_${envKey}`,
   selected: `homekart_shop_selected_${envKey}`,
-  ticked: `homekart_shop_ticked_${envKey}`,
+  /** Ticks not yet sent, as [id, ticked]. */
+  pendingTicks: `homekart_shop_pending_ticks_${envKey}`,
+  /** Where ticks were kept when they stayed on one device. */
+  oldTicks: `homekart_shop_ticked_${envKey}`,
   removed: `homekart_shop_removed_${envKey}`,
   /** Finished lists still to be deleted on the server. */
   finished: `homekart_shop_finished_${envKey}`,
@@ -74,6 +80,11 @@ function store(key: string, value: unknown[]) {
   }
 }
 
+/** Makes a list the open one the next time To Buy is shown. */
+export function selectShoppingList(envKey: string, listId: string) {
+  store(storageKeys(envKey).selected, [listId]);
+}
+
 export default function ShoppingList({
   envKey,
   ui,
@@ -87,7 +98,9 @@ export default function ShoppingList({
   const [lists, setLists] = useState<ShoppingListInfo[]>([MAIN]);
   const [selected, setSelected] = useState(MAIN.id);
   const [ready, setReady] = useState(false);
-  const [ticked, setTicked] = useState<string[]>([]);
+  const [pendingTicks, setPendingTicks] = useState<Array<[string, boolean]>>([]);
+  const refreshingRef = useRef(false);
+  const refreshAgainRef = useRef(false);
   const [showAdd, setShowAdd] = useState(false);
   const [total, setTotal] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,6 +113,10 @@ export default function ShoppingList({
 
   const current = lists.find((list) => list.id === selected) ?? lists[0] ?? MAIN;
   const items = allItems.filter((item) => item.list === current.id);
+  const ticked = useMemo(() => {
+    const pending = new Map(pendingTicks);
+    return allItems.filter((item) => pending.get(item.id) ?? item.ticked).map((item) => item.id);
+  }, [allItems, pendingTicks]);
 
   const show = useCallback(
     (next: { items: ShoppingItem[]; lists?: ShoppingListInfo[] }) => {
@@ -129,13 +146,33 @@ export default function ShoppingList({
     [apiFetch, envKey]
   );
 
-  /** Sends removals made while offline, then loads the latest list. */
-  const refresh = useCallback(async () => {
+  const storePendingTicks = useCallback(
+    (next: Array<[string, boolean]>) => {
+      store(keys.pendingTicks, next);
+      setPendingTicks(next);
+    },
+    [keys]
+  );
+
+  /** Sends ticks and removals not yet sent, then loads the latest list. */
+  const sync = useCallback(async () => {
     try {
       const removed = load<string>(keys.removed);
       // Read together with the removals: a list finished after this point still has
       // items on the server, so it must wait for the next refresh.
       const finished = load<string>(keys.finished);
+      const ticks = load<[string, boolean]>(keys.pendingTicks);
+      if (ticks.length > 0) {
+        const tickRes = await send('PATCH', { ticks });
+        if (!tickRes.ok) return;
+        const state = await tickRes.json();
+        // Keep any item ticked again since, which goes with the next refresh.
+        const sent = new Map(ticks);
+        storePendingTicks(
+          load<[string, boolean]>(keys.pendingTicks).filter(([id, on]) => sent.get(id) !== on)
+        );
+        show(state);
+      }
       const res =
         removed.length > 0
           ? await send('DELETE', { ids: removed })
@@ -157,7 +194,19 @@ export default function ShoppingList({
     } catch {
       setOffline(true);
     }
-  }, [apiFetch, envKey, keys, send, show]);
+  }, [apiFetch, envKey, keys, send, show, storePendingTicks]);
+
+  /** One at a time, so a tick and an untick can't arrive in the wrong order. */
+  const refresh = useCallback(async () => {
+    refreshAgainRef.current = true;
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    while (refreshAgainRef.current) {
+      refreshAgainRef.current = false;
+      await sync();
+    }
+    refreshingRef.current = false;
+  }, [sync]);
 
   useEffect(() => {
     setAllItems(load<ShoppingItem>(keys.items));
@@ -165,12 +214,24 @@ export default function ShoppingList({
     if (savedLists.length > 0) setLists(savedLists);
     setSelected(load<string>(keys.selected)[0] ?? MAIN.id);
     setReady(true);
-    setTicked(load<string>(keys.ticked));
+    const oldTicks = load<string>(keys.oldTicks);
+    if (oldTicks.length > 0) {
+      store(keys.pendingTicks, [
+        ...oldTicks.map((id) => [id, true]),
+        ...load<[string, boolean]>(keys.pendingTicks),
+      ]);
+      store(keys.oldTicks, []);
+    }
+    setPendingTicks(load<[string, boolean]>(keys.pendingTicks));
     refresh();
+  }, [keys, refresh]);
+
+  const refreshMs = current.shared ? SHARED_REFRESH_MS : REFRESH_MS;
+  useEffect(() => {
     const retry = () => {
       if (document.visibilityState === 'visible') refresh();
     };
-    const interval = setInterval(retry, REFRESH_MS);
+    const interval = setInterval(retry, refreshMs);
     document.addEventListener('visibilitychange', retry);
     window.addEventListener('online', retry);
     return () => {
@@ -178,7 +239,10 @@ export default function ShoppingList({
       document.removeEventListener('visibilitychange', retry);
       window.removeEventListener('online', retry);
     };
-  }, [keys, refresh]);
+  }, [refresh, refreshMs]);
+
+  // A total typed for one list must not carry over to another.
+  useEffect(() => setTotal(''), [current.id]);
 
   const select = (id: string) => {
     store(keys.selected, [id]);
@@ -245,14 +309,19 @@ export default function ShoppingList({
     }
   };
 
-  const setTicks = (next: string[]) => {
-    store(keys.ticked, next);
-    setTicked(next);
+  const setTicks = (ids: string[], on: boolean) => {
+    storePendingTicks([
+      ...load<[string, boolean]>(keys.pendingTicks).filter(([id]) => !ids.includes(id)),
+      ...ids.map((id): [string, boolean] => [id, on]),
+    ]);
+    refresh();
   };
 
   const remove = (ids: string[]) => {
     store(keys.removed, [...load<string>(keys.removed), ...ids]);
-    setTicks(ticked.filter((id) => !ids.includes(id)));
+    storePendingTicks(
+      load<[string, boolean]>(keys.pendingTicks).filter(([id]) => !ids.includes(id))
+    );
     show({ items: allItems, lists });
     refresh();
   };
@@ -265,8 +334,10 @@ export default function ShoppingList({
   /** Deletes a fully ticked list. The main one is only emptied, and a kept one unticked. */
   const finish = (listId: string) => {
     if (lists.find((list) => list.id === listId)?.keep) {
-      const onList = new Set(allItems.filter((i) => i.list === listId).map((i) => i.id));
-      setTicks(ticked.filter((id) => !onList.has(id)));
+      setTicks(
+        allItems.filter((item) => item.list === listId && ticked.includes(item.id)).map((i) => i.id),
+        false
+      );
       return;
     }
     if (listId !== MAIN.id) store(keys.finished, [...load<string>(keys.finished), listId]);
@@ -315,7 +386,7 @@ export default function ShoppingList({
   const known = new Set(items.map((item) => item.text.toLowerCase()));
 
   return (
-    <main className="w-full flex-1 px-3 pt-3 text-slate-900">
+    <main className="w-full flex-1 px-3 pt-3 text-ui-900">
       <ShoppingListTabs
         ui={ui}
         envKey={envKey}
@@ -351,25 +422,25 @@ export default function ShoppingList({
       />
 
       {error && !showAdd && (
-        <p role="alert" className="mb-2 text-xs font-semibold text-rose-600">
+        <p role="alert" className="mb-2 text-xs font-semibold text-rose-600 dark:text-rose-300">
           {error}
         </p>
       )}
       {offline && (
-        <p className="mb-2 text-xs text-slate-500">
+        <p className="mb-2 text-xs text-ui-500">
           Offline. You can still tick things off.
         </p>
       )}
 
       {items.length === 0 ? (
-        <div className="text-center py-14 px-4 bg-white rounded-xl border border-dashed border-slate-300">
-          <p className="text-sm font-medium text-slate-600">Nothing to buy</p>
-          <p className="text-xs text-slate-400 mt-1">
+        <div className="text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300">
+          <p className="text-sm font-medium text-ui-600">Nothing to buy</p>
+          <p className="text-xs text-ui-400 mt-1">
             {canAdd ? 'Tap the + button below to add items.' : `${current.name} is empty.`}
           </p>
         </div>
       ) : (
-        <ul className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 shadow-sm overflow-hidden">
+        <ul className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden">
           {items.map((item) => {
             const isTicked = ticked.includes(item.id);
             if (editing?.id === item.id) {
@@ -386,12 +457,12 @@ export default function ShoppingList({
                         if (e.key === 'Escape') setEditing(null);
                       }}
                       aria-label={`Edit ${item.text}`}
-                      className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-base focus:outline-none ${ui.focusBorder}`}
+                      className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-2 py-1 text-base focus:outline-none ${ui.focusBorder}`}
                     />
                     <button
                       type="button"
                       onClick={() => setEditing(null)}
-                      className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+                      className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
                     >
                       Cancel
                     </button>
@@ -408,14 +479,14 @@ export default function ShoppingList({
             }
             if (removingId === item.id) {
               return (
-                <li key={item.id} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50">
-                  <span className="min-w-0 flex-1 break-words text-sm leading-5 text-slate-800">
+                <li key={item.id} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60">
+                  <span className="min-w-0 flex-1 break-words text-sm leading-5 text-ui-800">
                     Remove {item.text}?
                   </span>
                   <button
                     type="button"
                     onClick={() => setRemovingId(null)}
-                    className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+                    className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
                   >
                     Keep
                   </button>
@@ -439,16 +510,14 @@ export default function ShoppingList({
                   role="checkbox"
                   aria-checked={isTicked}
                   onClick={() =>
-                    setTicks(
-                      isTicked ? ticked.filter((id) => id !== item.id) : [...ticked, item.id]
-                    )
+                    setTicks([item.id], !isTicked)
                   }
                   className="min-w-0 flex-1 flex items-start gap-2 pl-2.5 py-1.5 text-left"
                 >
                   <span className="w-6 h-6 shrink-0 flex items-center justify-center">
                     <span
                       className={`w-5 h-5 rounded-md border flex items-center justify-center ${
-                        isTicked ? `${ui.btnPrimary} border-transparent` : 'border-slate-300'
+                        isTicked ? `${ui.btnPrimary} border-transparent` : 'border-ui-300'
                       }`}
                     >
                       {isTicked && <Check className="w-3.5 h-3.5" />}
@@ -456,7 +525,7 @@ export default function ShoppingList({
                   </span>
                   <span
                     className={`min-w-0 py-0.5 break-words text-sm leading-5 ${
-                      isTicked ? 'line-through text-slate-400' : 'text-slate-800'
+                      isTicked ? 'line-through text-ui-400' : 'text-ui-800'
                     }`}
                   >
                     {item.text}
@@ -466,7 +535,7 @@ export default function ShoppingList({
                   <span className="shrink-0 h-6 my-1.5 flex items-center">
                     <span
                       title="Date added"
-                      className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-500 leading-none"
+                      className="px-1.5 py-0.5 rounded bg-ui-100 text-[10px] font-semibold text-ui-500 leading-none"
                     >
                       {addedDate.format(new Date(item.added))}
                     </span>
@@ -476,7 +545,7 @@ export default function ShoppingList({
                   type="button"
                   onClick={() => startEdit(item)}
                   aria-label={`Edit ${item.text}`}
-                  className="shrink-0 px-2.5 py-[11px] text-slate-400 hover:text-slate-700"
+                  className="shrink-0 px-2.5 py-[11px] text-ui-400 hover:text-ui-700"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
@@ -487,7 +556,7 @@ export default function ShoppingList({
                     setRemovingId(item.id);
                   }}
                   aria-label={`Remove ${item.text}`}
-                  className="shrink-0 px-2.5 py-[11px] text-slate-400 hover:text-rose-600"
+                  className="shrink-0 px-2.5 py-[11px] text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -502,7 +571,7 @@ export default function ShoppingList({
           onSubmit={handleCheckout}
           className={`mt-3 p-3 rounded-xl border ${ui.activeBgSoft} ${ui.activeBorderSoft}`}
         >
-          <p className="text-xs font-semibold text-slate-700 mb-2">
+          <p className="text-xs font-semibold text-ui-700 mb-2">
             {isFinished(current.id)
               ? 'All done. What did it cost?'
               : `${tickedItems.length} ticked. What did it cost?`}
@@ -517,7 +586,7 @@ export default function ShoppingList({
               onChange={(e) => setTotal(e.target.value)}
               placeholder="Total"
               aria-label="Total paid"
-              className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base focus:outline-none ${ui.focusBorder}`}
+              className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-3 py-1.5 text-base focus:outline-none ${ui.focusBorder}`}
             />
             <button
               type="submit"
@@ -528,7 +597,7 @@ export default function ShoppingList({
             </button>
           </div>
           {isFinished(current.id) && (
-            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-600">
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ui-600">
               <span>
                 {current.keep
                   ? 'The list is unticked to use again once you add the total, or after 12 hours.'
@@ -543,7 +612,7 @@ export default function ShoppingList({
                   setTotal('');
                   finish(current.id);
                 }}
-                className="shrink-0 px-2 py-2 font-semibold text-rose-600"
+                className="shrink-0 px-2 py-2 font-semibold text-rose-600 dark:text-rose-300"
               >
                 {current.keep
                   ? 'Untick all'

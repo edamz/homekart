@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-const STORAGE_KEY = 'homekart_push_mine';
+type EnvKey = 'mine' | 'spouse';
+
+const storageKey = (envKey: EnvKey) => `homekart_push_${envKey}`;
 
 function isSupported(): boolean {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -29,8 +31,8 @@ async function subscribe(publicKey: string): Promise<PushSubscription> {
   }
 }
 
-/** Per-device notifications for entries a Shortcut adds to Adam's list. */
-export function useShortcutPush(ready: boolean, apiFetch: ApiFetch) {
+/** Notifications on this device, turned on separately for each profile. */
+export function useShortcutPush(envKey: EnvKey, ready: boolean, apiFetch: ApiFetch) {
   const [supported, setSupported] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,11 +52,11 @@ export function useShortcutPush(ready: boolean, apiFetch: ApiFetch) {
       const res = await apiFetch('/api/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subscription, confirm }),
+        body: JSON.stringify({ env_key: envKey, subscription, confirm }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
     },
-    [apiFetch]
+    [apiFetch, envKey]
   );
 
   // Phones can replace a subscription, and a new PIN needs a fresh sign-up.
@@ -62,14 +64,14 @@ export function useShortcutPush(ready: boolean, apiFetch: ApiFetch) {
     if (!isSupported()) return;
     let on = false;
     try {
-      on = localStorage.getItem(STORAGE_KEY) === '1' && Notification.permission === 'granted';
+      on = localStorage.getItem(storageKey(envKey)) === '1' && Notification.permission === 'granted';
     } catch {
       // Ignore storage errors
     }
     setEnabled(on);
     setError(null);
     if (on) await save(false).catch((err) => console.error('Push refresh failed', err));
-  }, [save]);
+  }, [envKey, save]);
 
   useEffect(() => {
     if (ready) refresh();
@@ -87,11 +89,11 @@ export function useShortcutPush(ready: boolean, apiFetch: ApiFetch) {
           const res = await apiFetch('/api/push', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ endpoint: subscription.endpoint }),
+            body: JSON.stringify({ env_key: envKey, endpoint: subscription.endpoint }),
           });
           if (!res.ok) throw new Error((await res.json()).error);
         }
-        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(storageKey(envKey));
         setEnabled(false);
       } else {
         // Must come first: iOS only allows the prompt directly after a tap.
@@ -101,7 +103,7 @@ export function useShortcutPush(ready: boolean, apiFetch: ApiFetch) {
           return;
         }
         await save(true);
-        localStorage.setItem(STORAGE_KEY, '1');
+        localStorage.setItem(storageKey(envKey), '1');
         setEnabled(true);
       }
     } catch (err) {

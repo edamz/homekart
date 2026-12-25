@@ -1,9 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { notifySharedList } from '@/lib/push';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   addShoppingItems,
   denyShopping,
   MAIN_LIST,
+  patchItem,
   readShopping,
   shoppingFailed,
   UUID,
@@ -37,6 +39,29 @@ export async function POST(req: NextRequest) {
     if ('error' in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
+    if (result.list.shared && result.added.length > 0) {
+      after(() => notifySharedList(envKey, result.list, result.added, req.nextUrl.origin));
+    }
+    return NextResponse.json(await readShopping(envKey));
+  } catch (err) {
+    return shoppingFailed(err);
+  }
+}
+
+/** Ticks or unticks items, given as [id, ticked]. Items already removed are skipped. */
+async function saveTicks(envKey: 'mine' | 'spouse', ticks: unknown[]) {
+  try {
+    const { items } = await readShopping(envKey);
+    const wanted = new Map(
+      ticks.filter(
+        (tick): tick is [string, boolean] => Array.isArray(tick) && typeof tick[1] === 'boolean'
+      )
+    );
+    await Promise.all(
+      items
+        .filter((item) => wanted.has(item.id) && wanted.get(item.id) !== item.ticked)
+        .map((item) => patchItem(item.key, { ticked: wanted.get(item.id) }))
+    );
     return NextResponse.json(await readShopping(envKey));
   } catch (err) {
     return shoppingFailed(err);
@@ -48,6 +73,7 @@ export async function PATCH(req: NextRequest) {
   const envKey = parseEnvKey(body?.env_key);
   const denied = await denyShopping(req, envKey, true);
   if (denied) return denied;
+  if (Array.isArray(body?.ticks)) return saveTicks(envKey, body.ticks);
   const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id : null;
   const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 80) : '';
   if (!id || !text) return NextResponse.json({ error: 'Type an item name.' }, { status: 400 });
@@ -68,14 +94,9 @@ export async function PATCH(req: NextRequest) {
     ) {
       return NextResponse.json({ error: `${text} is already on the list.` }, { status: 409 });
     }
-    const { error } = await getSupabaseAdmin()
-      .from('homekart_settings')
-      .update({
-        value: JSON.stringify({ text, added: item.added, list: item.list }),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('key', item.key);
-    if (error) throw new Error(error.message);
+    if (!(await patchItem(item.key, { text }))) {
+      return NextResponse.json({ error: 'That item was already removed.' }, { status: 404 });
+    }
     return NextResponse.json(await readShopping(envKey));
   } catch (err) {
     return shoppingFailed(err);

@@ -37,10 +37,10 @@ export default function UnlockDialog({
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
       <form
         onSubmit={handleSubmit}
-        className="bg-white w-full max-w-xs rounded-2xl p-4 shadow-2xl space-y-3"
+        className="bg-ui-0 w-full max-w-xs rounded-2xl p-4 shadow-2xl space-y-3"
       >
-        <h2 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
-          <Lock className="w-4 h-4 text-emerald-600" />
+        <h2 className="text-base font-bold text-ui-900 flex items-center gap-1.5">
+          <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
           {title}
         </h2>
         <input
@@ -54,10 +54,10 @@ export default function UnlockDialog({
             setValue(numeric ? e.target.value.replace(/\D/g, '') : e.target.value);
             setError(null);
           }}
-          className="w-full border border-slate-300 rounded-xl p-2.5 text-center text-xl tracking-[0.3em] text-slate-900 focus:outline-none focus:border-emerald-600"
+          className="w-full border border-ui-300 rounded-xl p-2.5 text-center text-xl tracking-[0.3em] text-ui-900 focus:outline-none focus:border-emerald-600"
         />
         {error && (
-          <p role="alert" className="text-xs font-semibold text-rose-600 text-center">
+          <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300 text-center">
             {error}
           </p>
         )}
@@ -66,7 +66,7 @@ export default function UnlockDialog({
             <button
               type="button"
               onClick={onCancel}
-              className="flex-1 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+              className="flex-1 py-2 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700"
             >
               {cancelLabel}
             </button>

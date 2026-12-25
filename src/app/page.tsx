@@ -19,12 +19,14 @@ import {
   Search,
   ArrowUp,
   ArrowDown,
+  Repeat,
   RotateCcw,
   TrendingUp,
   Settings,
   Copy,
   AlertTriangle,
   Users,
+  ChevronsUpDown,
   ShoppingBasket,
 } from 'lucide-react';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
@@ -32,7 +34,7 @@ import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
 import QuickAddSheet from '@/components/QuickAddSheet';
-import ShoppingList from '@/components/ShoppingList';
+import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
 import SettingsModal from '@/components/SettingsModal';
 import TrashModal from '@/components/TrashModal';
 import PasteModal from '@/components/PasteModal';
@@ -77,13 +79,13 @@ const APP_THEMES: Record<
     brand: 'text-emerald-400',
     tabActive: 'bg-emerald-600 text-white shadow',
     btnPrimary: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-    btnIcon: 'bg-emerald-600 disabled:bg-slate-300 text-white',
-    chip: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200',
+    btnIcon: 'bg-emerald-600 disabled:bg-ui-300 text-white',
+    chip: 'bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70',
     bar: 'bg-emerald-500',
     focusBorder: 'focus:border-emerald-600',
-    activeText: 'text-emerald-700',
-    activeBgSoft: 'bg-emerald-50',
-    activeBorderSoft: 'border-emerald-200',
+    activeText: 'text-emerald-700 dark:text-emerald-300',
+    activeBgSoft: 'bg-emerald-50 dark:bg-emerald-950/60',
+    activeBorderSoft: 'border-emerald-200 dark:border-emerald-800/70',
     toggleOn: 'bg-emerald-600',
   },
   spouse: {
@@ -93,13 +95,13 @@ const APP_THEMES: Record<
     brand: 'text-violet-400',
     tabActive: 'bg-violet-600 text-white shadow',
     btnPrimary: 'bg-violet-600 hover:bg-violet-700 text-white',
-    btnIcon: 'bg-violet-600 disabled:bg-slate-300 text-white',
-    chip: 'bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200',
+    btnIcon: 'bg-violet-600 disabled:bg-ui-300 text-white',
+    chip: 'bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800/70',
     bar: 'bg-violet-500',
     focusBorder: 'focus:border-violet-600',
-    activeText: 'text-violet-700',
-    activeBgSoft: 'bg-violet-50',
-    activeBorderSoft: 'border-violet-200',
+    activeText: 'text-violet-700 dark:text-violet-300',
+    activeBgSoft: 'bg-violet-50 dark:bg-violet-950/60',
+    activeBorderSoft: 'border-violet-200 dark:border-violet-800/70',
     toggleOn: 'bg-violet-600',
   },
 };
@@ -282,6 +284,15 @@ function formatEntryDate(iso?: string | null): string | null {
   }).format(dt);
 }
 
+function formatDayHeading(iso: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${iso}T00:00:00Z`));
+}
+
 function formatEntryDateFull(iso?: string | null): string {
   if (!iso) return 'Date not recorded';
   const [y, m, d] = iso.split('-').map(Number);
@@ -325,16 +336,35 @@ function resolveQuickDate(raw: string, monthKey: string): {
   return { cleaned: raw, entryDate: today.startsWith(monthKey) ? today : null };
 }
 
-/** Reads the link in the month-end notification, which opens Adam's photo export. */
-function readAppLink(search: string): { month: string } | null {
+interface AppLink {
+  tab: 'shop' | 'export';
+  env?: EnvKey;
+  month?: string;
+  /** Which To Buy list. */
+  shop?: string;
+}
+
+/** Reads a link from a notification or the To Buy icon. */
+function readAppLink(search: string): AppLink | null {
   const params = new URLSearchParams(search);
   const month = params.get('month') ?? '';
-  return params.get('list') === 'mine' &&
+  const env = params.get('list');
+  if (params.get('tab') === 'shop') {
+    return {
+      tab: 'shop',
+      env: env === 'mine' || env === 'spouse' ? env : undefined,
+      shop: params.get('shop') ?? undefined,
+    };
+  }
+  return env === 'mine' &&
     params.get('tab') === 'export' &&
     /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
-    ? { month }
+    ? { tab: 'export', env, month }
     : null;
 }
+
+/** How long to hold an entry to repeat it. */
+const HOLD_MS = 500;
 
 function isRealDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00Z`);
@@ -356,6 +386,9 @@ export default function HomeKartApp() {
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<'log' | 'shop' | 'trends' | 'export'>('log');
+
+  /** Goes up when a notification opens a list, so To Buy shows that one. */
+  const [shopOpened, setShopOpened] = useState(0);
 
   const [quickInput, setQuickInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -390,7 +423,6 @@ export default function HomeKartApp() {
   const [savingBudget, setSavingBudget] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const settingsOpenRef = useRef(false);
-  const [autoHideBinIcon, setAutoHideBinIcon] = useState<boolean>(false);
 
   const [showTrashModal, setShowTrashModal] = useState(false);
   const [trashedEntries, setTrashedEntries] = useState<Entry[]>([]);
@@ -404,6 +436,8 @@ export default function HomeKartApp() {
   const [copiedFormat, setCopiedFormat] = useState<'text' | 'csv' | null>(null);
 
   const [trendMonths, setTrendMonths] = useState<TrendMonthData[]>([]);
+  /** Amee's total for the month shown, or null when it isn't known. */
+  const [spouseTotal, setSpouseTotal] = useState<number | null>(null);
   const [loadingTrends, setLoadingTrends] = useState(false);
 
   const [deletedBackup, setDeletedBackup] = useState<{
@@ -412,8 +446,12 @@ export default function HomeKartApp() {
   } | null>(null);
   const pendingDeleteRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdPointRef = useRef({ x: 0, y: 0 });
   const [swipingId, setSwipingId] = useState<string | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<number>(0);
+  /** The entry being held down long enough to repeat it on release. */
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; id: string } | null>(null);
 
   const lastEntriesSigRef = useRef<string>('');
@@ -433,7 +471,7 @@ export default function HomeKartApp() {
     return res;
   }, []);
 
-  const push = useShortcutPush(access === 'ready' && envKey === 'mine', apiFetch);
+  const push = useShortcutPush(envKey, access === 'ready', apiFetch);
 
   const checkAccess = useCallback(async (env: EnvKey) => {
     setAccess('checking');
@@ -457,22 +495,26 @@ export default function HomeKartApp() {
         startEnv = savedEnv;
         setEnvKey(savedEnv);
       }
-      // Opened from a notification.
-      const link = readAppLink(window.location.search);
+      // Opened from a notification or the To Buy icon.
+      const link = readAppLink(
+        window.location.pathname === '/buy' ? '?tab=shop' : window.location.search
+      );
       if (link) {
-        startEnv = 'mine';
-        setEnvKey('mine');
-        setTab('export');
-        setMonthKey(link.month);
+        if (link.env) {
+          startEnv = link.env;
+          setEnvKey(link.env);
+        }
+        if (link.shop) selectShoppingList(startEnv, link.shop);
+        setTab(link.tab);
+        if (link.month) setMonthKey(link.month);
+      }
+      // The To Buy icon keeps its address, so a reload stays on To Buy.
+      if (link?.env) {
         window.history.replaceState(null, '', '/');
       }
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
       if (savedTheme && EXPORT_THEMES[savedTheme]) {
         setExportTheme(savedTheme);
-      }
-      const savedAutoHide = localStorage.getItem('homekart_autohide_bin');
-      if (savedAutoHide === 'true') {
-        setAutoHideBinIcon(true);
       }
     } catch {
       // Ignore storage errors
@@ -598,6 +640,7 @@ export default function HomeKartApp() {
           count: Number(json.totals[k]?.count || 0),
         }));
         setTrendMonths(results);
+        setSpouseTotal(typeof json.spouse_total === 'number' ? json.spouse_total : null);
       }
     } catch {
       // Ignore trend fetch errors
@@ -693,17 +736,6 @@ export default function HomeKartApp() {
     }
   };
 
-  const toggleAutoHideBin = () => {
-    setAutoHideBinIcon((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('homekart_autohide_bin', String(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  };
 
   const normalizeItemText = (value: string) =>
     value
@@ -892,6 +924,39 @@ export default function HomeKartApp() {
       });
   }, [entries, allEntries, searchAllMonths, searchQuery]);
 
+  /** Newest day first, with undated entries last. A search is one plain list. */
+  const entryGroups = useMemo(() => {
+    const total = (list: Entry[]) =>
+      Math.round(list.reduce((sum, entry) => sum + entry.amount, 0) * 100) / 100;
+    if (searchQuery.trim()) {
+      return [{ key: 'search', label: null, entries: filteredEntries, total: 0 }];
+    }
+    const byDay = new Map<string, Entry[]>();
+    for (const entry of filteredEntries) {
+      const day = entry.entry_date ?? '';
+      byDay.set(day, [...(byDay.get(day) ?? []), entry]);
+    }
+    const today = getMaldivesDateKey();
+    const yesterday = getMaldivesDateKey(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    return [...byDay.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([day, list]) => ({
+        key: day || 'undated',
+        label:
+          day === today
+            ? 'Today'
+            : day === yesterday
+              ? 'Yesterday'
+              : day
+                ? formatDayHeading(day)
+                : byDay.size > 1
+                  ? 'No date'
+                  : null,
+        entries: list,
+        total: total(list),
+      }));
+  }, [filteredEntries, searchQuery]);
+
   const lastBoughtMatch = useMemo(() => {
     if (!searchQuery.trim() || filteredEntries.length === 0) return null;
     return filteredEntries[0];
@@ -959,6 +1024,28 @@ export default function HomeKartApp() {
   const openQuickAdd = () => {
     flushSync(() => setShowQuickAdd(true));
     quickInputRef.current?.focus();
+  };
+
+  /** Opens the add box filled in from an older entry, with the price ready to change. */
+  const repeatEntry = (entry: Entry) => {
+    const text = `${entry.items} ${entry.amount}`;
+    flushSync(() => {
+      setEditingId(null);
+      setSearchQuery('');
+      setSearchAllMonths(false);
+      setMonthKey(getMaldivesMonthKey());
+      setFormError(null);
+      setQuickInput(text);
+      setShowQuickAdd(true);
+    });
+    quickInputRef.current?.focus();
+    quickInputRef.current?.setSelectionRange(entry.items.length + 1, text.length);
+  };
+
+  const cancelHold = () => {
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
+    setHeldId(null);
   };
 
   /** Saves an entry, or keeps it to send later. Resolves to an error message, or null. */
@@ -1158,9 +1245,8 @@ export default function HomeKartApp() {
     }
   };
 
-  const moveEntry = async (index: number, direction: -1 | 1) => {
+  const moveEntry = async (index: number, targetIndex: number) => {
     if (isReordering) return;
-    const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= entries.length) return;
 
     setIsReordering(true);
@@ -1454,6 +1540,7 @@ export default function HomeKartApp() {
     setAllEntries([]);
     setTrashedEntries([]);
     setTrendMonths([]);
+    setSpouseTotal(null);
     setMonthlyBudget(0);
     setDeletedBackup(null);
     setShowSettingsModal(false);
@@ -1502,9 +1589,13 @@ export default function HomeKartApp() {
     openLinkRef.current = (url) => {
       const link = readAppLink(url.split('?')[1] ?? '');
       if (!link) return;
-      setTab('export');
-      setMonthKey(link.month);
-      if (access === 'ready') handleSwitchEnv('mine');
+      if (link.shop) {
+        selectShoppingList(link.env ?? envKey, link.shop);
+        setShopOpened((count) => count + 1);
+      }
+      setTab(link.tab);
+      if (link.month) setMonthKey(link.month);
+      if (access === 'ready' && link.env) handleSwitchEnv(link.env);
     };
   });
   useEffect(() => {
@@ -1518,7 +1609,7 @@ export default function HomeKartApp() {
 
   const shoppingList = (canAdd: boolean) => (
     <ShoppingList
-      key={envKey}
+      key={`${envKey}:${shopOpened}`}
       envKey={envKey}
       ui={ui}
       suggestions={frequentStaples}
@@ -1592,7 +1683,7 @@ export default function HomeKartApp() {
               </button>
             </div>
             <PendingEntries entries={visiblePending} onDiscard={discardPending} />
-            <div className="w-full max-w-sm bg-slate-50 rounded-2xl pb-3">{shoppingList(false)}</div>
+            <div className="w-full max-w-sm bg-ui-50 rounded-2xl pb-3">{shoppingList(false)}</div>
             {showQuickAdd && quickAddSheet()}
           </>
         )}
@@ -1629,123 +1720,101 @@ export default function HomeKartApp() {
   }
 
   return (
-    <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-slate-50 pb-24 shadow-xl">
+    <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-ui-50 pb-24 shadow-xl">
       <header className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200`}>
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className={`text-lg font-extrabold tracking-wider ${ui.brand}`}>
-                HOMEKART
-              </h1>
-              <button
-                onClick={() => {
-                  fetchEntries();
-                  fetchBudget(false);
-                  fetchTrends(monthKey);
-                }}
-                className={`text-slate-400 transition ${envKey === 'mine' ? 'hover:text-emerald-400' : 'hover:text-violet-400'}`}
-                title="Refresh entries"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
-                />
-              </button>
-              <button
-                onClick={() => {
-                  // Clear these before the window shows, so nothing typed is lost.
-                  setPinInput('');
-                  setRemovePin(false);
-                  setSettingsError(null);
-                  setPinnedStaplesInput(pinnedStaples.join(', '));
-                  setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
-                  fetchTrash();
-                  setShowSettingsModal(true);
-                }}
-                className={`text-slate-400 transition ${envKey === 'mine' ? 'hover:text-emerald-400' : 'hover:text-violet-400'}`}
-                title="Settings"
-              >
-                <Settings className="w-3.5 h-3.5" />
-              </button>
-              {(!autoHideBinIcon || trashedEntries.length > 0) && (
-                <button
-                  onClick={() => {
-                    fetchTrash();
-                    setConfirmDeleteId(null);
-                    setConfirmEmptyTrash(false);
-                    setShowTrashModal(true);
-                  }}
-                  className={`relative text-slate-400 transition ${envKey === 'mine' ? 'hover:text-emerald-400' : 'hover:text-violet-400'}`}
-                  title="Recycle Bin"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {trashedEntries.length > 0 && (
-                    <span className={`absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full ${ui.bar} text-slate-950 text-[9px] font-bold flex items-center justify-center leading-none`}>
-                      {trashedEntries.length}
-                    </span>
-                  )}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => handleSwitchEnv(envKey === 'mine' ? 'spouse' : 'mine')}
-                className={`ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${
-                  envKey === 'mine'
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                    : 'bg-violet-500/20 text-violet-200 border-violet-400/50'
-                }`}
-                title="Switch environment (Adam / Amee)"
-              >
-                <span>{envKey === 'mine' ? 'Adam' : 'Amee'}</span>
-                {envKey === 'mine' && isMineShared && (
-                  <Users className="w-2.5 h-2.5 text-emerald-300" />
-                )}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1 mt-1">
-              <button
-                type="button"
-                onClick={() => setMonthKey((m) => shiftMonthKey(m, -1))}
-                className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 active:scale-95 transition"
-                aria-label="Previous month"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <input
-                type="month"
-                value={monthKey}
-                onChange={(e) => setMonthKey(e.target.value)}
-                className="bg-transparent text-xs text-slate-200 font-semibold uppercase focus:outline-none px-1"
-              />
-              <button
-                type="button"
-                onClick={() => setMonthKey((m) => shiftMonthKey(m, 1))}
-                className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 active:scale-95 transition"
-                aria-label="Next month"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+          <div className="flex items-center gap-2.5">
+            <h1 className={`text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
+            <button
+              type="button"
+              onClick={() => handleSwitchEnv(envKey === 'mine' ? 'spouse' : 'mine')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${
+                envKey === 'mine'
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                  : 'bg-violet-500/20 text-violet-200 border-violet-400/50'
+              }`}
+              title="Switch environment (Adam / Amee)"
+            >
+              <span>{ui.name}</span>
+              {envKey === 'mine' && isMineShared && <Users className="w-3 h-3" />}
+              <ChevronsUpDown className="w-3 h-3 opacity-70" />
+            </button>
           </div>
+          <div className="flex items-center -mr-2 text-slate-300">
+            <button
+              type="button"
+              onClick={() => {
+                fetchEntries();
+                fetchBudget(false);
+                fetchTrends(monthKey);
+              }}
+              className="w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
+              title="Refresh entries"
+            >
+              <RefreshCw className={`w-[18px] h-[18px] ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                // Clear these before the window shows, so nothing typed is lost.
+                setPinInput('');
+                setRemovePin(false);
+                setSettingsError(null);
+                setPinnedStaplesInput(pinnedStaples.join(', '));
+                setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
+                fetchTrash();
+                setShowSettingsModal(true);
+              }}
+              className="w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
+              title="Settings"
+            >
+              <Settings className="w-[18px] h-[18px]" />
+            </button>
+          </div>
+        </div>
 
-          <div className="text-right">
-            <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
-              Monthly Total
-            </span>
-            <span className="text-xl font-bold tabular-nums text-white block leading-tight">
+        <div className="flex items-center justify-between gap-2 mt-1">
+          <div className="flex items-center min-w-0 -ml-2 text-slate-300">
+            <button
+              type="button"
+              onClick={() => setMonthKey((m) => shiftMonthKey(m, -1))}
+              className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
+              aria-label="Previous month"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <input
+              type="month"
+              value={monthKey}
+              onChange={(e) => setMonthKey(e.target.value)}
+              aria-label="Month"
+              className="min-w-0 bg-transparent text-base text-slate-100 font-semibold focus:outline-none [color-scheme:dark]"
+            />
+            <button
+              type="button"
+              onClick={() => setMonthKey((m) => shiftMonthKey(m, 1))}
+              className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
+              aria-label="Next month"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="text-right shrink-0">
+            <span className="sr-only">Monthly total</span>
+            <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
               {totalAmount.toLocaleString()}
             </span>
             {prevMonthData && prevMonthData.total > 0 && (
               <span
-                className={`text-[10px] font-semibold inline-block mt-0.5 ${
+                className={`text-[11px] font-semibold block mt-1 leading-none ${
                   monthDiff <= 0 ? 'text-emerald-400' : 'text-amber-400'
                 }`}
               >
                 {monthDiff === 0
                   ? `Same as ${prevMonthData.shortLabel}`
                   : monthDiff < 0
-                  ? `↓ ${Math.abs(monthDiff).toLocaleString()} less vs ${prevMonthData.shortLabel}`
-                  : `↑ ${monthDiff.toLocaleString()} more vs ${prevMonthData.shortLabel}`}
+                    ? `↓ ${Math.abs(monthDiff).toLocaleString()} vs ${prevMonthData.shortLabel}`
+                    : `↑ ${monthDiff.toLocaleString()} vs ${prevMonthData.shortLabel}`}
               </span>
             )}
           </div>
@@ -1790,7 +1859,7 @@ export default function HomeKartApp() {
           </div>
         )}
 
-        <div className="grid grid-cols-[1.3fr_1.05fr_1fr_1fr] gap-1 mt-3 bg-slate-800 p-1 rounded-lg">
+        <div className="grid grid-cols-4 gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg">
           <button
             onClick={() => setTab('log')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
@@ -1800,7 +1869,7 @@ export default function HomeKartApp() {
             }`}
           >
             <List className="w-3.5 h-3.5" />
-            Entries ({entries.length})
+            Entries
           </button>
           <button
             onClick={() => setTab('shop')}
@@ -1841,13 +1910,13 @@ export default function HomeKartApp() {
       {errorBanner && (
         <div
           role="alert"
-          className="mx-3 mt-3 flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 text-rose-800 text-xs px-3 py-2 rounded-lg"
+          className="mx-3 mt-3 flex items-center justify-between gap-2 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/70 text-rose-800 dark:text-rose-300 text-xs px-3 py-2 rounded-lg"
         >
           <span>{errorBanner}</span>
           <button
             type="button"
             onClick={() => setErrorBanner(null)}
-            className="text-rose-500 hover:text-rose-700"
+            className="text-rose-500 dark:text-rose-300 hover:text-rose-700 dark:hover:text-rose-200"
             aria-label="Dismiss error"
           >
             <X className="w-3.5 h-3.5" />
@@ -1862,12 +1931,12 @@ export default function HomeKartApp() {
       {tab === 'log' && (
         <main className="flex-1 px-3 pt-3">
           {duplicateWarning && (
-            <div className="mb-2 flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-2 rounded-lg">
+            <div className="mb-2 flex items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 text-xs px-3 py-2 rounded-lg">
               <span className="flex items-center gap-1.5 min-w-0">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
                 <span className="truncate">{duplicateWarning}</span>
               </span>
-              <button type="button" onClick={() => setDuplicateWarning(null)} className="text-amber-600 hover:text-amber-800 shrink-0">
+              <button type="button" onClick={() => setDuplicateWarning(null)} className="text-amber-600 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 shrink-0">
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -1876,36 +1945,39 @@ export default function HomeKartApp() {
           {(entries.length > 0 || searchAllMonths) && (
             <div className="flex items-center gap-1.5 mb-2">
               <div className="relative flex-1 min-w-0">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-ui-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search items or date (e.g. eggs, Dec 18)..."
-                  className={`w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}`}
+                  placeholder="Search"
+                  aria-label="Search items, amounts or dates"
+                  className={`w-full bg-ui-0 border border-ui-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-ui-800 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder}`}
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ui-400 hover:text-ui-600"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setSearchAllMonths((prev) => !prev)}
-                title="Search across all months"
-                className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                  searchAllMonths
-                    ? `${ui.activeBgSoft} ${ui.activeText} ${ui.activeBorderSoft}`
-                    : 'bg-white text-slate-500 border-slate-200 hover:text-slate-700'
-                }`}
-              >
-                All mo
-              </button>
+              {(searchQuery.trim() !== '' || searchAllMonths) && (
+                <button
+                  type="button"
+                  onClick={() => setSearchAllMonths((prev) => !prev)}
+                  title="Search across all months"
+                  className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                    searchAllMonths
+                      ? `${ui.activeBgSoft} ${ui.activeText} ${ui.activeBorderSoft}`
+                      : 'bg-ui-0 text-ui-500 border-ui-200 hover:text-ui-700'
+                  }`}
+                >
+                  All months
+                </button>
+              )}
             </div>
           )}
 
@@ -1925,7 +1997,7 @@ export default function HomeKartApp() {
           )}
 
           {searchQuery.trim() !== '' && (
-            <div className="flex items-center justify-between bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-1.5 rounded-lg mb-2.5">
+            <div className="flex items-center justify-between bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 text-xs px-3 py-1.5 rounded-lg mb-2.5">
               <span>
                 Found <strong>{filteredEntries.length}</strong>{' '}
                 {filteredEntries.length === 1 ? 'trip' : 'trips'}
@@ -1938,238 +2010,284 @@ export default function HomeKartApp() {
           )}
 
           {loading ? (
-            <div className="text-center py-12 text-xs text-slate-400">
+            <div className="text-center py-12 text-xs text-ui-400">
               Loading entries...
             </div>
           ) : entries.length === 0 ? (
-            <div className="text-center py-14 px-4 bg-white rounded-xl border border-dashed border-slate-300">
-              <p className="text-sm font-medium text-slate-600">
+            <div className="text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300">
+              <p className="text-sm font-medium text-ui-600">
                 No entries for {formatMonthLabel(monthKey)}
               </p>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-ui-400 mt-1">
                 Tap the + button below to add items, or add via your Shortcut.
               </p>
             </div>
           ) : filteredEntries.length === 0 ? (
-            <div className="text-center py-10 px-4 bg-white rounded-xl border border-slate-200">
-              <p className="text-sm text-slate-500">
+            <div className="text-center py-10 px-4 bg-ui-0 rounded-xl border border-ui-200">
+              <p className="text-sm text-ui-500">
                 No items matching &ldquo;{searchQuery}&rdquo;
               </p>
             </div>
           ) : (
-<div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 shadow-sm overflow-hidden">
-              {filteredEntries.map((entry, idx) => {
-                const realIndex = entries.findIndex((e) => e.id === entry.id);
-                const isSearching = searchQuery.trim() !== '';
-                const formattedShortDate = formatEntryDate(entry.entry_date);
+entryGroups.map((group) => (
+              <section key={group.key} className="mb-3">
+                {group.label && (
+                  <h2 className="flex justify-between px-1.5 mb-1 text-xs font-bold text-ui-600">
+                    <span>{group.label}</span>
+                    <span className="tabular-nums">{group.total.toLocaleString()}</span>
+                  </h2>
+                )}
+                <div className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden">
+                  {group.entries.map((entry, idx) => {
+                    const realIndex = entries.findIndex((e) => e.id === entry.id);
+                    const isSearching = searchQuery.trim() !== '';
+                    // Outside a search, the heading above gives the date.
+                    const formattedShortDate = isSearching ? formatEntryDate(entry.entry_date) : null;
 
-                return (
-                  <React.Fragment key={entry.id}>
+                    return (
+                      <React.Fragment key={entry.id}>
 
-                    <div className="relative overflow-hidden">
-                      {swipingId === entry.id && swipeOffset < 0 && (
-                        <div className={`absolute inset-y-0 right-0 flex items-center justify-end pr-4 text-white text-xs font-bold w-full pointer-events-none transition-colors ${
-                          swipingId === entry.id && swipeOffset <= -75 ? 'bg-rose-700' : 'bg-rose-600'
-                        }`}>
-                          <Trash2 className="w-4 h-4 mr-1" />
-                          {swipingId === entry.id && swipeOffset <= -75 ? 'Release to Delete' : 'Delete'}
-                        </div>
-                      )}
-                      <div
-                        onTouchStart={(e) => {
-                          if (editingId === entry.id || isSearching || e.touches.length !== 1) return;
-                          touchStartRef.current = {
-                            x: e.touches[0].clientX,
-                            y: e.touches[0].clientY,
-                            id: entry.id,
-                          };
-                          setSwipingId(entry.id);
-                          setSwipeOffset(0);
-                        }}
-                        onTouchMove={(e) => {
-                          if (!touchStartRef.current || touchStartRef.current.id !== entry.id || e.touches.length !== 1) return;
-                          const dx = e.touches[0].clientX - touchStartRef.current.x;
-                          const dy = e.touches[0].clientY - touchStartRef.current.y;
-                          if (Math.abs(dy) > Math.abs(dx) && Math.abs(swipeOffset) < 10) {
-                            touchStartRef.current = null;
-                            setSwipingId(null);
-                            setSwipeOffset(0);
-                            return;
-                          }
-                          if (dx < 0) {
-                            setSwipeOffset(Math.max(dx, -110));
-                          } else {
-                            setSwipeOffset(0);
-                          }
-                        }}
-                        onTouchCancel={() => {
-                          touchStartRef.current = null;
-                          setSwipingId(null);
-                          setSwipeOffset(0);
-                        }}
-                        onTouchEnd={() => {
-                          if (touchStartRef.current && touchStartRef.current.id === entry.id) {
-                            if (swipeOffset <= -75) {
-                              deleteEntryWithUndo(entry, realIndex);
-                            }
-                          }
-                          touchStartRef.current = null;
-                          setSwipingId(null);
-                          setSwipeOffset(0);
-                        }}
-                        style={{
-                          transform:
-                            swipingId === entry.id && swipeOffset < 0
-                              ? `translateX(${swipeOffset}px)`
-                              : 'translateX(0px)',
-                          transition:
-                            swipingId === entry.id ? 'none' : 'transform 180ms ease-out',
-                        }}
-                        className={`relative z-10 px-2.5 flex items-start gap-2 ${
-                          editingId === entry.id ? `${ui.activeBgSoft} py-2.5` : 'bg-white py-1.5'
-                        }`}
-                      >
-                      <span className="w-6 shrink-0 text-center text-xs leading-6 font-semibold text-slate-400 tabular-nums">
-                        {isSearching ? idx + 1 : realIndex + 1}
-                      </span>
-
-                      {editingId === entry.id ? (
-                        <div className="min-w-0 flex-1 flex flex-col gap-2">
-                          <input
-                            type="text"
-                            value={editItems}
-                            onChange={(e) => setEditItems(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
-                            placeholder="Items"
-                            className={`w-full min-w-0 bg-white border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2.5 py-1.5 text-base text-slate-900 focus:outline-none`}
-                          />
-                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              value={editAmount}
-                              onChange={(e) => setEditAmount(e.target.value)}
-                              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
-                              placeholder="Amount"
-                              className={`w-24 min-w-0 bg-white border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-base font-semibold text-slate-900 tabular-nums focus:outline-none`}
-                            />
-                            <input
-                              type="date"
-                              value={editDate}
-                              onChange={(e) => setEditDate(e.target.value)}
-                              aria-label="Entry date"
-                              className={`min-w-0 bg-white border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none`}
-                            />
-                            <div className="flex items-center gap-1 shrink-0">
-                              {!isSearching && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => moveEntry(realIndex, -1)}
-                                    disabled={realIndex === 0 || isReordering}
-                                    className="p-1.5 bg-white border border-slate-300 disabled:opacity-30 text-slate-600 rounded-md active:scale-95"
-                                    title="Move up"
-                                  >
-                                    <ArrowUp className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => moveEntry(realIndex, 1)}
-                                    disabled={
-                                      realIndex === entries.length - 1 || isReordering
-                                    }
-                                    className="p-1.5 bg-white border border-slate-300 disabled:opacity-30 text-slate-600 rounded-md active:scale-95"
-                                    title="Move down"
-                                  >
-                                    <ArrowDown className="w-3.5 h-3.5" />
-                                  </button>
-                                </>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => saveEdit(entry.id)}
-                                disabled={isReordering}
-                                className={`flex items-center gap-1 ${ui.btnPrimary} disabled:opacity-50 px-2.5 py-1.5 rounded-md text-xs font-semibold shadow-sm active:scale-95`}
-                                aria-label="Save"
-                              >
-                                <Check className="w-4 h-4" />
-                                Save
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingId(null)}
-                                className="p-1.5 bg-white border border-slate-300 text-slate-600 rounded-md active:scale-95"
-                                aria-label="Cancel"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <div
-                            onClick={() => startEdit(entry)}
-                            className="min-w-0 flex-1 py-0.5 text-sm text-slate-800 leading-5 break-words cursor-pointer"
-                          >
-                            {entry.items}
-                          </div>
-
-                          {(searchAllMonths && isSearching || formattedShortDate) && (
-                            <div className="shrink-0 h-6 flex items-center gap-1">
-                              {searchAllMonths && isSearching && (
-                                <span className={`px-1.5 py-0.5 rounded ${ui.activeBgSoft} border ${ui.activeBorderSoft} text-[9px] font-bold ${ui.activeText} uppercase leading-none`}>
-                                  {formatShortMonth(entry.month_key)}
-                                </span>
-                              )}
-                              {formattedShortDate && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSearchQuery(formattedShortDate);
-                                  }}
-                                  className={`px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-500 leading-none transition ${envKey === 'mine' ? 'hover:bg-emerald-100 hover:text-emerald-700' : 'hover:bg-violet-100 hover:text-violet-700'}`}
-                                  title="Tap to filter by this date"
-                                >
-                                  {formattedShortDate}
-                                </button>
-                              )}
+                        <div className="relative overflow-hidden">
+                          {swipingId === entry.id && swipeOffset < 0 && (
+                            <div className={`absolute inset-y-0 right-0 flex items-center justify-end pr-4 text-white text-xs font-bold w-full pointer-events-none transition-colors ${
+                              swipingId === entry.id && swipeOffset <= -75 ? 'bg-rose-700' : 'bg-rose-600'
+                            }`}>
+                              <Trash2 className="w-4 h-4 mr-1" />
+                              {swipingId === entry.id && swipeOffset <= -75 ? 'Release to Delete' : 'Delete'}
                             </div>
                           )}
-
-                          {/* Amount */}
                           <div
-                            onClick={() => startEdit(entry)}
-                            className="shrink-0 text-sm leading-6 font-bold text-slate-900 tabular-nums cursor-pointer"
+                            onTouchStart={(e) => {
+                              cancelHold();
+                              const onButton = (e.target as HTMLElement).closest('button');
+                              if (editingId !== entry.id && !onButton && e.touches.length === 1) {
+                                holdPointRef.current = {
+                                  x: e.touches[0].clientX,
+                                  y: e.touches[0].clientY,
+                                };
+                                holdTimerRef.current = setTimeout(() => setHeldId(entry.id), HOLD_MS);
+                              }
+                              if (editingId === entry.id || isSearching || e.touches.length !== 1) return;
+                              touchStartRef.current = {
+                                x: e.touches[0].clientX,
+                                y: e.touches[0].clientY,
+                                id: entry.id,
+                              };
+                              setSwipingId(entry.id);
+                              setSwipeOffset(0);
+                            }}
+                            onTouchMove={(e) => {
+                              if (
+                                Math.hypot(
+                                  e.touches[0].clientX - holdPointRef.current.x,
+                                  e.touches[0].clientY - holdPointRef.current.y
+                                ) > 10
+                              ) {
+                                cancelHold();
+                              }
+                              if (!touchStartRef.current || touchStartRef.current.id !== entry.id || e.touches.length !== 1) return;
+                              const dx = e.touches[0].clientX - touchStartRef.current.x;
+                              const dy = e.touches[0].clientY - touchStartRef.current.y;
+                              if (Math.abs(dy) > Math.abs(dx) && Math.abs(swipeOffset) < 10) {
+                                touchStartRef.current = null;
+                                setSwipingId(null);
+                                setSwipeOffset(0);
+                                return;
+                              }
+                              if (dx < 0) {
+                                setSwipeOffset(Math.max(dx, -110));
+                              } else {
+                                setSwipeOffset(0);
+                              }
+                            }}
+                            onTouchCancel={() => {
+                              cancelHold();
+                              touchStartRef.current = null;
+                              setSwipingId(null);
+                              setSwipeOffset(0);
+                            }}
+                            onTouchEnd={(e) => {
+                              const held = heldId === entry.id;
+                              cancelHold();
+                              if (held) {
+                                // Opened on release, as iPhones only show the keyboard then.
+                                e.preventDefault();
+                                touchStartRef.current = null;
+                                setSwipingId(null);
+                                setSwipeOffset(0);
+                                repeatEntry(entry);
+                                return;
+                              }
+                              if (touchStartRef.current && touchStartRef.current.id === entry.id) {
+                                if (swipeOffset <= -75) {
+                                  deleteEntryWithUndo(entry, realIndex);
+                                }
+                              }
+                              touchStartRef.current = null;
+                              setSwipingId(null);
+                              setSwipeOffset(0);
+                            }}
+                            style={{
+                              transform:
+                                swipingId === entry.id && swipeOffset < 0
+                                  ? `translateX(${swipeOffset}px)`
+                                  : 'translateX(0px)',
+                              transition:
+                                swipingId === entry.id ? 'none' : 'transform 180ms ease-out',
+                            }}
+                            className={`relative z-10 pl-3 pr-2.5 flex items-start gap-2 ${
+                              editingId === entry.id
+                                ? `${ui.activeBgSoft} py-2.5`
+                                : `${heldId === entry.id ? 'bg-ui-100' : 'bg-ui-0'} py-1.5 select-none sm:select-auto [-webkit-touch-callout:none]`
+                            }`}
                           >
-                            {entry.amount.toLocaleString()}
-                          </div>
+                          {editingId === entry.id ? (
+                            <div className="min-w-0 flex-1 flex flex-col gap-2">
+                              <input
+                                type="text"
+                                value={editItems}
+                                onChange={(e) => setEditItems(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
+                                placeholder="Items"
+                                className={`w-full min-w-0 bg-ui-0 border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2.5 py-1.5 text-base text-ui-900 focus:outline-none`}
+                              />
+                              <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  value={editAmount}
+                                  onChange={(e) => setEditAmount(e.target.value)}
+                                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
+                                  placeholder="Amount"
+                                  className={`w-24 min-w-0 bg-ui-0 border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-base font-semibold text-ui-900 tabular-nums focus:outline-none`}
+                                />
+                                <input
+                                  type="date"
+                                  value={editDate}
+                                  onChange={(e) => setEditDate(e.target.value)}
+                                  aria-label="Entry date"
+                                  className={`min-w-0 bg-ui-0 border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-xs font-semibold text-ui-900 focus:outline-none`}
+                                />
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {!isSearching && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx - 1]))}
+                                        disabled={idx === 0 || isReordering}
+                                        className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
+                                        title="Move up"
+                                      >
+                                        <ArrowUp className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx + 1]))}
+                                        disabled={
+                                          idx === group.entries.length - 1 || isReordering
+                                        }
+                                        className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
+                                        title="Move down"
+                                      >
+                                        <ArrowDown className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => saveEdit(entry.id)}
+                                    disabled={isReordering}
+                                    className={`flex items-center gap-1 ${ui.btnPrimary} disabled:opacity-50 px-2.5 py-1.5 rounded-md text-xs font-semibold shadow-sm active:scale-95`}
+                                    aria-label="Save"
+                                  >
+                                    <Check className="w-4 h-4" />
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingId(null)}
+                                    className="p-1.5 bg-ui-0 border border-ui-300 text-ui-600 rounded-md active:scale-95"
+                                    aria-label="Cancel"
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => repeatEntry(entry)}
+                                className={`self-start flex items-center gap-1 py-1 text-xs font-semibold ${ui.activeText}`}
+                              >
+                                <Repeat className="w-3.5 h-3.5" />
+                                Add again today
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <div
+                                onClick={() => startEdit(entry)}
+                                className="min-w-0 flex-1 py-0.5 text-sm text-ui-800 leading-5 break-words cursor-pointer"
+                              >
+                                {entry.items}
+                              </div>
 
-                          <button
-                            type="button"
-                            onClick={() => startEdit(entry)}
-                            className="hidden sm:inline-flex shrink-0 px-1.5 py-[5px] text-slate-400 hover:text-slate-600"
-                            aria-label="Edit"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteEntryWithUndo(entry, realIndex)}
-                            className="shrink-0 -my-1.5 -mr-1 px-2.5 py-[11px] text-slate-400 hover:text-rose-600"
-                            aria-label="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      )}
-                      </div>
-                    </div>
-                  </React.Fragment>
-                );
-              })}
-            </div>
+                              {(searchAllMonths && isSearching || formattedShortDate) && (
+                                <div className="shrink-0 h-6 flex items-center gap-1">
+                                  {searchAllMonths && isSearching && (
+                                    <span className={`px-1.5 py-0.5 rounded ${ui.activeBgSoft} border ${ui.activeBorderSoft} text-[9px] font-bold ${ui.activeText} uppercase leading-none`}>
+                                      {formatShortMonth(entry.month_key)}
+                                    </span>
+                                  )}
+                                  {formattedShortDate && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSearchQuery(formattedShortDate);
+                                      }}
+                                      className={`px-1.5 py-0.5 rounded bg-ui-100 text-[10px] font-semibold text-ui-500 leading-none transition ${envKey === 'mine' ? 'hover:bg-emerald-100 dark:hover:bg-emerald-900/60 hover:text-emerald-700 dark:hover:text-emerald-200' : 'hover:bg-violet-100 dark:hover:bg-violet-900/60 hover:text-violet-700 dark:hover:text-violet-200'}`}
+                                      title="Tap to filter by this date"
+                                    >
+                                      {formattedShortDate}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Amount */}
+                              <div
+                                onClick={() => startEdit(entry)}
+                                className="shrink-0 text-sm leading-6 font-bold text-ui-900 tabular-nums cursor-pointer"
+                              >
+                                {entry.amount.toLocaleString()}
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => startEdit(entry)}
+                                className="hidden sm:inline-flex shrink-0 px-1.5 py-[5px] text-ui-400 hover:text-ui-600"
+                                aria-label="Edit"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteEntryWithUndo(entry, realIndex)}
+                                className="shrink-0 -my-1.5 -mr-1 px-2.5 py-[11px] text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
+                                aria-label="Delete"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              </section>
+            ))
           )}
         </main>
       )}
@@ -2178,17 +2296,46 @@ export default function HomeKartApp() {
 
       {tab === 'trends' && (
         <main className="flex-1 px-3 pt-3 space-y-3">
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          {envKey === 'mine' && spouseTotal !== null && (
+            <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-ui-500">
+                  Household
+                </h2>
+                <span className="text-xl font-extrabold text-ui-900 tabular-nums">
+                  {(Math.round((totalAmount + spouseTotal) * 100) / 100).toLocaleString()}
+                </span>
+              </div>
+              <div className="mt-2 flex h-2 gap-0.5 rounded-full overflow-hidden bg-ui-100">
+                {totalAmount + spouseTotal > 0 && (
+                  <>
+                    <div className="bg-emerald-500" style={{ flexGrow: totalAmount }} />
+                    <div className="bg-violet-500" style={{ flexGrow: spouseTotal }} />
+                  </>
+                )}
+              </div>
+              <div className="mt-2 flex justify-between text-xs text-ui-600 tabular-nums">
+                <span>
+                  Adam <strong className="text-ui-900">{totalAmount.toLocaleString()}</strong>
+                </span>
+                <span>
+                  Amee <strong className="text-ui-900">{spouseTotal.toLocaleString()}</strong>
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-ui-500">
                 Month Comparison
               </h2>
               {monthDiffPercent !== null && (
                 <span
                   className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                     monthDiff <= 0
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-amber-50 text-amber-800 border border-amber-200'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70'
+                      : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70'
                   }`}
                 >
                   {monthDiff === 0
@@ -2199,26 +2346,26 @@ export default function HomeKartApp() {
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
-                <span className="text-[11px] font-medium text-slate-500 block">
+              <div className="bg-ui-50 rounded-lg p-3 border border-ui-200">
+                <span className="text-[11px] font-medium text-ui-500 block">
                   {formatMonthLabel(monthKey)}
                 </span>
-                <span className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5 block">
+                <span className="text-lg font-extrabold text-ui-900 tabular-nums mt-0.5 block">
                   {totalAmount.toLocaleString()}
                 </span>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-ui-400">
                   {entries.length} {entries.length === 1 ? 'trip' : 'trips'}
                 </span>
               </div>
 
-              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
-                <span className="text-[11px] font-medium text-slate-500 block">
+              <div className="bg-ui-50 rounded-lg p-3 border border-ui-200">
+                <span className="text-[11px] font-medium text-ui-500 block">
                   {formatMonthLabel(prevMonthKey)}
                 </span>
-                <span className="text-lg font-extrabold text-slate-700 tabular-nums mt-0.5 block">
+                <span className="text-lg font-extrabold text-ui-700 tabular-nums mt-0.5 block">
                   {prevMonthData ? prevMonthData.total.toLocaleString() : '—'}
                 </span>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-ui-400">
                   {prevMonthData
                     ? `${prevMonthData.count} ${
                         prevMonthData.count === 1 ? 'trip' : 'trips'
@@ -2229,11 +2376,11 @@ export default function HomeKartApp() {
             </div>
 
             {prevMonthData && prevMonthData.total > 0 && (
-              <div className="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 flex items-center justify-between">
+              <div className="mt-3 pt-2.5 border-t border-ui-100 text-xs text-ui-600 flex items-center justify-between">
                 <span>Difference vs {prevMonthData.shortLabel}:</span>
                 <span
                   className={`font-bold tabular-nums ${
-                    monthDiff <= 0 ? 'text-emerald-600' : 'text-amber-600'
+                    monthDiff <= 0 ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'
                   }`}
                 >
                   {monthDiff === 0
@@ -2247,34 +2394,34 @@ export default function HomeKartApp() {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-              <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+            <div className="bg-ui-0 rounded-xl border border-ui-200 p-3.5 shadow-sm">
+              <span className="text-[11px] uppercase tracking-wider text-ui-400 block">
                 Avg Per Trip
               </span>
-              <span className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5 block">
+              <span className="text-base font-extrabold text-ui-900 tabular-nums mt-0.5 block">
                 {avgPerTrip.toLocaleString()}
               </span>
             </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-              <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+            <div className="bg-ui-0 rounded-xl border border-ui-200 p-3.5 shadow-sm">
+              <span className="text-[11px] uppercase tracking-wider text-ui-400 block">
                 6-Month Avg
               </span>
-              <span className="text-base font-extrabold text-slate-900 tabular-nums mt-0.5 block">
+              <span className="text-base font-extrabold text-ui-900 tabular-nums mt-0.5 block">
                 {sixMonthAverage.toLocaleString()}
               </span>
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-ui-500">
                 6-Month Spending Trend
               </h2>
-              <span className="text-[11px] text-slate-400">Tap bar to open</span>
+              <span className="text-[11px] text-ui-400">Tap bar to open</span>
             </div>
 
             {loadingTrends && trendMonths.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-400">
+              <div className="py-10 text-center text-xs text-ui-400">
                 Loading trend data...
               </div>
             ) : (
@@ -2299,15 +2446,15 @@ export default function HomeKartApp() {
                       <div className="flex items-center justify-between text-xs mb-1">
                         <span
                           className={`font-semibold ${
-                            isSelected ? ui.activeText : 'text-slate-700'
+                            isSelected ? ui.activeText : 'text-ui-700'
                           }`}
                         >
                           {item.label}
-                          <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                          <span className="ml-1.5 text-[10px] font-normal text-ui-400">
                             {item.count} {item.count === 1 ? 'trip' : 'trips'}
                           </span>
                           {monthlyBudget > 0 && item.total > monthlyBudget && (
-                            <span className="ml-1.5 text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold">
+                            <span className="ml-1.5 text-[10px] bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 px-1.5 py-0.5 rounded font-bold">
                               Over
                             </span>
                           )}
@@ -2317,16 +2464,16 @@ export default function HomeKartApp() {
                             </span>
                           )}
                         </span>
-                        <span className="font-bold tabular-nums text-slate-900">
+                        <span className="font-bold tabular-nums text-ui-900">
                           {item.total.toLocaleString()}
                         </span>
                       </div>
-                      <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="w-full h-3 bg-ui-100 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
                             isSelected
                               ? ui.bar
-                              : `bg-slate-400 ${envKey === 'mine' ? 'group-hover:bg-emerald-500' : 'group-hover:bg-violet-500'}`
+                              : `bg-ui-400 ${envKey === 'mine' ? 'group-hover:bg-emerald-500' : 'group-hover:bg-violet-500'}`
                           }`}
                           style={{ width: `${widthPct}%` }}
                         />
@@ -2342,7 +2489,7 @@ export default function HomeKartApp() {
 
       {tab === 'export' && (
         <main className="flex-1 px-2.5 sm:px-3 pt-3">
-          <div className="grid grid-cols-4 gap-1.5 bg-slate-200/80 p-1 rounded-xl mb-3">
+          <div className="grid grid-cols-4 gap-1.5 bg-ui-200/80 p-1 rounded-xl mb-3">
             {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
               const item = EXPORT_THEMES[key];
               const active = exportTheme === key;
@@ -2353,8 +2500,8 @@ export default function HomeKartApp() {
                   onClick={() => handleSelectTheme(key)}
                   className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition ${
                     active
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-ui-0 text-ui-900 shadow-sm'
+                      : 'text-ui-600 hover:text-ui-900'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
@@ -2367,7 +2514,7 @@ export default function HomeKartApp() {
           <button
             onClick={handleShareOrDownloadImage}
             disabled={isExporting || entries.length === 0}
-            className={`w-full mb-2 ${ui.btnPrimary} disabled:bg-slate-300 font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition`}
+            className={`w-full mb-2 ${ui.btnPrimary} disabled:bg-ui-300 font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition`}
           >
             <Share className="w-4 h-4" />
             {isExporting ? 'Generating Image...' : 'Save to iPhone Photos / Share'}
@@ -2378,8 +2525,8 @@ export default function HomeKartApp() {
               onClick={() => setShowExportIndex((prev) => !prev)}
               className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition ${
                 showExportIndex
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-600 dark:border-slate-600'
+                  : 'bg-ui-0 text-ui-600 border-ui-300 hover:bg-ui-50'
               }`}
             >
               Row # {showExportIndex ? 'On' : 'Off'}
@@ -2389,8 +2536,8 @@ export default function HomeKartApp() {
               onClick={() => setShowExportDates((prev) => !prev)}
               className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition ${
                 showExportDates
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-600 dark:border-slate-600'
+                  : 'bg-ui-0 text-ui-600 border-ui-300 hover:bg-ui-50'
               }`}
             >
               Dates {showExportDates ? 'On' : 'Off'}
@@ -2402,7 +2549,7 @@ export default function HomeKartApp() {
               type="button"
               onClick={() => handleCopyExport('text')}
               disabled={entries.length === 0}
-              className="py-2 px-3 rounded-xl bg-white border border-slate-300 disabled:opacity-40 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+              className="py-2 px-3 rounded-xl bg-ui-0 border border-ui-300 disabled:opacity-40 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
             >
               <Copy className="w-3.5 h-3.5" />
               {copiedFormat === 'text' ? 'Copied Text' : 'Copy Text'}
@@ -2411,7 +2558,7 @@ export default function HomeKartApp() {
               type="button"
               onClick={() => handleCopyExport('csv')}
               disabled={entries.length === 0}
-              className="py-2 px-3 rounded-xl bg-white border border-slate-300 disabled:opacity-40 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+              className="py-2 px-3 rounded-xl bg-ui-0 border border-ui-300 disabled:opacity-40 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
             >
               <Copy className="w-3.5 h-3.5" />
               {copiedFormat === 'csv' ? 'Copied CSV' : 'Copy CSV'}
@@ -2529,8 +2676,6 @@ export default function HomeKartApp() {
           budgetInputRef={budgetInputRef}
           pinnedStaplesInput={pinnedStaplesInput}
           setPinnedStaplesInput={setPinnedStaplesInput}
-          autoHideBinIcon={autoHideBinIcon}
-          onToggleAutoHideBin={toggleAutoHideBin}
           trashedCount={trashedEntries.length}
           onOpenTrash={() => {
             setShowSettingsModal(false);
