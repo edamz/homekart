@@ -39,6 +39,8 @@ export interface Person {
   /** Has a starter PIN, so they must choose their own before anything else. */
   mustChange?: boolean;
   shortcutHash?: string;
+  /** Fingerprint or Face ID sign-ins. Only the public half is here; the phone keeps the rest. */
+  passkeys?: Array<{ id: string; publicKey: string; counter: number }>;
   added: string;
 }
 

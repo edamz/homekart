@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Lock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Fingerprint, Lock } from 'lucide-react';
+import { canUsePasskey, signInWithPasskey } from '@/lib/passkey';
 
 /** Sends a sign-in or a new PIN. Resolves to an error message, or null when it worked. */
 export async function postAuth(body: Record<string, unknown>): Promise<string | null> {
@@ -59,7 +60,25 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [forgot, setForgot] = useState(false);
+  const [hasPasskey, setHasPasskey] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    canUsePasskey().then(setHasPasskey);
+  }, []);
+
+  const signInWithPhone = async () => {
+    setPasskeyBusy(true);
+    setPasskeyError(null);
+    const message = await signInWithPasskey();
+    if (message) setPasskeyError(message);
+    else await onDone();
+    setPasskeyBusy(false);
+  };
+
   const { error, busy, onSubmit } = useSubmit(async () => {
+    setPasskeyError(null);
     const message = await postAuth({ name, code });
     if (message) setCode('');
     else await onDone();
@@ -103,10 +122,21 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
           Ask the admin for a new PIN. The recovery code is only for the admin.
         </p>
       )}
-      <ErrorText error={error} />
+      <ErrorText error={passkeyError ?? error} />
       <button type="submit" disabled={busy || !name.trim() || !code.trim()} className={buttonClass}>
         {busy ? 'Checking...' : 'Sign in'}
       </button>
+      {hasPasskey && (
+        <button
+          type="button"
+          disabled={busy || passkeyBusy}
+          onClick={signInWithPhone}
+          className="w-full py-2.5 rounded-xl border border-ui-300 disabled:opacity-50 text-ui-700 text-sm font-semibold flex items-center justify-center gap-1.5"
+        >
+          <Fingerprint className="w-4 h-4" />
+          Use fingerprint or Face ID
+        </button>
+      )}
       <button
         type="button"
         onClick={() => {

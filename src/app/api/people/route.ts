@@ -267,7 +267,13 @@ async function changeOthers(
 
   if (body.action === 'reset_code') {
     const code = starterCode();
-    await updatePerson(target.id, (latest) => ({ ...latest, ...newCode(code), mustChange: true }));
+    await updatePerson(target.id, (latest) => ({
+      ...latest,
+      ...newCode(code),
+      mustChange: true,
+      // A reset may be for a lost phone.
+      passkeys: [],
+    }));
     await clearPinAttempts(target.id);
     return NextResponse.json({ ok: true, codes: [{ name: target.name, code }] });
   }
@@ -305,6 +311,7 @@ export async function GET(req: NextRequest) {
         .filter((budget) => budget.removed)
         .map(({ id, name }) => ({ id, name })),
       has_shortcut_key: Boolean(me.shortcutHash),
+      has_passkey: (me.passkeys ?? []).length > 0,
       people: people
         .filter((person) => isAdmin || person.active)
         .map((person) => ({
