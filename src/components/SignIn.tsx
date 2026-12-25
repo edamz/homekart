@@ -106,7 +106,7 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
         />
       </label>
       <label className="block text-xs font-semibold text-ui-600">
-        {forgot ? 'Recovery code' : 'Your PIN'}
+        {forgot ? 'Longer code' : 'Your PIN'}
         <input
           {...(forgot ? { type: 'password' } : pinInput)}
           key={forgot ? 'recovery' : 'pin'}
@@ -119,7 +119,8 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
       </label>
       {forgot && (
         <p className="text-[11px] text-ui-500">
-          Ask the admin for a new PIN. The recovery code is only for the admin.
+          For a code from before 4-digit PINs, or the admin&apos;s recovery code. If you forgot your
+          PIN, ask the admin for a new one.
         </p>
       )}
       <ErrorText error={passkeyError ?? error} />
@@ -145,7 +146,7 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
         }}
         className="w-full text-xs font-semibold text-ui-500 underline underline-offset-2"
       >
-        {forgot ? 'Back to PIN' : 'Forgot your PIN?'}
+        {forgot ? 'Back to PIN' : 'Forgot PIN or have a longer code?'}
       </button>
     </form>
   );
@@ -155,11 +156,14 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
 export function ChooseCodeForm({
   name,
   askCurrent = false,
+  hasPin = true,
   onDone,
   onCancel,
 }: {
   name: string;
   askCurrent?: boolean;
+  /** False when the current one is a longer code. */
+  hasPin?: boolean;
   onDone: () => void | Promise<void>;
   onCancel?: () => void;
 }) {
@@ -188,13 +192,13 @@ export function ChooseCodeForm({
       <input type="text" autoComplete="username" value={name} readOnly hidden />
       {askCurrent && (
         <label className="block text-xs font-semibold text-ui-600">
-          Current PIN
+          {hasPin ? 'Current PIN' : 'Current code'}
           <input
-            {...pinInput}
+            {...(hasPin ? pinInput : { type: 'password' })}
             autoComplete="current-password"
             {...plainInput}
             value={current}
-            onChange={(e) => setCurrent(digitsOnly(e.target.value))}
+            onChange={(e) => setCurrent(hasPin ? digitsOnly(e.target.value) : e.target.value)}
             className={`mt-1 ${fieldClass}`}
           />
         </label>

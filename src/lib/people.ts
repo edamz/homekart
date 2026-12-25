@@ -36,6 +36,8 @@ export interface Person {
   bills?: BillsAccess;
   salt: string;
   codeHash: string;
+  /** Missing for a longer code from before 4-digit PINs, which still works. */
+  hasPin?: boolean;
   /** Has a starter PIN, so they must choose their own before anything else. */
   mustChange?: boolean;
   shortcutHash?: string;
@@ -60,9 +62,9 @@ export function hashCode(code: string, salt: string): string {
   return scryptSync(code.normalize('NFKC'), salt, 32).toString('hex');
 }
 
-export function newCode(code: string): { salt: string; codeHash: string } {
+export function newCode(code: string): { salt: string; codeHash: string; hasPin: true } {
   const salt = randomBytes(16).toString('hex');
-  return { salt, codeHash: hashCode(code, salt) };
+  return { salt, codeHash: hashCode(code, salt), hasPin: true };
 }
 
 const isWeakPin = (pin: string) =>

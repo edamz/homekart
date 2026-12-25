@@ -53,6 +53,7 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
       can_record: person.canRecord,
       can_create_budgets: person.betaBudgets === true && person.canRecord,
       bills: billsAccess(person),
+      has_pin: person.hasPin === true,
     },
     must_change: person.mustChange === true,
     lists,
@@ -102,7 +103,7 @@ async function changeCode(person: Person, code: string, current: unknown): Promi
     if (locked) return NextResponse.json({ error: locked }, { status: 429 });
     const given = typeof current === 'string' ? current.trim() : '';
     if (!safeEqual(hashCode(given, person.salt), person.codeHash)) {
-      return NextResponse.json({ error: 'Your current PIN is not right.' }, { status: 400 });
+      return NextResponse.json({ error: person.hasPin ? 'Your current PIN is not right.' : 'Your current code is not right.' }, { status: 400 });
     }
     await clearPinAttempts(person.id);
   }

@@ -3064,6 +3064,7 @@ entryGroups.map((group) => (
           <ChooseCodeForm
             name={me.name}
             askCurrent
+            hasPin={me.has_pin}
             onDone={() => {
               setShowChangeCode(false);
               push.refresh();

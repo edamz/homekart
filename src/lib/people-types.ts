@@ -30,6 +30,8 @@ export interface Me extends OpenList {
   can_record: boolean;
   /** Beta: may make separate budgets. */
   can_create_budgets: boolean;
+  /** False for a longer code from before 4-digit PINs. */
+  has_pin: boolean;
   bills: BillsAccess;
 }
 
