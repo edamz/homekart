@@ -26,7 +26,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    // The layout chosen on a PC is added to this before the app starts.
+    <html lang="en" suppressHydrationWarning>
       <body className={`${inter.className} bg-ui-100 dark:bg-ui-50 text-ui-900 antialiased`}>
         {children}
       </body>

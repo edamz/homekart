@@ -30,7 +30,7 @@ async function subscribe(publicKey: string): Promise<PushSubscription> {
   }
 }
 
-/** Notifications on this device, turned on separately for each profile. */
+/** Notifications on this device, turned on separately for each list and for Home. */
 export function useShortcutPush(envKey: EnvKey, ready: boolean, apiFetch: ApiFetch) {
   const [supported, setSupported] = useState(false);
   const [enabled, setEnabled] = useState(false);

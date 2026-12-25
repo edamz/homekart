@@ -3,8 +3,11 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ClipboardPaste, Plus, X } from 'lucide-react';
+import AddPanel, { AddKeyHint } from '@/components/AddPanel';
 
 interface ShoppingAddSheetProps {
+  /** Always open beside the list, as on a PC, instead of over it. */
+  panel?: boolean;
   /** The list and whose it is, such as Pharmacy (Adam). */
   title: string;
   ui: {
@@ -46,6 +49,7 @@ function parsePastedList(text: string): string[] {
 }
 
 export default function ShoppingAddSheet({
+  panel = false,
   title,
   ui,
   known,
@@ -53,7 +57,7 @@ export default function ShoppingAddSheet({
   error,
   busy,
   onAdd,
-  onClose,
+  onClose: closeSheet,
 }: ShoppingAddSheetProps) {
   const [text, setText] = useState('');
   const [pasteText, setPasteText] = useState<string | null>(null);
@@ -61,9 +65,24 @@ export default function ShoppingAddSheet({
   const pasteRef = useRef<HTMLTextAreaElement>(null);
   const pasting = pasteText !== null;
 
+  const wasOpenedRef = useRef(!panel);
+
+  // The panel is there all the time, so it only takes the cursor after pasting.
   useLayoutEffect(() => {
+    if (!wasOpenedRef.current) {
+      wasOpenedRef.current = true;
+      return;
+    }
     (pasting ? pasteRef : inputRef).current?.focus();
   }, [pasting]);
+
+  const onClose = () => {
+    if (panel) {
+      setText('');
+      setPasteText(null);
+    }
+    closeSheet();
+  };
 
   const typed = text
     .split(',')
@@ -157,6 +176,85 @@ export default function ShoppingAddSheet({
     );
   }
 
+  const content = (
+    <>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-bold text-ui-900">Add to {title}</h2>
+        {panel ? (
+          <AddKeyHint />
+        ) : (
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 text-ui-400 hover:text-ui-600"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+
+      <form onSubmit={submit} className="flex gap-1.5">
+        <input
+          ref={inputRef}
+          data-add-box={panel || undefined}
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            // This field holds one line, so a longer list goes to the paste box.
+            const clip = e.clipboardData.getData('text');
+            if (!/\S[\r\n]+\s*\S/.test(clip)) return;
+            e.preventDefault();
+            setPasteText(clip);
+          }}
+          placeholder="e.g. Milk, eggs, soap"
+          aria-label="Items to buy"
+          className={`min-w-0 flex-1 bg-ui-50 border border-ui-300 rounded-xl py-2.5 ${panel ? 'px-2.5 text-sm' : 'px-3 text-base'} text-ui-900 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder} shadow-sm`}
+        />
+        <button
+          type="submit"
+          disabled={busy || typed.length === 0}
+          className={`shrink-0 ${ui.btnIcon} px-4 rounded-xl font-semibold flex items-center justify-center shadow-sm active:scale-95 transition`}
+          aria-label="Add to list"
+        >
+          <Plus className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => flushSync(() => setPasteText(''))}
+          className="shrink-0 bg-ui-200 hover:bg-ui-300 text-ui-700 px-3.5 rounded-xl flex items-center justify-center transition"
+          aria-label="Paste a list"
+        >
+          <ClipboardPaste className="w-4 h-4" />
+        </button>
+      </form>
+
+      {errorText}
+
+      {chips.length > 0 && (
+        <div
+          className={`flex items-center gap-1.5 ${panel ? 'flex-wrap' : 'overflow-x-auto pb-1'}`}
+        >
+          {chips.map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              onClick={() => {
+                setText([...typed, chip].join(', '));
+                inputRef.current?.focus();
+              }}
+              className={`shrink-0 ${ui.chip} text-xs font-medium px-2.5 py-1 rounded-full active:scale-95 transition`}
+            >
+              + {chip}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
+  if (panel) return <AddPanel>{content}</AddPanel>;
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"
@@ -168,72 +266,7 @@ export default function ShoppingAddSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 bg-ui-300 rounded-full mx-auto sm:hidden" />
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-ui-900">Add to {title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-ui-400 hover:text-ui-600"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={submit} className="flex gap-1.5">
-          <input
-            ref={inputRef}
-            type="text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onPaste={(e) => {
-              // This field holds one line, so a longer list goes to the paste box.
-              const clip = e.clipboardData.getData('text');
-              if (!/\S[\r\n]+\s*\S/.test(clip)) return;
-              e.preventDefault();
-              setPasteText(clip);
-            }}
-            placeholder="e.g. Milk, eggs, soap"
-            aria-label="Items to buy"
-            className={`min-w-0 flex-1 bg-ui-50 border border-ui-300 rounded-xl px-3 py-2.5 text-base text-ui-900 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder} shadow-sm`}
-          />
-          <button
-            type="submit"
-            disabled={busy || typed.length === 0}
-            className={`shrink-0 ${ui.btnIcon} px-4 rounded-xl font-semibold flex items-center justify-center shadow-sm active:scale-95 transition`}
-            aria-label="Add to list"
-          >
-            <Plus className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => flushSync(() => setPasteText(''))}
-            className="shrink-0 bg-ui-200 hover:bg-ui-300 text-ui-700 px-3.5 rounded-xl flex items-center justify-center transition"
-            aria-label="Paste a list"
-          >
-            <ClipboardPaste className="w-4 h-4" />
-          </button>
-        </form>
-
-        {errorText}
-
-        {chips.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {chips.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => {
-                  setText([...typed, chip].join(', '));
-                  inputRef.current?.focus();
-                }}
-                className={`shrink-0 ${ui.chip} text-xs font-medium px-2.5 py-1 rounded-full active:scale-95 transition`}
-              >
-                + {chip}
-              </button>
-            ))}
-          </div>
-        )}
+        {content}
       </div>
     </div>
   );

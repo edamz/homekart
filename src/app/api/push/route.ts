@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPeople, requireApp, requireList } from '@/lib/access';
+import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
+import { HOME_PUSH } from '@/lib/people-types';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
+  canHearHome,
   getVapidKeys,
   parseSubscription,
   removeSubscription,
@@ -26,7 +28,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const envKey = parseEnvKey(body?.env_key);
-  const denied = (await requireApp(req, true)) ?? (await requireList(req, envKey));
+  const forHome = envKey === HOME_PUSH;
+  const denied =
+    (await requireApp(req, true)) ?? (forHome ? null : await requireList(req, envKey));
   if (denied) return denied;
 
   const subscription = parseSubscription(body?.subscription);
@@ -35,14 +39,18 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if (forHome && !(await canHearHome(await getPerson(req)))) {
+      return NextResponse.json({ error: 'The Home list is not open to you.' }, { status: 403 });
+    }
     if (body.confirm === true) {
       // Goes through the real push service, so "on" means it actually works.
       await sendPush(
         subscription,
         {
           title: 'HomeKart notifications are on',
-          body:
-            envKey === 'spouse' && (await getPeople(req)).length === 0
+          body: forHome
+            ? "You'll hear when someone else adds to the Home list."
+            : envKey === 'spouse' && (await getPeople(req)).length === 0
               ? "You'll hear when Adam adds to a shared list."
               : "You'll hear about Shortcut entries, shared lists, your budget and each month's total.",
         },

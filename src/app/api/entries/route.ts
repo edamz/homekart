@@ -1,7 +1,8 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
 import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesDateKey, getMaldivesMonthKey } from '@/lib/supabase';
-import { requireApp, requireList, findEntryEnv } from '@/lib/access';
+import { notifyHomeEntries } from '@/lib/push';
+import { getPerson, requireApp, requireList, findEntryEnv } from '@/lib/access';
 import type { EnvKey } from '@/lib/people-types';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
@@ -14,6 +15,18 @@ interface ParsedEntryLine {
 function checkBudgetAfter(req: NextRequest, envKey: EnvKey) {
   const { origin } = req.nextUrl;
   after(() => alertIfNearBudget(envKey, origin));
+}
+
+/** Tells the others in the home budget, once the reply is sent. */
+async function tellHomeAfter(
+  req: NextRequest,
+  envKey: EnvKey,
+  monthKey: string,
+  entries: ParsedEntryLine[]
+) {
+  const { origin } = req.nextUrl;
+  const by = (await getPerson(req))?.id ?? envKey;
+  after(() => notifyHomeEntries({ by, envKey, monthKey, entries, origin }));
 }
 
 function isRealDate(value: string): boolean {
@@ -125,6 +138,7 @@ export async function POST(req: NextRequest) {
     }
 
     checkBudgetAfter(req, envKey);
+    await tellHomeAfter(req, envKey, monthKey, rows);
     return NextResponse.json({ entries: data ?? [] }, { status: 201 });
   }
 
@@ -188,6 +202,7 @@ export async function POST(req: NextRequest) {
   }
 
   checkBudgetAfter(req, envKey);
+  await tellHomeAfter(req, envKey, monthKey, [{ items, amount }]);
   return NextResponse.json({ entry: data }, { status: 201 });
 }
 

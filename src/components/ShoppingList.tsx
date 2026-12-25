@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useWide } from '@/lib/use-wide';
 import ShoppingAddSheet from '@/components/ShoppingAddSheet';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { plainItemName } from '@/lib/usual';
@@ -104,6 +105,7 @@ export default function ShoppingList({
   const refreshingRef = useRef(false);
   const refreshAgainRef = useRef(false);
   const [showAdd, setShowAdd] = useState(false);
+  const wide = useWide();
   const [total, setTotal] = useState('');
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -446,8 +448,33 @@ export default function ShoppingList({
   const onAnyList = new Set(allItems.map((item) => plainItemName(item.text).toLowerCase()));
   const due = usual.filter(({ name }) => !onAnyList.has(name.toLowerCase()));
 
+  /** On a PC the add box stays beside the list. */
+  const hasPanel = wide && canAdd;
+  const addSheet = (
+    <ShoppingAddSheet
+      key={hasPanel ? current.id : undefined}
+      panel={hasPanel}
+      title={`${current.name === MAIN.name ? 'Buy List' : current.name} (${ui.name})`}
+      ui={ui}
+      known={known}
+      suggestions={suggestions}
+      error={showAdd ? error : null}
+      busy={busy}
+      onAdd={add}
+      onClose={() => {
+        setError(null);
+        setShowAdd(false);
+      }}
+    />
+  );
+
   return (
-    <main className="w-full flex-1 px-3 pt-3 text-ui-900">
+    <main
+      className={`w-full flex-1 px-3 pt-3 text-ui-900 ${
+        hasPanel ? 'pc:grid pc:grid-cols-[minmax(0,1fr)_20rem] pc:items-start pc:gap-4' : ''
+      }`}
+    >
+      <div className="min-w-0">
       <ShoppingListTabs
         ui={ui}
         envKey={envKey}
@@ -497,7 +524,10 @@ export default function ShoppingList({
         <div className="text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300">
           <p className="text-sm font-medium text-ui-600">Nothing to buy</p>
           <p className="text-xs text-ui-400 mt-1">
-            {canAdd ? 'Tap the + button below to add items.' : `${current.name} is empty.`}
+            {hasPanel
+              ? 'Type in the add box to add items.'
+              : canAdd
+                ? 'Tap the + button below to add items.' : `${current.name} is empty.`}
           </p>
         </div>
       ) : (
@@ -712,7 +742,7 @@ export default function ShoppingList({
       )}
 
       {canAdd && due.length > 0 && (
-        <section className="mt-4 pr-16">
+        <section className={`mt-4 ${hasPanel ? '' : 'pr-16'}`}>
           <h2 className="text-xs font-bold text-ui-600 mb-1.5">Usually buy by now</h2>
           <div className="flex flex-wrap gap-1.5">
             {due.map(({ name, days }) => (
@@ -731,7 +761,9 @@ export default function ShoppingList({
         </section>
       )}
 
-      {canAdd && (
+      </div>
+      {hasPanel && <aside className="sticky top-3">{addSheet}</aside>}
+      {canAdd && !hasPanel && (
         <button
           type="button"
           onClick={() =>
@@ -742,26 +774,12 @@ export default function ShoppingList({
             })
           }
           aria-label="Add to buy"
-          className={`fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
+          className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
         >
           <Plus className="w-7 h-7" />
         </button>
       )}
-      {showAdd && (
-        <ShoppingAddSheet
-          title={`${current.name === MAIN.name ? 'Buy List' : current.name} (${ui.name})`}
-          ui={ui}
-          known={known}
-          suggestions={suggestions}
-          error={error}
-          busy={busy}
-          onAdd={add}
-          onClose={() => {
-            setError(null);
-            setShowAdd(false);
-          }}
-        />
-      )}
+      {!hasPanel && showAdd && addSheet}
     </main>
   );
 }

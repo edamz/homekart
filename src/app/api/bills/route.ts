@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { getPerson, requireApp } from '@/lib/access';
 import { billsAccess, changeBills, readBills } from '@/lib/bills';
+import { notifyBillPaid } from '@/lib/push';
 import { getMaldivesDateKey } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -75,6 +76,7 @@ export async function POST(req: NextRequest) {
     }
 
     const newId = crypto.randomUUID();
+    let paidBill = null as { name: string; amount: number } | null;
     const problem = await changeBills(body.month, (bills) => {
       if (action === 'save') {
         const details = { name, amount, due_day, occasional };
@@ -94,11 +96,16 @@ export async function POST(req: NextRequest) {
       if (!bill) return 'That bill was removed.';
       if (action === 'remove') return bills.filter((other) => other.id !== id);
       if (action === 'pay' && bill.paid) return `${bill.paid.by} already paid this.`;
+      if (action === 'pay') paidBill = { name: bill.name, amount: amount ?? 0 };
       const paid =
         action === 'pay' ? { amount: amount ?? 0, by: me.name, on: getMaldivesDateKey() } : null;
       return bills.map((other) => (other.id === id ? { ...other, paid } : other));
     });
     if (problem) return fail(problem);
+    if (paidBill) {
+      const paid = paidBill;
+      after(() => notifyBillPaid(me, paid, req.nextUrl.origin));
+    }
     const added = action === 'save' && id === undefined;
     return NextResponse.json({ ok: true, ...(added ? { id: newId } : {}) });
   } catch (err) {

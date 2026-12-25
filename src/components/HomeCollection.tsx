@@ -1,15 +1,19 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Pencil, Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
-import type { HomeShare } from '@/lib/people-types';
+import type { HomeShare, PersonColor } from '@/lib/people-types';
+import { NAME_PILLS } from '@/lib/themes';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const saveButton =
   'flex-1 py-2 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold';
+
+const payButton =
+  'h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1 transition active:scale-95 disabled:opacity-50';
 
 export type ChangePlan = (body: Record<string, unknown>) => Promise<boolean>;
 
@@ -60,7 +64,29 @@ export function GiveForm({
   );
 }
 
+/** The name in its owner's colour. */
+function NameAndAmount({ share, color }: { share: HomeShare; color: PersonColor | null }) {
+  return (
+    <>
+      <span
+        className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
+          color ? NAME_PILLS[color] : 'bg-ui-100 text-ui-700'
+        }`}
+      >
+        {share.name}
+      </span>
+      {share.amount > 0 && (
+        <span className="shrink-0 text-sm font-bold text-ui-900 tabular-nums">
+          {share.amount.toLocaleString()}
+        </span>
+      )}
+    </>
+  );
+}
+
 interface HomeCollectionProps {
+  /** Each person's colour. A person's own share has their id. */
+  people: Array<{ id: string; color: PersonColor }>;
   shares: HomeShare[];
   /** Everyone's spending amounts added up. */
   given: number;
@@ -73,8 +99,9 @@ interface HomeCollectionProps {
   onChange: ChangePlan;
 }
 
-/** The money each share puts in this month, ticked once it is paid. */
+/** The money each share puts in this month, marked once it is paid. */
 export default function HomeCollection({
+  people,
   shares,
   given,
   billsTotal,
@@ -89,10 +116,15 @@ export default function HomeCollection({
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const expected = round(shares.reduce((sum, share) => sum + share.amount, 0));
-  const paid = round(
-    shares.reduce((sum, share) => sum + (share.paid ? share.amount : 0), 0)
-  );
+  const paid = round(shares.reduce((sum, share) => sum + (share.paid ? share.amount : 0), 0));
   const leftForBills = round(expected - given);
+
+  // Shares that aren't a person, such as a family, get the colours nobody has yet.
+  const taken = new Set(people.map((person) => person.color));
+  const spare = (Object.keys(NAME_PILLS) as PersonColor[]).filter((color) => !taken.has(color));
+  const others = shares.filter((share) => !people.some((person) => person.id === share.id));
+  const colorOf = (share: HomeShare) =>
+    people.find((person) => person.id === share.id)?.color ?? spare[others.indexOf(share)] ?? null;
 
   const openForm = (share: HomeShare | null) => {
     setForm(share?.id ?? 'new');
@@ -178,109 +210,139 @@ export default function HomeCollection({
   );
 
   return (
-    <section
-      aria-label="Collection"
-      className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-bold text-ui-700">Collected</h2>
-        <span className="text-sm text-ui-500 tabular-nums">
-          <strong className="text-lg font-extrabold text-ui-900">{paid.toLocaleString()}</strong> of{' '}
-          {expected.toLocaleString()}
-        </span>
+    <section aria-label="Collection" className="bg-ui-0 rounded-xl border border-ui-200 shadow-sm">
+      <div className="px-4 pt-3.5 pb-4 border-b border-ui-100">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-sm font-bold text-ui-700">Collected</h2>
+          <span className="text-sm text-ui-500 tabular-nums">
+            <strong className="text-lg font-extrabold text-ui-900">{paid.toLocaleString()}</strong>{' '}
+            / {expected.toLocaleString()}
+          </span>
+        </div>
+        <div className="mt-1.5 h-2 rounded-full bg-ui-100 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+            style={{ width: `${expected > 0 ? Math.min(100, (paid / expected) * 100) : 0}%` }}
+          />
+        </div>
+        {carriedFrom && (
+          <p className="mt-1.5 text-[11px] text-ui-500">
+            Same amounts as {carriedFrom}. Nobody is marked paid yet.
+          </p>
+        )}
       </div>
-      {carriedFrom && (
-        <p className="text-[11px] text-ui-500">
-          Same amounts as {carriedFrom}. Nothing is ticked yet.
-        </p>
-      )}
 
-      <ul className="mt-1.5 divide-y divide-ui-100">
-        {shares.map((share) => (
-          <li key={share.id}>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={share.paid}
-                aria-label={`${share.name} paid`}
-                disabled={!canEdit || busy || share.amount <= 0}
-                onClick={() => onChange({ action: 'paid', id: share.id, paid: !share.paid })}
-                className="flex-1 min-w-0 flex items-center gap-2.5 py-2.5 text-left"
-              >
-                <span
-                  className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                    share.paid ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-ui-300'
-                  }`}
-                >
-                  {share.paid && <Check className="w-3 h-3" strokeWidth={3} />}
-                </span>
-                <span className="flex-1 min-w-0 truncate text-sm text-ui-800">{share.name}</span>
-                <span className="text-right">
-                  <span className="block text-sm font-bold text-ui-900 tabular-nums">
-                    {share.amount > 0 ? share.amount.toLocaleString() : '–'}
-                  </span>
+      <div className="px-4 pt-1.5 pb-3.5">
+        <ul className="divide-y divide-ui-100">
+          {shares.map((share) => (
+            <li key={share.id}>
+              <div className="flex items-center gap-3 py-1">
+                {canEdit ? (
+                  <button
+                    type="button"
+                    aria-label={`Change ${share.name}'s share`}
+                    aria-expanded={form === share.id}
+                    disabled={busy}
+                    onClick={() => (form === share.id ? setForm(null) : openForm(share))}
+                    className="flex-1 min-w-0 flex items-center justify-between gap-2 py-2 text-left"
+                  >
+                    <NameAndAmount share={share} color={colorOf(share)} />
+                  </button>
+                ) : (
+                  <div className="flex-1 min-w-0 flex items-center justify-between gap-2 py-2">
+                    <NameAndAmount share={share} color={colorOf(share)} />
+                  </div>
+                )}
+                {!canEdit ? (
                   <span
-                    className={`block text-[11px] ${
+                    className={`w-[5.5rem] shrink-0 text-right text-xs font-semibold ${
                       share.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
                     }`}
                   >
-                    {share.paid ? 'Paid in' : share.amount > 0 ? 'Not paid yet' : 'No amount yet'}
+                    {share.paid ? 'Paid' : share.amount > 0 ? 'Not paid yet' : 'No amount yet'}
                   </span>
-                </span>
+                ) : (
+                  <span className="w-[5.5rem] shrink-0 flex justify-end">
+                    {share.amount > 0 ? (
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={share.paid}
+                        aria-label={`${share.name} paid`}
+                        title={share.paid ? 'Undo' : undefined}
+                        disabled={busy}
+                        onClick={() =>
+                          onChange({ action: 'paid', id: share.id, paid: !share.paid })
+                        }
+                        className={`${payButton} ${
+                          share.paid
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
+                            : 'bg-emerald-600 text-white'
+                        }`}
+                      >
+                        {share.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                        {share.paid ? 'Paid' : 'Mark paid'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Set ${share.name}'s amount`}
+                        disabled={busy}
+                        onClick={() => openForm(share)}
+                        className={`${payButton} bg-ui-100 text-ui-600 hover:text-ui-800`}
+                      >
+                        Set amount
+                      </button>
+                    )}
+                  </span>
+                )}
+              </div>
+              {form === share.id && editForm(share.id)}
+            </li>
+          ))}
+        </ul>
+
+        {canEdit &&
+          (form === 'new' ? (
+            editForm(null)
+          ) : (
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => openForm(null)}
+                className="py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add a share
               </button>
-              {canEdit && (
-                <button
-                  type="button"
-                  aria-label={`Change ${share.name}'s share`}
-                  disabled={busy}
-                  onClick={() => (form === share.id ? setForm(null) : openForm(share))}
-                  className="shrink-0 -mr-2 p-2.5 text-ui-400 hover:text-ui-600"
-                >
-                  <Pencil className="w-4 h-4" />
-                </button>
+              {shares.length > 0 && (
+                <span className="text-[11px] text-ui-500">Tap a name to change it</span>
               )}
             </div>
-            {form === share.id && editForm(share.id)}
-          </li>
-        ))}
-      </ul>
+          ))}
 
-      {canEdit &&
-        (form === 'new' ? (
-          editForm(null)
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => openForm(null)}
-            className="mt-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add a share
-          </button>
-        ))}
-
-      {expected > 0 && (
-        <p className="mt-2 pt-2 border-t border-ui-100 flex justify-between gap-2 text-xs text-ui-600 tabular-nums">
-          <span>
-            Given out <strong className="text-ui-900">{given.toLocaleString()}</strong>
-          </span>
-          <span
-            className={
-              leftForBills < billsTotal || leftForBills < 0
-                ? 'font-semibold text-rose-600 dark:text-rose-400'
-                : ''
-            }
-          >
-            {leftForBills < 0
-              ? `${Math.abs(leftForBills).toLocaleString()} more than you collect`
-              : leftForBills < billsTotal
-                ? `${round(billsTotal - leftForBills).toLocaleString()} short for bills`
-                : `${leftForBills.toLocaleString()} left for bills`}
-          </span>
-        </p>
-      )}
+        {expected > 0 && (
+          <p className="mt-2 pt-3 border-t border-ui-100 flex items-center justify-between gap-2 text-xs text-ui-600 tabular-nums">
+            <span>
+              Given out <strong className="text-ui-900">{given.toLocaleString()}</strong>
+            </span>
+            <span
+              className={
+                leftForBills < billsTotal || leftForBills < 0
+                  ? 'rounded-md px-2 py-1 bg-rose-100 dark:bg-rose-900/50 font-semibold text-rose-700 dark:text-rose-300'
+                  : ''
+              }
+            >
+              {leftForBills < 0
+                ? `${Math.abs(leftForBills).toLocaleString()} more than you collect`
+                : leftForBills < billsTotal
+                  ? `${round(billsTotal - leftForBills).toLocaleString()} short for bills`
+                  : `${leftForBills.toLocaleString()} left for bills`}
+            </span>
+          </p>
+        )}
+      </div>
     </section>
   );
 }
