@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 const config: Config = {
   content: [
@@ -20,6 +21,11 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // The PC layout: wide screens, unless switched to the phone layout. See use-wide.ts.
+    plugin(({ addVariant }) =>
+      addVariant('pc', '@media (min-width: 1024px) { html:not([data-layout="phone"]) & }')
+    ),
+  ],
 };
 export default config;

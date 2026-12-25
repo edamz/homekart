@@ -34,6 +34,7 @@ import {
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '@/lib/saved-entries';
+import LayoutSwitch from '@/components/LayoutSwitch';
 import { useWide } from '@/lib/use-wide';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
@@ -1950,7 +1951,7 @@ export default function HomeKartApp() {
 
   if (!inApp) {
     return (
-      <div className="min-h-screen max-w-lg lg:max-w-none mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
+      <div className="min-h-screen max-w-lg pc:max-w-none mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
         <h1 className="text-lg font-extrabold tracking-wider text-emerald-400">HOMEKART</h1>
         {access === 'checking' && <p>Loading...</p>}
         {access === 'error' && (
@@ -2017,10 +2018,10 @@ export default function HomeKartApp() {
   }
 
   return (
-    <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-ui-50 pb-24 shadow-xl lg:max-w-none lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:pb-0 lg:shadow-none">
+    <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-ui-50 pb-24 shadow-xl pc:max-w-none pc:grid pc:grid-cols-[20rem_minmax(0,1fr)] pc:items-start pc:pb-0 pc:shadow-none">
       {/* Across the top on a phone, down the side on a PC. */}
       <header
-        className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 lg:h-screen lg:overflow-y-auto lg:px-5 lg:pt-5`}
+        className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 pc:h-screen pc:overflow-y-auto pc:px-5 pc:pt-5 pc:pb-20`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -2100,7 +2101,7 @@ export default function HomeKartApp() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 mt-1 lg:mt-5 lg:block">
+        <div className="flex items-center justify-between gap-2 mt-1 pc:mt-5 pc:block">
           <div className="flex items-center min-w-0 -ml-2 text-slate-300">
             <button
               type="button"
@@ -2127,7 +2128,7 @@ export default function HomeKartApp() {
             </button>
           </div>
           {/* Home has its own totals, for everyone. */}
-          <div className={`text-right shrink-0 lg:mt-3 lg:text-left ${onHome ? 'hidden' : ''}`}>
+          <div className={`text-right shrink-0 pc:mt-3 pc:text-left ${onHome ? 'hidden' : ''}`}>
             <span className="sr-only">Monthly total</span>
             <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
               {totalAmount.toLocaleString()}
@@ -2188,12 +2189,12 @@ export default function HomeKartApp() {
         )}
 
         <div
-          className={`grid ${showHomeTab ? 'grid-cols-5' : 'grid-cols-4'} gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg lg:mt-6 lg:grid-cols-1 lg:bg-transparent lg:p-0`}
+          className={`grid ${showHomeTab ? 'grid-cols-5' : 'grid-cols-4'} gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg pc:mt-6 pc:grid-cols-1 pc:bg-transparent pc:p-0`}
         >
           {showHomeTab && (
             <button
               onClick={() => setTab('home')}
-              className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
+              className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
                 onHome ? ui.tabActive : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -2203,7 +2204,7 @@ export default function HomeKartApp() {
           )}
           <button
             onClick={() => setTab('log')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
               tab === 'log'
                 ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
@@ -2214,7 +2215,7 @@ export default function HomeKartApp() {
           </button>
           <button
             onClick={() => setTab('shop')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
               tab === 'shop'
                 ? 'bg-amber-400 text-slate-900 shadow-sm'
                 : 'text-slate-300 hover:text-white'
@@ -2225,7 +2226,7 @@ export default function HomeKartApp() {
           </button>
           <button
             onClick={() => setTab('trends')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
               tab === 'trends'
                 ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
@@ -2236,7 +2237,7 @@ export default function HomeKartApp() {
           </button>
           <button
             onClick={() => setTab('export')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
               tab === 'export'
                 ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
@@ -2248,7 +2249,7 @@ export default function HomeKartApp() {
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col lg:w-full lg:max-w-5xl lg:mx-auto lg:px-4 lg:pt-3 lg:pb-10">
+      <div className="flex flex-1 flex-col pc:w-full pc:max-w-5xl pc:mx-auto pc:px-4 pc:pt-3 pc:pb-10">
       {errorBanner && (
         <div
           role="alert"
@@ -2273,7 +2274,7 @@ export default function HomeKartApp() {
       {tab === 'log' && (
         <main
           className={`flex-1 px-3 pt-3 ${
-            hasAddPanel ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4' : ''
+            hasAddPanel ? 'pc:grid pc:grid-cols-[minmax(0,1fr)_20rem] pc:items-start pc:gap-4' : ''
           }`}
         >
           <div className="min-w-0">
@@ -2688,7 +2689,7 @@ entryGroups.map((group) => (
         <div
           role="group"
           aria-label="Home view"
-          className="mx-3 mt-3 grid grid-cols-2 gap-1 lg:w-80 rounded-xl bg-ui-200 p-1"
+          className="mx-3 mt-3 grid grid-cols-2 gap-1 pc:w-80 rounded-xl bg-ui-200 p-1"
         >
           {homeViews.map((view) => (
             <button
@@ -2706,12 +2707,12 @@ entryGroups.map((group) => (
         </div>
       )}
       {onHome && shownView === 'list' && (
-        <main className="flex-1 px-3 pt-3 lg:w-full lg:max-w-3xl">
+        <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">
           <HomeList monthKey={monthKey} refreshCount={homeRefresh} apiFetch={apiFetch} />
         </main>
       )}
       {onHome && shownView === 'bills' && (
-        <main className="flex-1 px-3 pt-3 lg:w-full lg:max-w-3xl">{renderBills(null)}</main>
+        <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">{renderBills(null)}</main>
       )}
       {onHome && shownView === 'budget' && (
         <HomeDashboard
@@ -2734,7 +2735,7 @@ entryGroups.map((group) => (
       {tab === 'shop' && shoppingList(canAdd)}
 
       {tab === 'trends' && (
-        <main className="flex-1 px-3 pt-3 space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
+        <main className="flex-1 px-3 pt-3 space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
           <div className="space-y-3">
           {envKey === 'mine' && spouseTotal !== null && (
             <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
@@ -2930,7 +2931,7 @@ entryGroups.map((group) => (
       )}
 
       {tab === 'export' && (
-        <main className="flex-1 px-2.5 sm:px-3 pt-3 lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+        <main className="flex-1 px-2.5 sm:px-3 pt-3 pc:grid pc:grid-cols-[22rem_minmax(0,1fr)] pc:items-start pc:gap-6">
           <div>
           <div className="grid grid-cols-4 gap-1.5 bg-ui-200/80 p-1 rounded-xl mb-3">
             {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
@@ -3011,7 +3012,7 @@ entryGroups.map((group) => (
           {/* Kept narrow on a PC, so the picture still reads well on a phone. */}
           <div
             ref={exportCardRef}
-            className={`w-full lg:max-w-md rounded-2xl overflow-hidden ${t.outerCanvas}`}
+            className={`w-full pc:max-w-md rounded-2xl overflow-hidden ${t.outerCanvas}`}
           >
             <div className={t.card}>
               <div className={t.banner}>
@@ -3072,7 +3073,7 @@ entryGroups.map((group) => (
       </div>
 
       {deletedBackup && (
-        <div className="fixed bottom-24 left-1/2 lg:bottom-8 lg:left-[calc(50%+10rem)] -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
+        <div className="fixed bottom-24 left-1/2 pc:bottom-8 pc:left-[calc(50%+10rem)] -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
           <span className="text-xs truncate">
             Deleted <strong>{deletedBackup.entry.items}</strong>
           </span>
@@ -3092,7 +3093,7 @@ entryGroups.map((group) => (
           type="button"
           onClick={openQuickAdd}
           aria-label="Add expense"
-          className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] lg:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
+          className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
         >
           <Plus className="w-7 h-7" />
         </button>
@@ -3260,6 +3261,8 @@ entryGroups.map((group) => (
           onCancel={() => setShowPinModal(false)}
         />
       )}
+
+      <LayoutSwitch />
     </div>
   );
 }

@@ -471,7 +471,7 @@ export default function ShoppingList({
   return (
     <main
       className={`w-full flex-1 px-3 pt-3 text-ui-900 ${
-        hasPanel ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4' : ''
+        hasPanel ? 'pc:grid pc:grid-cols-[minmax(0,1fr)_20rem] pc:items-start pc:gap-4' : ''
       }`}
     >
       <div className="min-w-0">
@@ -774,7 +774,7 @@ export default function ShoppingList({
             })
           }
           aria-label="Add to buy"
-          className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] lg:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
+          className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
         >
           <Plus className="w-7 h-7" />
         </button>
