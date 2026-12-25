@@ -17,11 +17,22 @@ export interface ShoppingItem {
   text: string;
   added: string;
   list: string;
+  /** Where it is stored, which for a shared list can be with the other person. */
+  key: string;
+}
+
+export interface ShoppingListRow {
+  id: string;
+  name: string;
+  /** Unticked when finished, to use again. */
+  keep: boolean;
+  /** Shown to both people. Only the owner can change this. */
+  shared: boolean;
+  owner: EnvKey;
 }
 
 export interface ShoppingState {
-  /** `keep` lists are unticked when finished, to use again. */
-  lists: Array<{ id: string; name: string; keep: boolean }>;
+  lists: ShoppingListRow[];
   items: ShoppingItem[];
 }
 
@@ -54,23 +65,47 @@ export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
   const byAge = (a: { added: string; id: string }, b: { added: string; id: string }) =>
     a.added.localeCompare(b.added) || a.id.localeCompare(b.id);
 
-  const mainRow = rows.find(({ key }) => key === listKey(envKey, MAIN_LIST));
-  const main = { name: 'Main', keep: false, ...(mainRow ? JSON.parse(mainRow.value) : {}) };
-  const lists = rows
-    .filter(({ key, id }) => id !== MAIN_LIST && key === listKey(envKey, id))
-    .map(({ id, value }) => ({ id, ...JSON.parse(value) }))
+  const listRows = rows
+    .filter(({ key }) => key.startsWith(LIST_PREFIX))
+    .map(({ key, id, value }) => {
+      const owner: EnvKey = key === listKey('mine', id) ? 'mine' : 'spouse';
+      const { name, added, keep, shared } = JSON.parse(value);
+      return { id, name, added, keep: keep === true, shared: shared === true, owner };
+    });
+  const main = listRows.find((list) => list.id === MAIN_LIST && list.owner === envKey);
+  const others = listRows
+    .filter((list) => list.id !== MAIN_LIST && (list.owner === envKey || list.shared))
     .sort(byAge)
-    .map(({ id, name, keep }) => ({ id, name, keep: keep === true }));
-  const known = new Set(lists.map((list) => list.id));
-  const items = rows
-    .filter(({ key, id }) => itemKeys(envKey, id).includes(key))
-    .map(({ id, value }) => {
-      const { text, added, list } = JSON.parse(value);
+    .map(({ id, name, keep, shared, owner }) => ({ id, name, keep, shared, owner }));
+  const owners = new Map(others.map((list) => [list.id, list.owner]));
+
+  const items: ShoppingItem[] = [];
+  for (const { key, id, value } of rows) {
+    if (!key.startsWith(ITEM_PREFIX)) continue;
+    const { text, added, list } = JSON.parse(value);
+    const isOwn = itemKeys(envKey, id).includes(key);
+    if (isOwn) {
       // An item added just as its list was deleted moves to the main one.
-      return { id, text, added, list: known.has(list) ? list : MAIN_LIST };
-    })
-    .sort(byAge);
-  return { lists: [{ id: MAIN_LIST, name: main.name, keep: main.keep === true }, ...lists], items };
+      items.push({ id, text, added, list: owners.get(list) === envKey ? list : MAIN_LIST, key });
+    } else if (owners.has(list) && owners.get(list) !== envKey) {
+      items.push({ id, text, added, list, key });
+    }
+  }
+  items.sort(byAge);
+
+  return {
+    lists: [
+      {
+        id: MAIN_LIST,
+        name: main?.name ?? 'Main',
+        keep: main?.keep ?? false,
+        shared: false,
+        owner: envKey,
+      },
+      ...others,
+    ],
+    items,
+  };
 }
 
 /** Adds items to a list, skipping any already on it. */
@@ -83,7 +118,8 @@ export async function addShoppingItems(
   if (texts.length === 0) return { error: 'Nothing to add.', status: 400 };
 
   const { lists, items } = await readShopping(envKey);
-  if (!lists.some((other) => other.id === list)) {
+  const target = lists.find((other) => other.id === list);
+  if (!target) {
     return { error: 'That list was deleted.', status: 404 };
   }
   const known = new Set(
@@ -106,7 +142,7 @@ export async function addShoppingItems(
         added.map((text, i) => {
           const time = new Date(now + i).toISOString();
           return {
-            key: itemKeys(envKey, crypto.randomUUID())[0],
+            key: itemKeys(target.owner, crypto.randomUUID())[0],
             value: JSON.stringify({ text, added: time, list }),
             updated_at: time,
           };

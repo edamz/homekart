@@ -3,9 +3,7 @@ import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   addShoppingItems,
   denyShopping,
-  itemKeys,
   MAIN_LIST,
-  MAX_ITEMS,
   readShopping,
   shoppingFailed,
   UUID,
@@ -76,7 +74,7 @@ export async function PATCH(req: NextRequest) {
         value: JSON.stringify({ text, added: item.added, list: item.list }),
         updated_at: new Date().toISOString(),
       })
-      .in('key', itemKeys(envKey, id));
+      .eq('key', item.key);
     if (error) throw new Error(error.message);
     return NextResponse.json(await readShopping(envKey));
   } catch (err) {
@@ -95,11 +93,12 @@ export async function DELETE(req: NextRequest) {
   if (ids.length === 0) return NextResponse.json({ error: 'Nothing to remove.' }, { status: 400 });
 
   try {
-    const { error } = await getSupabaseAdmin()
-      .from('homekart_settings')
-      .delete()
-      .in('key', ids.slice(0, MAX_ITEMS).flatMap((id) => itemKeys(envKey, id)));
-    if (error) throw new Error(error.message);
+    const { items } = await readShopping(envKey);
+    const keys = items.filter((item) => ids.includes(item.id)).map((item) => item.key);
+    if (keys.length > 0) {
+      const { error } = await getSupabaseAdmin().from('homekart_settings').delete().in('key', keys);
+      if (error) throw new Error(error.message);
+    }
     return NextResponse.json(await readShopping(envKey));
   } catch (err) {
     return shoppingFailed(err);
