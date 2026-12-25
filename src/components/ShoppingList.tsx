@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import ShoppingAddSheet from '@/components/ShoppingAddSheet';
+import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
+import { plainItemName } from '@/lib/usual';
 import ShoppingListTabs, { type ShoppingListInfo } from '@/components/ShoppingListTabs';
 
 interface ShoppingItem {
@@ -110,6 +112,12 @@ export default function ShoppingList({
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
+  /** Items already shown, or null before the first load. */
+  const seenRef = useRef<Set<string> | null>(null);
+  /** Items that just arrived from either phone, which beat like a heart. */
+  const [arrived, setArrived] = useState<string[]>([]);
+  const addedHereRef = useRef(false);
+  const [usual, setUsual] = useState<{ name: string; days: number }[]>([]);
 
   const current = lists.find((list) => list.id === selected) ?? lists[0] ?? MAIN;
   const items = allItems.filter((item) => item.list === current.id);
@@ -124,6 +132,10 @@ export default function ShoppingList({
       const visible = next.items.filter((item) => !removed.has(item.id));
       store(keys.items, visible);
       setAllItems(visible);
+      const seen = seenRef.current;
+      const fresh = seen ? visible.filter((item) => !seen.has(item.id)).map((item) => item.id) : [];
+      seenRef.current = new Set([...(seen ?? []), ...visible.map((item) => item.id)]);
+      if (fresh.length > 0) setArrived((ids) => [...ids, ...fresh]);
       if (next.lists) {
         const finished = new Set(load<string>(keys.finished));
         const open = next.lists.filter(
@@ -209,7 +221,9 @@ export default function ShoppingList({
   }, [sync]);
 
   useEffect(() => {
-    setAllItems(load<ShoppingItem>(keys.items));
+    const savedItems = load<ShoppingItem>(keys.items);
+    setAllItems(savedItems);
+    if (savedItems.length > 0) seenRef.current = new Set(savedItems.map((item) => item.id));
     const savedLists = load<ShoppingListInfo>(keys.lists);
     if (savedLists.length > 0) setLists(savedLists);
     setSelected(load<string>(keys.selected)[0] ?? MAIN.id);
@@ -225,6 +239,28 @@ export default function ShoppingList({
     setPendingTicks(load<[string, boolean]>(keys.pendingTicks));
     refresh();
   }, [keys, refresh]);
+
+  // Waits for the add box to close, so the beat is seen.
+  useEffect(() => {
+    if (arrived.length === 0 || showAdd) return;
+    if (addedHereRef.current) revealRow(`buy-${arrived[arrived.length - 1]}`);
+    addedHereRef.current = false;
+    const timer = setTimeout(() => setArrived([]), HEARTBEAT_MS);
+    return () => clearTimeout(timer);
+  }, [arrived, showAdd]);
+
+  const loadUsual = useCallback(async () => {
+    try {
+      const res = await apiFetch(`/api/usual?env=${envKey}`, { cache: 'no-store' });
+      const json = await res.json();
+      if (res.ok && Array.isArray(json.usual)) setUsual(json.usual);
+    } catch {
+      // Only a suggestion, so nothing to report
+    }
+  }, [apiFetch, envKey]);
+  useEffect(() => {
+    if (canAdd) loadUsual();
+  }, [canAdd, loadUsual]);
 
   const refreshMs = current.shared ? SHARED_REFRESH_MS : REFRESH_MS;
   useEffect(() => {
@@ -283,9 +319,31 @@ export default function ShoppingList({
     }
   };
 
-  const add = async (texts: string[]): Promise<boolean> =>
-    texts.length > 0 &&
-    change('POST', { items: texts, list: current.id }, 'No connection, so that was not added.');
+  const add = async (texts: string[]): Promise<boolean> => {
+    if (texts.length === 0) return false;
+    addedHereRef.current = true;
+    const saved = await change(
+      'POST',
+      { items: texts, list: current.id },
+      'No connection, so that was not added.'
+    );
+    if (!saved) addedHereRef.current = false;
+    return saved;
+  };
+
+  const moveTo = async (listId: string) => {
+    if (!editing) return;
+    const { id, text } = editing;
+    const moved = await change(
+      'PATCH',
+      { id, text: text.trim() || items.find((item) => item.id === id)?.text, move_to: listId },
+      'No connection, so that was not moved.'
+    );
+    if (!moved) return;
+    // It arrives unticked, as it is still to buy there.
+    storePendingTicks(load<[string, boolean]>(keys.pendingTicks).filter(([other]) => other !== id));
+    setEditing(null);
+  };
 
   const startEdit = (item: ShoppingItem) => {
     // Focus during the tap, or iPhones won't open the keyboard.
@@ -375,6 +433,7 @@ export default function ShoppingList({
     setBusy(false);
     setError(message);
     if (message) return;
+    loadUsual();
     setTotal('');
     if (current.keep || isFinished(current.id)) finish(current.id);
     else remove(tickedItems.map((item) => item.id));
@@ -384,6 +443,8 @@ export default function ShoppingList({
   for (const item of allItems) counts[item.list] = (counts[item.list] ?? 0) + 1;
 
   const known = new Set(items.map((item) => item.text.toLowerCase()));
+  const onAnyList = new Set(allItems.map((item) => plainItemName(item.text).toLowerCase()));
+  const due = usual.filter(({ name }) => !onAnyList.has(name.toLowerCase()));
 
   return (
     <main className="w-full flex-1 px-3 pt-3 text-ui-900">
@@ -474,6 +535,25 @@ export default function ShoppingList({
                       Save
                     </button>
                   </form>
+                  {canAdd && lists.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
+                      <span className="text-xs text-ui-500">Move to</span>
+                      {lists
+                        .filter((list) => list.id !== current.id)
+                        .map((list) => (
+                          <button
+                            key={list.id}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => moveTo(list.id)}
+                            aria-label={`Move to ${list.name}`}
+                            className={`${ui.chip} disabled:opacity-50 text-xs font-medium px-2.5 py-1.5 rounded-full`}
+                          >
+                            {list.name}
+                          </button>
+                        ))}
+                    </div>
+                  )}
                 </li>
               );
             }
@@ -504,7 +584,13 @@ export default function ShoppingList({
               );
             }
             return (
-              <li key={item.id} className="flex items-start pr-1.5">
+              <li
+                key={item.id}
+                id={`buy-${item.id}`}
+                className={`flex items-start pr-1.5 ${
+                  !showAdd && arrived.includes(item.id) ? 'heartbeat [--beat:251_191_36]' : ''
+                }`}
+              >
                 <button
                   type="button"
                   role="checkbox"
@@ -623,6 +709,26 @@ export default function ShoppingList({
             </div>
           )}
         </form>
+      )}
+
+      {canAdd && due.length > 0 && (
+        <section className="mt-4 pr-16">
+          <h2 className="text-xs font-bold text-ui-600 mb-1.5">Usually buy by now</h2>
+          <div className="flex flex-wrap gap-1.5">
+            {due.map(({ name, days }) => (
+              <button
+                key={name}
+                type="button"
+                disabled={busy}
+                onClick={() => add([name])}
+                title={`About every ${days} days`}
+                className={`${ui.chip} disabled:opacity-50 text-xs font-medium px-2.5 py-1.5 rounded-full active:scale-95 transition`}
+              >
+                + {name}
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {canAdd && (

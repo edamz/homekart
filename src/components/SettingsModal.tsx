@@ -30,6 +30,8 @@ interface SettingsModalProps {
   setPinnedStaplesInput: (v: string) => void;
   trashedCount: number;
   onOpenTrash: () => void;
+  autoHideBinIcon: boolean;
+  onToggleAutoHideBin: () => void;
   exportTheme: ExportThemeKey;
   exportThemes: Record<ExportThemeKey, { name: string }>;
   onSelectTheme: (key: ExportThemeKey) => void;
@@ -66,6 +68,8 @@ export default function SettingsModal({
   setPinnedStaplesInput,
   trashedCount,
   onOpenTrash,
+  autoHideBinIcon,
+  onToggleAutoHideBin,
   exportTheme,
   exportThemes,
   onSelectTheme,
@@ -275,7 +279,27 @@ export default function SettingsModal({
         </div>
 
         <div className="pt-2 border-t border-ui-100 space-y-2.5">
-          <span className="block text-xs font-bold text-ui-700">Recycle Bin</span>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="block text-xs font-bold text-ui-700">Recycle Bin Icon</span>
+              <span className="text-[11px] text-ui-500">Auto-hide when empty</span>
+            </div>
+            <button
+              type="button"
+              onClick={onToggleAutoHideBin}
+              aria-pressed={autoHideBinIcon}
+              aria-label="Auto-hide Recycle Bin icon when empty"
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                autoHideBinIcon ? ui.toggleOn : 'bg-ui-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                  autoHideBinIcon ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
           <button
             type="button"
             onClick={onOpenTrash}

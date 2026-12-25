@@ -30,6 +30,8 @@ import {
   ShoppingBasket,
 } from 'lucide-react';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
+import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
+import { forgetEntries, loadSavedEntries, saveEntries } from '@/lib/saved-entries';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
@@ -376,11 +378,6 @@ function readAppLink(search: string): AppLink | null {
 
 /** How long to hold an entry to repeat it. */
 const HOLD_MS = 500;
-const KEYBOARD_CLOSE_MS = 400;
-/** Long enough for the heartbeat in globals.css to finish. */
-const HEARTBEAT_MS = 3000;
-/** Height at the bottom of the screen covered by the + button. */
-const ADD_BUTTON_SPACE = 88;
 
 function isRealDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00Z`);
@@ -428,6 +425,11 @@ export default function HomeKartApp() {
   const [savingEntry, setSavingEntry] = useState(false);
   const savingRef = useRef(false);
   const [loading, setLoading] = useState(true);
+  /** Whose entries, and for which month, are in `entries`. */
+  const [loadedFor, setLoadedFor] = useState('');
+  const [autoHideBinIcon, setAutoHideBinIcon] = useState(false);
+  /** Showing the saved copy while access is checked. */
+  const [showingSaved, setShowingSaved] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportTheme, setExportTheme] = useState<ExportThemeKey>('emerald');
   const [showExportIndex, setShowExportIndex] = useState<boolean>(true);
@@ -465,6 +467,9 @@ export default function HomeKartApp() {
   const holdPointRef = useRef({ x: 0, y: 0 });
   const [swipingId, setSwipingId] = useState<string | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<number>(0);
+  /** Entries left in a month their date doesn't match, so the app doesn't ask again. */
+  const [keptInMonth, setKeptInMonth] = useState<string[]>([]);
+  const [movingMisplaced, setMovingMisplaced] = useState(false);
   /** Entries just added, which beat like a heart for a moment. */
   const [addedIds, setAddedIds] = useState<string[]>([]);
   /** The entry being held down long enough to repeat it on release. */
@@ -526,10 +531,21 @@ export default function HomeKartApp() {
         setTab(link.tab);
         if (link.month) setMonthKey(link.month);
       }
+      const startMonth = link?.month ?? getMaldivesMonthKey();
+      const saved = loadSavedEntries<Entry>(startEnv, startMonth);
+      if (saved) {
+        setEntries(saved.entries);
+        setMonthlyBudget(saved.budget);
+        setLoadedFor(`${startEnv}:${startMonth}`);
+        setShowingSaved(true);
+      }
       // The To Buy icon keeps its address, so a reload stays on To Buy.
       if (link?.env) {
         window.history.replaceState(null, '', '/');
       }
+      setAutoHideBinIcon(localStorage.getItem('homekart_autohide_bin') === 'true');
+      const kept = JSON.parse(localStorage.getItem('homekart_kept_in_month') ?? '[]');
+      if (Array.isArray(kept)) setKeptInMonth(kept);
       const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
       if (savedTheme && EXPORT_THEMES[savedTheme]) {
         setExportTheme(savedTheme);
@@ -544,6 +560,18 @@ export default function HomeKartApp() {
     }
     checkAccess(startEnv);
   }, [checkAccess]);
+
+  useEffect(() => {
+    if (access !== 'checking') setShowingSaved(false);
+    if (access === 'pin' || access === 'passcode') forgetEntries('mine');
+    if (access === 'passcode') forgetEntries('spouse');
+  }, [access]);
+
+  useEffect(() => {
+    const isLoaded = loadedFor === `${envKey}:${monthKey}`;
+    if (access !== 'ready' || !isLoaded || monthKey !== getMaldivesMonthKey()) return;
+    saveEntries(envKey, { month: monthKey, entries, budget: monthlyBudget });
+  }, [access, loadedFor, envKey, monthKey, entries, monthlyBudget]);
 
   // Leave the offline screen by itself once the connection is back.
   useEffect(() => {
@@ -810,6 +838,7 @@ export default function HomeKartApp() {
         }));
         lastEntriesSigRef.current = getEntriesSignature(normalized);
         setEntries(normalized);
+        setLoadedFor(`${envKey}:${monthKey}`);
       }
     } catch (e) {
       console.error('Failed to fetch entries', e);
@@ -1065,18 +1094,17 @@ export default function HomeKartApp() {
     const [id] = ids;
     setAddedIds(ids);
     setTimeout(() => setAddedIds((current) => (current === ids ? [] : current)), HEARTBEAT_MS);
-    const scroll = () => {
-      window.scrollTo(0, 0);
-      const row = id ? document.getElementById(`entry-${id}`) : null;
-      if (row && row.getBoundingClientRect().bottom > window.innerHeight - ADD_BUTTON_SPACE) {
-        row.scrollIntoView({ block: 'center' });
-      }
-    };
-    (document.activeElement as HTMLElement | null)?.blur();
-    requestAnimationFrame(scroll);
-    // iPhones move the page once more as the keyboard closes. Touching the list stops this.
-    const again = setTimeout(scroll, KEYBOARD_CLOSE_MS);
-    window.addEventListener('touchstart', () => clearTimeout(again), { once: true });
+    revealRow(id ? `entry-${id}` : null, { fromTop: true });
+  };
+
+  const toggleAutoHideBin = () => {
+    const next = !autoHideBinIcon;
+    setAutoHideBinIcon(next);
+    try {
+      localStorage.setItem('homekart_autohide_bin', String(next));
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const cancelHold = () => {
@@ -1250,6 +1278,11 @@ export default function HomeKartApp() {
   const saveEdit = async (id: string) => {
     const num = parseFloat(editAmount);
     if (!editItems.trim() || isNaN(num)) return;
+    const original = [...entries, ...allEntries].find((entry) => entry.id === id);
+    if (!original) return;
+    // A new date in another month moves the entry there.
+    const isRedated = editDate && editDate !== original.entry_date;
+    const entryMonth = isRedated ? editDate.slice(0, 7) : original.month_key;
 
     try {
       const res = await apiFetch('/api/entries', {
@@ -1260,18 +1293,33 @@ export default function HomeKartApp() {
           items: editItems.trim(),
           amount: num,
           entry_date: editDate || null,
+          ...(isRedated ? { month_key: entryMonth } : {}),
         }),
       });
       if (res.ok) {
-        setEntries((prev) => {
-          const next = prev.map((item) =>
+        const applyEdit = (list: Entry[]) =>
+          list.map((item) =>
             item.id === id
-              ? { ...item, items: editItems.trim(), amount: num, entry_date: editDate || null }
+              ? {
+                  ...item,
+                  items: editItems.trim(),
+                  amount: num,
+                  entry_date: editDate || null,
+                  month_key: entryMonth,
+                }
               : item
           );
+        setAllEntries(applyEdit);
+        setEntries((prev) => {
+          const next = applyEdit(prev).filter((item) => item.month_key === monthKey);
           lastEntriesSigRef.current = getEntriesSignature(next);
           return next;
         });
+        if (entryMonth !== original.month_key) {
+          setDuplicateWarning(`Moved to ${formatMonthLabel(entryMonth)}.`);
+          // Also brings the entry in if it was moved to the month shown.
+          fetchEntries();
+        }
         setEditingId(null);
         fetchTrends(monthKey);
       } else {
@@ -1281,6 +1329,45 @@ export default function HomeKartApp() {
     } catch (err) {
       console.error('Edit failed', err);
       setErrorBanner('Could not save changes.');
+    }
+  };
+
+  /** Entries dated in a month other than the one they count in. */
+  const misplaced = entries.filter(
+    (entry) =>
+      entry.entry_date &&
+      !entry.entry_date.startsWith(entry.month_key) &&
+      !keptInMonth.includes(entry.id)
+  );
+
+  const moveMisplaced = async () => {
+    setMovingMisplaced(true);
+    try {
+      for (const entry of misplaced) {
+        const res = await apiFetch('/api/entries', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: entry.id, month_key: entry.entry_date?.slice(0, 7) }),
+        });
+        if (!res.ok) throw new Error('Move failed');
+      }
+    } catch (err) {
+      console.error('Moving entries failed', err);
+      setErrorBanner('Could not move every entry. Check your connection and try again.');
+    } finally {
+      setMovingMisplaced(false);
+      silentRefresh();
+      fetchTrends(monthKey);
+    }
+  };
+
+  const keepMisplaced = () => {
+    const next = [...keptInMonth, ...misplaced.map((entry) => entry.id)];
+    setKeptInMonth(next);
+    try {
+      localStorage.setItem('homekart_kept_in_month', JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
     }
   };
 
@@ -1576,6 +1663,7 @@ export default function HomeKartApp() {
     setDuplicateWarning(null);
     // Drop the other profile's data so it never shows under this one.
     setEntries([]);
+    setLoadedFor('');
     setAllEntries([]);
     setTrashedEntries([]);
     setTrendMonths([]);
@@ -1601,6 +1689,7 @@ export default function HomeKartApp() {
           body: JSON.stringify({ lock_mine: true }),
         });
         if (!res.ok) throw new Error('Lock failed');
+        forgetEntries('mine');
       } else {
         const res = await fetch('/api/auth', { cache: 'no-store' });
         const json = await res.json();
@@ -1694,7 +1783,7 @@ export default function HomeKartApp() {
     />
   );
 
-  if (access !== 'ready') {
+  if (access !== 'ready' && !(access === 'checking' && showingSaved)) {
     return (
       <div className="min-h-screen max-w-lg mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
         <h1 className="text-lg font-extrabold tracking-wider text-emerald-400">HOMEKART</h1>
@@ -1792,6 +1881,28 @@ export default function HomeKartApp() {
             >
               <RefreshCw className={`w-[18px] h-[18px] ${loading ? 'animate-spin' : ''}`} />
             </button>
+            {(!autoHideBinIcon || trashedEntries.length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  fetchTrash();
+                  setConfirmDeleteId(null);
+                  setConfirmEmptyTrash(false);
+                  setShowTrashModal(true);
+                }}
+                className="relative w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
+                title="Recycle Bin"
+              >
+                <Trash2 className="w-[18px] h-[18px]" />
+                {trashedEntries.length > 0 && (
+                  <span
+                    className={`absolute top-0.5 right-0 min-w-[15px] h-[15px] px-0.5 rounded-full ${ui.bar} text-slate-950 text-[10px] font-bold flex items-center justify-center leading-none`}
+                  >
+                    {trashedEntries.length}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -1981,6 +2092,34 @@ export default function HomeKartApp() {
             </div>
           )}
 
+          {misplaced.length > 0 && !editingId && (
+            <div className="mb-2 bg-amber-50 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/30 text-amber-900 dark:text-amber-300 text-xs px-3 py-2 rounded-lg">
+              <p>
+                Dated in another month, but counted in {formatMonthLabel(monthKey)}:
+              </p>
+              <ul className="mt-1 font-semibold">
+                {misplaced.map((entry) => (
+                  <li key={entry.id} className="break-words">
+                    {entry.items} {entry.amount.toLocaleString()} ({formatEntryDate(entry.entry_date)})
+                  </li>
+                ))}
+              </ul>
+              <div className="flex gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={moveMisplaced}
+                  disabled={movingMisplaced}
+                  className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-900 font-semibold disabled:opacity-50"
+                >
+                  Move to {misplaced.length === 1 ? 'its' : 'their'} own month
+                </button>
+                <button type="button" onClick={keepMisplaced} className="px-2 py-1.5 font-semibold">
+                  Leave here
+                </button>
+              </div>
+            </div>
+          )}
+
           {(entries.length > 0 || searchAllMonths) && (
             <div className="flex items-center gap-1.5 mb-2">
               <div className="relative flex-1 min-w-0">
@@ -2048,7 +2187,7 @@ export default function HomeKartApp() {
             </div>
           )}
 
-          {loading ? (
+          {loading && loadedFor !== `${envKey}:${monthKey}` ? (
             <div className="text-center py-12 text-xs text-ui-400">
               Loading entries...
             </div>
@@ -2727,6 +2866,8 @@ entryGroups.map((group) => (
           exportThemes={EXPORT_THEMES}
           onSelectTheme={handleSelectTheme}
           push={push}
+          autoHideBinIcon={autoHideBinIcon}
+          onToggleAutoHideBin={toggleAutoHideBin}
           apiFetch={apiFetch}
           onRestored={() => {
             fetchEntries();
