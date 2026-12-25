@@ -1,7 +1,7 @@
 import { after, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
 import { notifyMine } from '@/lib/push';
-import { parseEnvKey } from '@/lib/shortcut-auth';
+import { denyShortcut, parseEnvKey } from '@/lib/shortcut-auth';
 import {
   getMaldivesDateKey,
   getMaldivesMonthKey,
@@ -16,16 +16,8 @@ async function saveEntry(
   monthKeyParam?: string | null,
   env?: string | null
 ) {
-  const expectedSecret = process.env.SHORTCUT_API_SECRET;
-  if (expectedSecret && secret !== expectedSecret) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  if (!expectedSecret && process.env.HOMEKART_PASSCODE?.trim()) {
-    return NextResponse.json(
-      { error: 'Set SHORTCUT_API_SECRET to use Shortcuts when a passcode is on.' },
-      { status: 401 }
-    );
-  }
+  const denied = denyShortcut(secret);
+  if (denied) return denied;
 
   if (!rawEntry || typeof rawEntry !== 'string') {
     return NextResponse.json({ error: 'Missing entry text' }, { status: 400 });

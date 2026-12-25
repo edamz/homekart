@@ -1,4 +1,19 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+
+/** Key check for the addresses that iPhone Shortcuts call. */
+export function denyShortcut(secret: string | null): NextResponse | null {
+  const expected = process.env.SHORTCUT_API_SECRET;
+  if (expected && secret !== expected) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!expected && process.env.HOMEKART_PASSCODE?.trim()) {
+    return NextResponse.json(
+      { error: 'Set SHORTCUT_API_SECRET to use Shortcuts when a passcode is on.' },
+      { status: 401 }
+    );
+  }
+  return null;
+}
 
 export function hasValidApiKey(req: NextRequest): boolean {
   const expected = process.env.HOMEKART_API_KEY;
