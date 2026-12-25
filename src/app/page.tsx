@@ -376,6 +376,11 @@ function readAppLink(search: string): AppLink | null {
 
 /** How long to hold an entry to repeat it. */
 const HOLD_MS = 500;
+const KEYBOARD_CLOSE_MS = 400;
+/** Long enough for the heartbeat in globals.css to finish. */
+const HEARTBEAT_MS = 3000;
+/** Height at the bottom of the screen covered by the + button. */
+const ADD_BUTTON_SPACE = 88;
 
 function isRealDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00Z`);
@@ -460,6 +465,8 @@ export default function HomeKartApp() {
   const holdPointRef = useRef({ x: 0, y: 0 });
   const [swipingId, setSwipingId] = useState<string | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<number>(0);
+  /** Entries just added, which beat like a heart for a moment. */
+  const [addedIds, setAddedIds] = useState<string[]>([]);
   /** The entry being held down long enough to repeat it on release. */
   const [heldId, setHeldId] = useState<string | null>(null);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1053,6 +1060,25 @@ export default function HomeKartApp() {
     quickInputRef.current?.setSelectionRange(entry.items.length + 1, text.length);
   };
 
+  /** Goes to the top of the list, or down to the new entry if it can't be seen from there. */
+  const showAdded = (...ids: string[]) => {
+    const [id] = ids;
+    setAddedIds(ids);
+    setTimeout(() => setAddedIds((current) => (current === ids ? [] : current)), HEARTBEAT_MS);
+    const scroll = () => {
+      window.scrollTo(0, 0);
+      const row = id ? document.getElementById(`entry-${id}`) : null;
+      if (row && row.getBoundingClientRect().bottom > window.innerHeight - ADD_BUTTON_SPACE) {
+        row.scrollIntoView({ block: 'center' });
+      }
+    };
+    (document.activeElement as HTMLElement | null)?.blur();
+    requestAnimationFrame(scroll);
+    // iPhones move the page once more as the keyboard closes. Touching the list stops this.
+    const again = setTimeout(scroll, KEYBOARD_CLOSE_MS);
+    window.addEventListener('touchstart', () => clearTimeout(again), { once: true });
+  };
+
   const cancelHold = () => {
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     holdTimerRef.current = null;
@@ -1132,6 +1158,7 @@ export default function HomeKartApp() {
     if (!message) {
       setQuickInput('');
       setShowQuickAdd(false);
+      showAdded(newEntry.id);
     }
   };
 
@@ -1202,6 +1229,7 @@ export default function HomeKartApp() {
         );
       } else {
         setShowPasteModal(false);
+        showAdded(...json.entries.map((row: Entry) => row.id));
       }
     } catch (err) {
       console.error('Bulk paste failed', err);
@@ -2058,7 +2086,7 @@ entryGroups.map((group) => (
                     return (
                       <React.Fragment key={entry.id}>
 
-                        <div className="relative overflow-hidden">
+                        <div id={`entry-${entry.id}`} className="relative overflow-hidden">
                           {swipingId === entry.id && swipeOffset < 0 && (
                             <div className={`absolute inset-y-0 right-0 flex items-center justify-end pr-4 text-white text-xs font-bold w-full pointer-events-none transition-colors ${
                               swipingId === entry.id && swipeOffset <= -75 ? 'bg-rose-700' : 'bg-rose-600'
@@ -2150,7 +2178,7 @@ entryGroups.map((group) => (
                               editingId === entry.id
                                 ? `${ui.activeBgSoft} py-2.5`
                                 : `${heldId === entry.id ? 'bg-ui-100' : 'bg-ui-0'} py-1.5 select-none sm:select-auto [-webkit-touch-callout:none]`
-                            }`}
+                            } ${addedIds.includes(entry.id) ? `heartbeat ${envKey === 'mine' ? '[--beat:16_185_129]' : '[--beat:139_92_246]'}` : ''}`}
                           >
                           {editingId === entry.id ? (
                             <div className="min-w-0 flex-1 flex flex-col gap-2">
