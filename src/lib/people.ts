@@ -6,6 +6,18 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 // and the household passcode and Adam's PIN work as they always have.
 export const PERSON_PREFIX = 'person:';
 
+/** An extra list with its own entries, To Buy and monthly amount. */
+export interface SeparateBudget {
+  id: EnvKey;
+  name: string;
+  color: PersonColor;
+  sharedWith: EnvKey[];
+  /** Put away by its owner. Its entries are kept. */
+  removed?: boolean;
+  /** Names it had before, so older backups can still be restored. */
+  pastNames?: string[];
+}
+
 export interface Person {
   id: EnvKey;
   name: string;
@@ -17,6 +29,9 @@ export interface Person {
   active: boolean;
   /** People who may open and change this person's list. */
   sharedWith: EnvKey[];
+  /** Beta: may make separate budgets. Turning it off keeps the ones they have. */
+  betaBudgets?: boolean;
+  budgets?: SeparateBudget[];
   salt: string;
   codeHash: string;
   /** Signed in with a starter code, so they must choose their own before anything else. */
@@ -73,7 +88,34 @@ export function hashKey(key: string): string {
 
 export function canOpen(person: Person, envKey: EnvKey, people: Person[]): boolean {
   if (person.id === envKey) return true;
+  const budget = findBudget(envKey, people);
+  if (budget) {
+    return (
+      !budget.removed && (budget.owner.id === person.id || budget.sharedWith.includes(person.id))
+    );
+  }
   return people.find((other) => other.id === envKey)?.sharedWith.includes(person.id) ?? false;
+}
+
+export function findBudget(
+  envKey: EnvKey,
+  people: Person[]
+): (SeparateBudget & { owner: Person }) | null {
+  for (const owner of people) {
+    const budget = owner.budgets?.find((other) => other.id === envKey);
+    if (budget) return { ...budget, owner };
+  }
+  return null;
+}
+
+/** Every list in use, separate budgets included. */
+export function activeLists(people: Person[]): EnvKey[] {
+  return people
+    .filter((person) => person.active)
+    .flatMap((person) => [
+      person.id,
+      ...(person.budgets ?? []).filter((budget) => !budget.removed).map((budget) => budget.id),
+    ]);
 }
 
 /** Changes one person, unless someone else changed them at the same moment. */
@@ -108,6 +150,18 @@ export async function updatePerson(
 export function listName(envKey: EnvKey, people: Person[]): string {
   const person = people.find((other) => other.id === envKey);
   if (person) return person.name;
+  const budget = findBudget(envKey, people);
+  if (budget) return budget.name;
   if (envKey === 'mine') return 'Adam';
   return envKey === 'spouse' ? 'Amee' : envKey;
+}
+
+/**
+ * Names a list can have in a backup file, the current one first. Two people can
+ * each have a budget called Holiday, so budgets are written as "Adam / Holiday".
+ */
+export function backupNames(envKey: EnvKey, people: Person[]): string[] {
+  const budget = findBudget(envKey, people);
+  if (!budget) return [listName(envKey, people)];
+  return [budget.name, ...(budget.pastNames ?? [])].map((name) => `${budget.owner.name} / ${name}`);
 }

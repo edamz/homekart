@@ -1,4 +1,7 @@
-/** Whose list. 'mine' is Adam's and 'spouse' Amee's; anyone added later gets a random id. */
+/**
+ * Which list. 'mine' is Adam's and 'spouse' Amee's. Anyone added later, and each
+ * separate budget, gets a random id.
+ */
 export type EnvKey = string;
 
 export const ROLES = ['admin', 'manager', 'member', 'separate'] as const;
@@ -12,11 +15,17 @@ export interface OpenList {
   id: EnvKey;
   name: string;
   color: PersonColor;
+  /** Set for a separate budget, with the name of who made it. */
+  budget_of?: string;
+  /** Whether the person signed in made it. */
+  own?: boolean;
 }
 
 export interface Me extends OpenList {
   role: Role;
   can_record: boolean;
+  /** Beta: may make separate budgets. */
+  can_create_budgets: boolean;
 }
 
 /** Adam and Amee share To Buy lists with each other. Nobody else has a partner. */

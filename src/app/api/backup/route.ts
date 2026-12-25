@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, requireApp, requireList, safeEqual } from '@/lib/access';
-import { listName } from '@/lib/people';
+import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
 
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
   let name = '';
   try {
     const people = await getPeople(req);
-    if (envKey) name = `${listName(envKey, people).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-`;
+    if (envKey) name = `${backupNames(envKey, people)[0].toLowerCase().replace(/[^a-z0-9]+/g, '-')}-`;
     const supabase = getSupabaseAdmin();
     for (let from = 0; ; from += PAGE_SIZE) {
       let query = supabase
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
       for (const row of data ?? []) {
         lines.push(
           [
-            listName(row.env_key, people),
+            backupNames(row.env_key, people)[0],
             row.month_key,
             row.entry_date,
             row.items,

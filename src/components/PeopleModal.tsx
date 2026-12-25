@@ -15,6 +15,7 @@ interface PersonRow {
   role: Role;
   can_record: boolean;
   active: boolean;
+  beta_budgets: boolean;
   waiting: boolean;
 }
 
@@ -34,7 +35,7 @@ const ROLE_ORDER = Object.keys(ROLE_INFO) as Role[];
 export async function postPeople(
   apiFetch: ApiFetch,
   body: Record<string, unknown>
-): Promise<{ error?: string; codes?: StarterCode[]; key?: string; shared_with?: string[] }> {
+): Promise<{ error?: string; codes?: StarterCode[]; key?: string; id?: string }> {
   try {
     const res = await apiFetch('/api/people', {
       method: 'POST',
@@ -175,7 +176,7 @@ function SetUp({
   return (
     <form onSubmit={submit} className="space-y-3">
       <ul className="text-xs text-ui-600 space-y-1.5 list-disc pl-4">
-        <li>Adam, Amee, Kudey and Amaany each sign in with their own code, once per phone.</li>
+        <li>Adam, Amee and Kudey each sign in with their own code, once per phone. You can add more people after.</li>
         <li>Everyone&apos;s list is private unless they share it.</li>
         <li>This replaces the household passcode and Adam&apos;s PIN.</li>
         <li>Every phone will ask to sign in, so do this when Amee can be reached.</li>
@@ -332,8 +333,7 @@ export default function PeopleModal({
                   <li key={person.id}>
                     <button
                       type="button"
-                      disabled={isMe}
-                      aria-expanded={isMe ? undefined : open}
+                      aria-expanded={open}
                       onClick={() => {
                         setOpenId(open ? null : person.id);
                         setResetId(null);
@@ -351,13 +351,23 @@ export default function PeopleModal({
                       <span className="text-xs font-semibold text-ui-600">
                         {ROLE_INFO[person.role].label}
                       </span>
-                      {!isMe && (
-                        <ChevronDown
-                          className={`w-4 h-4 text-ui-400 transition ${open ? 'rotate-180' : ''}`}
-                        />
-                      )}
+                      <ChevronDown
+                        className={`w-4 h-4 text-ui-400 transition ${open ? 'rotate-180' : ''}`}
+                      />
                     </button>
                     {open && (
+                      <div className="px-3 pb-3">
+                        <Switch
+                          on={person.beta_budgets}
+                          label="Separate budgets (beta)"
+                          about="Can make extra budgets. Off keeps the ones they have."
+                          onChange={(on) =>
+                            change({ action: 'beta_budgets', id: person.id, on })
+                          }
+                        />
+                      </div>
+                    )}
+                    {open && !isMe && (
                       <div className="px-3 pb-3 space-y-3">
                         <RolePicker
                           label={`Role for ${person.name}`}

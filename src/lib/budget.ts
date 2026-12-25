@@ -1,4 +1,4 @@
-import { readPeople } from '@/lib/people';
+import { findBudget, readPeople } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { notifyEnv } from '@/lib/push';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
@@ -81,15 +81,13 @@ async function readBudget(envKey: EnvKey): Promise<number> {
   return Number(data?.value ?? 0);
 }
 
-/** Budget alerts were only for Adam before personal sign-ins. */
-async function hasBudgetAlerts(envKey: EnvKey): Promise<boolean> {
-  return envKey === 'mine' || (await readPeople()).length > 0;
-}
-
 /** Tells a list's owner once per month at 80% and once when over. Never throws. */
 export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise<void> {
   try {
-    if (!(await hasBudgetAlerts(envKey))) return;
+    const people = await readPeople();
+    // Without personal sign-ins these are only for Adam.
+    if (envKey !== 'mine' && people.length === 0) return;
+    const separate = findBudget(envKey, people);
     const budget = await readBudget(envKey);
     if (!(budget > 0)) return;
     const monthKey = getMaldivesMonthKey();
@@ -108,9 +106,9 @@ export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise
     await notifyEnv(
       envKey,
       level === 2
-        ? { title: 'Over your monthly budget', body: `${spent}, ${gap} over.` }
+        ? { title: separate ? `Over the ${separate.name} budget` : 'Over your monthly budget', body: `${spent}, ${gap} over.` }
         : {
-            title: `${Math.floor((total / budget) * 100)}% of your budget used`,
+            title: `${Math.floor((total / budget) * 100)}% of ${separate ? `the ${separate.name}` : 'your'} budget used`,
             body: `${spent}, ${gap} left.`,
           },
       origin

@@ -35,6 +35,7 @@ import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
+import ListPicker from '@/components/ListPicker';
 import PeopleModal from '@/components/PeopleModal';
 import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
 import type { EnvKey, Me, OpenList } from '@/lib/people-types';
@@ -355,6 +356,7 @@ export default function HomeKartApp() {
   const [me, setMe] = useState<Me | null>(null);
   const [lists, setLists] = useState<OpenList[]>(HOUSEHOLD_LISTS);
   const [showPeople, setShowPeople] = useState(false);
+  const [showLists, setShowLists] = useState(false);
   const [showChangeCode, setShowChangeCode] = useState(false);
   const [isMineShared, setIsMineShared] = useState<boolean>(false);
   const [access, setAccess] = useState<Access>('checking');
@@ -475,8 +477,8 @@ export default function HomeKartApp() {
   }, []);
 
   const checkAccess = useCallback(
-    async (env: EnvKey) => {
-      setAccess('checking');
+    async (env: EnvKey, quiet = false) => {
+      if (!quiet) setAccess('checking');
       try {
         const res = await fetch('/api/auth', { cache: 'no-store' });
         const json = await res.json();
@@ -511,7 +513,7 @@ export default function HomeKartApp() {
         else if (env === 'mine' && json.mine_locked) setAccess('pin');
         else setAccess('ready');
       } catch {
-        setAccess('error');
+        if (!quiet) setAccess('error');
       }
     },
     [applyEnvSwitch]
@@ -1692,6 +1694,10 @@ export default function HomeKartApp() {
   const ui = { name: currentList.name, ...THEMES[currentList.color] };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
   const canAdd = me?.can_record !== false;
+  // Two lists switch with one tap. More than that need a menu.
+  const hasPicker =
+    me !== null &&
+    (me.can_create_budgets || lists.length > 2 || lists.some((list) => list.budget_of));
 
   const handleSwitchEnv = async (next: EnvKey) => {
     if (next === envKey) return;
@@ -1903,10 +1909,10 @@ export default function HomeKartApp() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <h1 className={`text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
-            {lists.length > 1 ? (
+            {lists.length > 1 || hasPicker ? (
               <button
                 type="button"
-                onClick={() => handleSwitchEnv(nextList.id)}
+                onClick={() => (hasPicker ? setShowLists(true) : handleSwitchEnv(nextList.id))}
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${ui.pill}`}
                 title={`Switch list (${lists.map((list) => list.name).join(' / ')})`}
               >
@@ -2955,7 +2961,32 @@ entryGroups.map((group) => (
             setShowPeople(false);
             checkAccess(envKey);
           }}
-          onClose={() => setShowPeople(false)}
+          onClose={() => {
+            setShowPeople(false);
+            // An admin may have turned something on for themselves.
+            if (me) checkAccess(envKey, true);
+          }}
+        />
+      )}
+
+      {showLists && me && (
+        <ListPicker
+          me={me}
+          lists={lists}
+          envKey={envKey}
+          apiFetch={apiFetch}
+          onOpen={(id) => {
+            setShowLists(false);
+            handleSwitchEnv(id);
+          }}
+          onChanged={async (openId) => {
+            await checkAccess(envKey, true);
+            if (openId) {
+              setShowLists(false);
+              applyEnvSwitch(openId);
+            }
+          }}
+          onClose={() => setShowLists(false)}
         />
       )}
 

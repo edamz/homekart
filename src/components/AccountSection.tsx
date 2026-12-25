@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { KeyRound, LogOut, Users } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
 import { DOTS } from '@/lib/themes';
+import { listLabel } from '@/components/ListPicker';
 import type { EnvKey, Me, OpenList, PersonColor } from '@/lib/people-types';
 
 interface AccountSectionProps {
@@ -32,11 +33,13 @@ export default function AccountSection({
   onSignOut,
 }: AccountSectionProps) {
   const [others, setOthers] = useState<Array<{ id: string; name: string; color: PersonColor }>>([]);
-  const [sharedWith, setSharedWith] = useState<string[]>([]);
+  const [sharedWith, setSharedWith] = useState<Record<string, string[]>>({});
   const [hasKey, setHasKey] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [confirmKey, setConfirmKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const current = lists.find((list) => list.id === envKey);
 
   useEffect(() => {
     apiFetch('/api/people', { cache: 'no-store' })
@@ -57,9 +60,14 @@ export default function AccountSection({
 
   const share = async (id: string, on: boolean) => {
     setError(null);
-    const result = await postPeople(apiFetch, { action: 'share', id, on });
+    const result = await postPeople(apiFetch, { action: 'share', list: envKey, id, on });
     if (result.error) setError(result.error);
-    else setSharedWith(result.shared_with ?? []);
+    else {
+      setSharedWith((all) => ({
+        ...all,
+        [envKey]: [...(all[envKey] ?? []).filter((other) => other !== id), ...(on ? [id] : [])],
+      }));
+    }
   };
 
   const makeKey = async () => {
@@ -97,22 +105,22 @@ export default function AccountSection({
                 }`}
               >
                 <span className={`w-2 h-2 rounded-full ${DOTS[list.color]}`} />
-                {list.name}
+                {listLabel(list)}
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {others.length > 0 && (
+      {others.length > 0 && current?.own && (
         <div>
-          <span className="block text-xs font-bold text-ui-700">Share my list with</span>
+          <span className="block text-xs font-bold text-ui-700">{current.budget_of ? `Share ${current.name} with` : 'Share my list with'}</span>
           <p className="text-[11px] text-ui-500 mb-1.5">
             They can see and change everything in it, including To Buy and past months.
           </p>
           <div className="flex flex-wrap gap-1.5">
             {others.map((person) => {
-              const on = sharedWith.includes(person.id);
+              const on = (sharedWith[envKey] ?? []).includes(person.id);
               return (
                 <button
                   key={person.id}
@@ -140,7 +148,7 @@ export default function AccountSection({
         {newKey ? (
           <>
             <p className="text-[11px] text-ui-500 mb-1">
-              Copy it now, it won&apos;t be shown again. It only adds to your list.
+              Copy it now, it won&apos;t be shown again. It only adds to your own list, not a separate budget.
             </p>
             <code className="block select-all break-all rounded-lg bg-ui-100 p-2 text-[11px] text-ui-900">
               {newKey}

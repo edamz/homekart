@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, requireApp, requireList } from '@/lib/access';
-import { listName } from '@/lib/people';
+import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
@@ -78,8 +78,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "This isn't a HomeKart backup file." }, { status: 400 });
   }
 
-  const name = listName(envKey, await getPeople(req));
-  const mine = lines.filter((cells) => cells[0] === name);
+  const names = backupNames(envKey, await getPeople(req));
+  const mine = lines.filter((cells) => names.includes(cells[0]));
   const entries = mine.map(toEntry).filter((entry) => entry !== null);
   const unreadable = mine.length - entries.length;
 

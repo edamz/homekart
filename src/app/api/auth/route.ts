@@ -17,6 +17,7 @@ import {
   safeEqual,
 } from '@/lib/access';
 import { canOpen, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
+import type { OpenList } from '@/lib/people-types';
 import { removeSubscription } from '@/lib/push';
 
 export const dynamic = 'force-dynamic';
@@ -27,10 +28,19 @@ const MIN_RECOVERY_LENGTH = 16;
 async function describeSession(req: NextRequest, people: Person[]): Promise<NextResponse> {
   const person = await getPerson(req);
   if (!person) return NextResponse.json({ signin_required: true });
-  const lists = people
-    .filter((other) => canOpen(person, other.id, people))
-    .sort((a, b) => Number(b.id === person.id) - Number(a.id === person.id))
-    .map(({ id, name, color }) => ({ id, name, color }));
+  const lists: OpenList[] = people
+    .flatMap((owner) => [
+      { id: owner.id, name: owner.name, color: owner.color, own: owner.id === person.id },
+      ...(owner.budgets ?? []).map(({ id, name, color }) => ({
+        id,
+        name,
+        color,
+        own: owner.id === person.id,
+        budget_of: owner.name,
+      })),
+    ])
+    .filter((list) => canOpen(person, list.id, people))
+    .sort((a, b) => Number(b.own) - Number(a.own));
   const res = NextResponse.json({
     me: {
       id: person.id,
@@ -38,6 +48,7 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
       color: person.color,
       role: person.role,
       can_record: person.canRecord,
+      can_create_budgets: person.betaBudgets === true && person.canRecord,
     },
     must_change: person.mustChange === true,
     lists,
@@ -142,7 +153,11 @@ export async function POST(req: NextRequest) {
       const person = await getPerson(req);
       if (body?.sign_out === true) {
         if (person && typeof body.endpoint === 'string') {
-          for (const { id } of people) await removeSubscription(id, body.endpoint);
+          const lists = people.flatMap(({ id, budgets = [] }) => [
+            id,
+            ...budgets.map((budget) => budget.id),
+          ]);
+          await Promise.all(lists.map((id) => removeSubscription(id, body.endpoint)));
         }
         const res = NextResponse.json({ ok: true });
         clearPersonCookie(res);
