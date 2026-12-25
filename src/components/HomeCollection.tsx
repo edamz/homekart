@@ -11,6 +11,9 @@ const smallButton =
 const saveButton =
   'flex-1 py-2 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold';
 
+const payButton =
+  'w-24 shrink-0 h-9 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1 transition active:scale-95 disabled:opacity-50';
+
 export type ChangePlan = (body: Record<string, unknown>) => Promise<boolean>;
 
 /** Sets what one person may spend. */
@@ -73,7 +76,7 @@ interface HomeCollectionProps {
   onChange: ChangePlan;
 }
 
-/** The money each share puts in this month, ticked once it is paid. */
+/** The money each share puts in this month, marked once it is paid. */
 export default function HomeCollection({
   shares,
   given,
@@ -191,44 +194,57 @@ export default function HomeCollection({
       </div>
       {carriedFrom && (
         <p className="text-[11px] text-ui-500">
-          Same amounts as {carriedFrom}. Nothing is ticked yet.
+          Same amounts as {carriedFrom}. Nobody is marked paid yet.
         </p>
       )}
 
       <ul className="mt-1.5 divide-y divide-ui-100">
         {shares.map((share) => (
           <li key={share.id}>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={share.paid}
-                aria-label={`${share.name} paid`}
-                disabled={!canEdit || busy || share.amount <= 0}
-                onClick={() => onChange({ action: 'paid', id: share.id, paid: !share.paid })}
-                className="flex-1 min-w-0 flex items-center gap-2.5 py-2.5 text-left"
-              >
+            <div className="flex items-center gap-2 py-1.5">
+              <span className="flex-1 min-w-0 truncate text-sm text-ui-800">{share.name}</span>
+              {share.amount > 0 && (
+                <span className="text-sm font-bold text-ui-900 tabular-nums">
+                  {share.amount.toLocaleString()}
+                </span>
+              )}
+              {!canEdit ? (
                 <span
-                  className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                    share.paid ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-ui-300'
+                  className={`w-24 shrink-0 text-right text-xs font-semibold ${
+                    share.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
                   }`}
                 >
-                  {share.paid && <Check className="w-3 h-3" strokeWidth={3} />}
+                  {share.paid ? 'Paid' : share.amount > 0 ? 'Not paid yet' : 'No amount yet'}
                 </span>
-                <span className="flex-1 min-w-0 truncate text-sm text-ui-800">{share.name}</span>
-                <span className="text-right">
-                  <span className="block text-sm font-bold text-ui-900 tabular-nums">
-                    {share.amount > 0 ? share.amount.toLocaleString() : '–'}
-                  </span>
-                  <span
-                    className={`block text-[11px] ${
-                      share.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
-                    }`}
-                  >
-                    {share.paid ? 'Paid in' : share.amount > 0 ? 'Not paid yet' : 'No amount yet'}
-                  </span>
-                </span>
-              </button>
+              ) : share.amount > 0 ? (
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={share.paid}
+                  aria-label={`${share.name} paid`}
+                  title={share.paid ? 'Undo' : undefined}
+                  disabled={busy}
+                  onClick={() => onChange({ action: 'paid', id: share.id, paid: !share.paid })}
+                  className={`${payButton} ${
+                    share.paid
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-emerald-600 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/60'
+                  }`}
+                >
+                  {share.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                  {share.paid ? 'Paid' : 'Mark paid'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Set ${share.name}'s amount`}
+                  disabled={busy}
+                  onClick={() => openForm(share)}
+                  className={`${payButton} border-ui-300 text-ui-700 hover:bg-ui-50`}
+                >
+                  Set amount
+                </button>
+              )}
               {canEdit && (
                 <button
                   type="button"
