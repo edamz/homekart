@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Circle, CircleAlert, CircleCheck, Plus } from 'lucide-react';
+import { Circle, CircleAlert, CircleCheck, CircleDashed, Plus } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
-import { billCost, dueDate, isOverdue } from '@/lib/bill-dates';
+import { billCost, dueDate, isOverdue, isToPay } from '@/lib/bill-dates';
 import { getMaldivesDateKey } from '@/lib/supabase';
 import type { Bill, BillsAccess, PaidMonth } from '@/lib/people-types';
 
@@ -24,9 +24,11 @@ function shortDay(dateKey: string): string {
   });
 }
 
-function shortMonth(monthKey: string): string {
+/** With the year when it isn't the year being shown. */
+function shortMonth(monthKey: string, shownMonth: string): string {
   return new Date(`${monthKey}-01T00:00:00Z`).toLocaleDateString('en-GB', {
     month: 'short',
+    ...(monthKey.slice(0, 4) === shownMonth.slice(0, 4) ? {} : { year: '2-digit' }),
     timeZone: 'UTC',
   });
 }
@@ -58,10 +60,11 @@ interface BillsData {
   access: BillsAccess;
   bills: Bill[];
   unpaid_before: string[];
-  past: PaidMonth[];
+  /** Earlier payments, by bill id. */
+  past: Record<string, PaidMonth[]>;
 }
 
-/** Bills that repeat each month and are paid from the home budget, one tab each. */
+/** Bills paid from the home budget, one tab each. */
 export default function HomeBills({
   monthKey,
   refreshCount,
@@ -79,6 +82,7 @@ export default function HomeBills({
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [dueDay, setDueDay] = useState('');
+  const [occasional, setOccasional] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   /** Goes up with each change, so an older answer can't bring back old figures. */
   const changesRef = useRef(0);
@@ -124,6 +128,7 @@ export default function HomeBills({
     setName(bill?.name ?? '');
     setAmount(String(bill?.amount ?? ''));
     setDueDay(String(bill?.due_day ?? ''));
+    setOccasional(bill?.occasional ?? false);
     setConfirmRemove(false);
     setSaveError(null);
   };
@@ -167,14 +172,15 @@ export default function HomeBills({
   const isLate = (bill: Bill) => isOverdue(monthKey, bill, today);
   const paidCount = bills.filter((bill) => bill.paid).length;
   const total = round(bills.reduce((sum, other) => sum + billCost(other), 0));
-  const uncounted = bills.filter((other) => !other.paid && other.amount === null);
+  const uncounted = bills.filter((other) => isToPay(other) && other.amount === null);
+  // One that comes every few months isn't waiting to be paid.
+  const dueCount = bills.filter((other) => other.paid || isToPay(other)).length;
+  const firstMisc = bills.find((other) => other.occasional)?.id;
   const lateCount = bills.filter(isLate).length;
   const adding = canManage && editing && picked === NEW;
   const bill = adding
     ? undefined
-    : (bills.find((other) => other.id === picked) ??
-      bills.find((other) => !other.paid) ??
-      bills[0]);
+    : (bills.find((other) => other.id === picked) ?? bills.find(isToPay) ?? bills[0]);
   const changing = canManage && editing && bill !== undefined && bill.id === picked;
 
   const errorText = saveError && (
@@ -192,7 +198,7 @@ export default function HomeBills({
 
   /** What would be left if the form were saved. */
   const leftAfterSaving = (id?: string): number | null => {
-    if (leftForBills === null || !(Number(amount) > 0)) return null;
+    if (leftForBills === null || occasional || !(Number(amount) > 0)) return null;
     const old = bills.find((other) => other.id === id);
     if (old?.paid) return null;
     return round(leftForBills - total + (old ? billCost(old) : 0) - Number(amount));
@@ -208,7 +214,14 @@ export default function HomeBills({
         className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
-          change({ action: 'save', ...(id ? { id } : {}), name, amount, due_day: dueDay });
+          change({
+            action: 'save',
+            ...(id ? { id } : {}),
+            name,
+            amount,
+            due_day: dueDay,
+            occasional,
+          });
         }}
       >
         <label className="block text-xs font-semibold text-ui-600">
@@ -242,6 +255,25 @@ export default function HomeBills({
             ))}
           </div>
         )}
+        <div
+          role="group"
+          aria-label="How often"
+          className="grid grid-cols-2 gap-1 rounded-xl bg-ui-100 p-1"
+        >
+          {[false, true].map((every) => (
+            <button
+              key={String(every)}
+              type="button"
+              aria-pressed={occasional === every}
+              onClick={() => setOccasional(every)}
+              className={`rounded-lg px-1 py-1.5 text-[11px] font-semibold ${
+                occasional === every ? 'bg-emerald-600 text-white' : 'text-ui-600'
+              }`}
+            >
+              {every ? 'Every few months' : 'Every month'}
+            </button>
+          ))}
+        </div>
         <label className="block text-xs font-semibold text-ui-600">
           Amount <span className="font-normal">(optional)</span>
           <input
@@ -255,23 +287,27 @@ export default function HomeBills({
             className={`mt-1 ${fieldClass}`}
           />
         </label>
-        <label className="block text-xs font-semibold text-ui-600">
-          Due day <span className="font-normal">(optional)</span>
-          <input
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="31"
-            placeholder="1 to 31"
-            value={dueDay}
-            onChange={(e) => setDueDay(e.target.value)}
-            className={`mt-1 ${fieldClass}`}
-          />
-        </label>
+        {!occasional && (
+          <label className="block text-xs font-semibold text-ui-600">
+            Due day <span className="font-normal">(optional)</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="31"
+              placeholder="1 to 31"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+              className={`mt-1 ${fieldClass}`}
+            />
+          </label>
+        )}
         <p className="text-[11px] text-ui-500">
           {confirmRemove
             ? 'Remove this bill from this month on? Earlier months keep it.'
-            : 'Repeats every month until you remove it. Leave the amount and due day empty if they change.'}
+            : occasional
+              ? 'Stays in the list for when it comes. It is never overdue, and only counts in a month you pay it.'
+              : 'Repeats every month until you remove it. Leave the amount and due day empty if they change.'}
         </p>
         {left !== null && !confirmRemove && (
           <p
@@ -328,7 +364,7 @@ export default function HomeBills({
     const due = dueDate(monthKey, shown);
     const cost = shown.paid?.amount ?? shown.amount;
     const late = isLate(shown);
-    const past = (current?.past ?? []).filter((month) => month.paid[shown.id] !== undefined);
+    const past = current?.past[shown.id] ?? [];
     return (
       <div className="space-y-3">
         <div className="flex items-start gap-2">
@@ -368,7 +404,9 @@ export default function HomeBills({
             {shown.paid
               ? 'Paid'
               : due === null
-                ? 'No due date'
+                ? shown.occasional
+                  ? 'Pay when it comes'
+                  : 'No due date'
                 : late
                   ? `Overdue since ${shortDay(due)}`
                   : due === today
@@ -411,9 +449,9 @@ export default function HomeBills({
             <dl className="mt-1 grid grid-cols-3 gap-2">
               {past.map((month) => (
                 <div key={month.month}>
-                  <dt className="text-[11px] text-ui-500">{shortMonth(month.month)}</dt>
+                  <dt className="text-[11px] text-ui-500">{shortMonth(month.month, monthKey)}</dt>
                   <dd className="text-sm font-bold text-ui-800 tabular-nums">
-                    {month.paid[shown.id].toLocaleString()}
+                    {month.amount.toLocaleString()}
                   </dd>
                 </div>
               ))}
@@ -430,7 +468,7 @@ export default function HomeBills({
         <h2 className="text-sm font-bold text-ui-700">Bill Pay</h2>
         {bills.length > 0 && (
           <span className="text-xs text-ui-500 tabular-nums">
-            {paidCount} of {bills.length} paid
+            {paidCount} of {dueCount} paid
             {lateCount > 0 && (
               <strong className="font-semibold text-rose-600 dark:text-rose-400">
                 {' '}
@@ -472,27 +510,38 @@ export default function HomeBills({
               {bills.map((other) => {
                 const late = isLate(other);
                 return (
-                  <button
-                    key={other.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={other.id === bill?.id}
-                    aria-label={`${other.name}, ${other.paid ? 'paid' : late ? 'overdue' : 'not paid'}`}
-                    disabled={busy}
-                    onClick={() => pick(other.id)}
-                    className={tabClass(other.id === bill?.id)}
-                  >
-                    {other.paid ? (
-                      <CircleCheck
-                        className={`${iconClass} text-emerald-600 dark:text-emerald-400`}
-                      />
-                    ) : late ? (
-                      <CircleAlert className={`${iconClass} text-rose-600 dark:text-rose-400`} />
-                    ) : (
-                      <Circle className={`${iconClass} text-ui-400`} />
+                  <React.Fragment key={other.id}>
+                    {other.id === firstMisc && (
+                      <span
+                        role="presentation"
+                        className="block px-2 pt-3 pb-1 text-[11px] text-ui-500"
+                      >
+                        Misc bills
+                      </span>
                     )}
-                    <span className="min-w-0 break-words">{other.name}</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={other.id === bill?.id}
+                      aria-label={`${other.name}, ${other.paid ? 'paid' : late ? 'overdue' : other.occasional ? 'every few months' : 'not paid'}`}
+                      disabled={busy}
+                      onClick={() => pick(other.id)}
+                      className={tabClass(other.id === bill?.id)}
+                    >
+                      {other.paid ? (
+                        <CircleCheck
+                          className={`${iconClass} text-emerald-600 dark:text-emerald-400`}
+                        />
+                      ) : late ? (
+                        <CircleAlert className={`${iconClass} text-rose-600 dark:text-rose-400`} />
+                      ) : other.occasional ? (
+                        <CircleDashed className={`${iconClass} text-ui-400`} />
+                      ) : (
+                        <Circle className={`${iconClass} text-ui-400`} />
+                      )}
+                      <span className="min-w-0 break-words">{other.name}</span>
+                    </button>
+                  </React.Fragment>
                 );
               })}
             </div>

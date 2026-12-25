@@ -259,6 +259,7 @@ export default function PeopleModal({
   const [codes, setCodes] = useState<StarterCode[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [resetId, setResetId] = useState<string | null>(null);
+  const [homeList, setHomeList] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<Role>('member');
@@ -271,6 +272,7 @@ export default function PeopleModal({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
       setPeople(json.people);
+      setHomeList(json.home_list === true);
     } catch {
       setError('Could not load people. Check your connection.');
     }
@@ -328,6 +330,18 @@ export default function PeopleModal({
         ) : (
           <>
             {!people && !error && <p className="text-xs text-ui-500">Loading...</p>}
+            {people && (
+              <Switch
+                on={homeList}
+                label="Shared Home list"
+                about={
+                  homeList
+                    ? 'On. Everyone in the home budget sees what the others record. Turning it off hides it.'
+                    : 'Everyone in the home budget will see what the others record from now on. Earlier entries stay private.'
+                }
+                onChange={(on) => change({ action: 'home_list', on })}
+              />
+            )}
             <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100">
               {(people ?? []).map((person) => {
                 const isMe = person.id === myId;

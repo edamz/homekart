@@ -62,7 +62,8 @@ export async function POST(req: NextRequest) {
     if (action === 'pay' && amount === null) return fail('Enter the amount paid.');
     const name = String(body.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
     // Both may be left empty, for bills that change each month.
-    const due_day = isEmpty(body.due_day) ? null : Number(body.due_day);
+    const occasional = body.occasional === true;
+    const due_day = occasional || isEmpty(body.due_day) ? null : Number(body.due_day);
     if (action === 'save') {
       if (!name) return fail('Enter a name for the bill.');
       if (amount === null && !isEmpty(body.amount)) {
@@ -76,7 +77,7 @@ export async function POST(req: NextRequest) {
     const newId = crypto.randomUUID();
     const problem = await changeBills(body.month, (bills) => {
       if (action === 'save') {
-        const details = { name, amount, due_day };
+        const details = { name, amount, due_day, occasional };
         const sameName = bills.some(
           (bill) => bill.id !== id && bill.name.toLowerCase() === name.toLowerCase()
         );

@@ -19,6 +19,8 @@ import {
   safeEqual,
 } from '@/lib/access';
 import { billsAccess } from '@/lib/bills';
+import { readHomeListSince } from '@/lib/home-list';
+import { inHome } from '@/lib/home-plan';
 import { canOpen, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
 import type { OpenList } from '@/lib/people-types';
 import { removeSubscription } from '@/lib/push';
@@ -31,6 +33,7 @@ const MIN_RECOVERY_LENGTH = 16;
 async function describeSession(req: NextRequest, people: Person[]): Promise<NextResponse> {
   const person = await getPerson(req);
   if (!person) return NextResponse.json({ signin_required: true });
+  const homeListSince = await readHomeListSince();
   const lists: OpenList[] = people
     .flatMap((owner) => [
       { id: owner.id, name: owner.name, color: owner.color, own: owner.id === person.id },
@@ -54,6 +57,7 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
       can_create_budgets: person.betaBudgets === true && person.canRecord,
       bills: billsAccess(person),
       has_pin: person.hasPin === true,
+      home_list: inHome(person) && homeListSince !== null,
     },
     must_change: person.mustChange === true,
     lists,

@@ -1,3 +1,4 @@
+import { isToPay } from '@/lib/bill-dates';
 import { changeMonth, monthFor, readMonths, type StoredMonth } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { Bill, BillsAccess, PaidMonth } from '@/lib/people-types';
@@ -27,30 +28,34 @@ export function monthBefore(month: string): string {
   return new Date(Date.UTC(year, number - 2, 1)).toISOString().slice(0, 7);
 }
 
-const PAST_MONTHS = 3;
+const PAST_PAYMENTS = 3;
 
-/** A month's bills by due day, those still unpaid from the month before, and earlier payments. */
+/** A month's bills, those still unpaid from the month before, and earlier payments by bill id. */
 export async function readBills(
   month: string
-): Promise<{ bills: Bill[]; unpaidBefore: string[]; past: PaidMonth[] }> {
+): Promise<{ bills: Bill[]; unpaidBefore: string[]; past: Record<string, PaidMonth[]> }> {
   const stored = await readMonths<BillsMonth>(BILLS_PREFIX);
-  const months: string[] = [];
-  for (let i = 0; i < PAST_MONTHS; i += 1) months.unshift(monthBefore(months[0] ?? month));
+  const past: Record<string, PaidMonth[]> = {};
+  // Paying a bill always stores that month, so these hold every payment.
+  for (const earlier of stored.filter((other) => other.month < month)) {
+    for (const { id, paid } of earlier.value.bills) {
+      if (!paid) continue;
+      const payments = [...(past[id] ?? []), { month: earlier.month, amount: paid.amount }];
+      past[id] = payments.slice(-PAST_PAYMENTS);
+    }
+  }
   return {
     bills: resolveBills(stored, month).sort(
       (a, b) =>
-        // Those without a due day come last.
-        (a.due_day ?? 99) - (b.due_day ?? 99) || a.name.localeCompare(b.name)
+        // By due day, then those without one, then those that come every few months.
+        Number(a.occasional ?? false) - Number(b.occasional ?? false) ||
+        (a.due_day ?? 99) - (b.due_day ?? 99) ||
+        a.name.localeCompare(b.name)
     ),
     unpaidBefore: resolveBills(stored, monthBefore(month))
-      .filter((bill) => !bill.paid)
+      .filter(isToPay)
       .map((bill) => bill.name),
-    past: months.map((other) => ({
-      month: other,
-      paid: Object.fromEntries(
-        resolveBills(stored, other).flatMap(({ id, paid }) => (paid ? [[id, paid.amount]] : []))
-      ),
-    })),
+    past,
   };
 }
 
