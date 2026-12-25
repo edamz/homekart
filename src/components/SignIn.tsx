@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Lock } from 'lucide-react';
 
-/** Sends a sign-in or a new code. Resolves to an error message, or null when it worked. */
+/** Sends a sign-in or a new PIN. Resolves to an error message, or null when it worked. */
 export async function postAuth(body: Record<string, unknown>): Promise<string | null> {
   try {
     const res = await fetch('/api/auth', {
@@ -21,6 +21,10 @@ export async function postAuth(body: Record<string, unknown>): Promise<string | 
 
 export const fieldClass =
   'w-full border border-ui-300 rounded-xl p-2.5 text-base text-ui-900 focus:outline-none focus:border-emerald-600';
+
+/** For a 4-digit PIN: the number keypad, and nothing but digits. */
+export const pinInput = { type: 'password', inputMode: 'numeric', maxLength: 4 } as const;
+export const digitsOnly = (value: string) => value.replace(/\D/g, '');
 
 const plainInput = { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const;
 
@@ -54,6 +58,7 @@ function ErrorText({ error }: { error: string | null }) {
 export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [forgot, setForgot] = useState(false);
   const { error, busy, onSubmit } = useSubmit(async () => {
     const message = await postAuth({ name, code });
     if (message) setCode('');
@@ -82,25 +87,41 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
         />
       </label>
       <label className="block text-xs font-semibold text-ui-600">
-        Your code
+        {forgot ? 'Recovery code' : 'Your PIN'}
         <input
-          type="password"
-          autoComplete="current-password"
+          {...(forgot ? { type: 'password' } : pinInput)}
+          key={forgot ? 'recovery' : 'pin'}
+          autoComplete={forgot ? 'off' : 'current-password'}
           {...plainInput}
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => setCode(forgot ? e.target.value : digitsOnly(e.target.value))}
           className={`mt-1 ${fieldClass}`}
         />
       </label>
+      {forgot && (
+        <p className="text-[11px] text-ui-500">
+          Ask the admin for a new PIN. The recovery code is only for the admin.
+        </p>
+      )}
       <ErrorText error={error} />
       <button type="submit" disabled={busy || !name.trim() || !code.trim()} className={buttonClass}>
         {busy ? 'Checking...' : 'Sign in'}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setForgot(!forgot);
+          setCode('');
+        }}
+        className="w-full text-xs font-semibold text-ui-500 underline underline-offset-2"
+      >
+        {forgot ? 'Back to PIN' : 'Forgot your PIN?'}
       </button>
     </form>
   );
 }
 
-/** Replaces a starter code, or with `askCurrent`, the person's own code. */
+/** Replaces a starter PIN, or with `askCurrent`, the person's own PIN. */
 export function ChooseCodeForm({
   name,
   askCurrent = false,
@@ -116,7 +137,7 @@ export function ChooseCodeForm({
   const [code, setCode] = useState('');
   const [again, setAgain] = useState('');
   const { error, busy, onSubmit } = useSubmit(async () => {
-    if (code.trim() !== again.trim()) return "The two codes don't match.";
+    if (code.trim() !== again.trim()) return "The two PINs don't match.";
     const message = await postAuth({
       new_code: code,
       ...(askCurrent ? { current_code: current } : {}),
@@ -127,52 +148,52 @@ export function ChooseCodeForm({
   return (
     <form onSubmit={onSubmit} className={cardClass}>
       <div>
-        <h2 className="text-base font-bold">{askCurrent ? 'Change your code' : `Hi ${name}`}</h2>
+        <h2 className="text-base font-bold">{askCurrent ? 'Change your PIN' : `Hi ${name}`}</h2>
         <p className="mt-0.5 text-xs text-ui-500">
           {askCurrent
             ? 'Your other devices will need to sign in again.'
-            : 'Choose your own code. At least 6 letters or digits.'}
+            : 'Choose your own 4-digit PIN.'}
         </p>
       </div>
       <input type="text" autoComplete="username" value={name} readOnly hidden />
       {askCurrent && (
         <label className="block text-xs font-semibold text-ui-600">
-          Current code
+          Current PIN
           <input
-            type="password"
+            {...pinInput}
             autoComplete="current-password"
             {...plainInput}
             value={current}
-            onChange={(e) => setCurrent(e.target.value)}
+            onChange={(e) => setCurrent(digitsOnly(e.target.value))}
             className={`mt-1 ${fieldClass}`}
           />
         </label>
       )}
       <label className="block text-xs font-semibold text-ui-600">
-        New code
+        New PIN
         <input
-          type="password"
+          {...pinInput}
           autoComplete="new-password"
           {...plainInput}
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => setCode(digitsOnly(e.target.value))}
           className={`mt-1 ${fieldClass}`}
         />
       </label>
       <label className="block text-xs font-semibold text-ui-600">
-        New code again
+        New PIN again
         <input
-          type="password"
+          {...pinInput}
           autoComplete="new-password"
           {...plainInput}
           value={again}
-          onChange={(e) => setAgain(e.target.value)}
+          onChange={(e) => setAgain(digitsOnly(e.target.value))}
           className={`mt-1 ${fieldClass}`}
         />
       </label>
       <ErrorText error={error} />
       <button type="submit" disabled={busy || !code.trim() || !again.trim()} className={buttonClass}>
-        {busy ? 'Saving...' : 'Save code'}
+        {busy ? 'Saving...' : 'Save PIN'}
       </button>
       {onCancel && (
         <button

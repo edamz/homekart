@@ -225,7 +225,7 @@ export default function SettingsModal({
               <div className="pt-1">
                 <span className="block text-xs font-bold text-ui-700">Personal sign-ins</span>
                 <p className="text-[11px] text-ui-500 mb-1.5">
-                  Give each person their own code and private list, and choose what they can do.
+                  Give each person their own PIN and private list, and choose what they can do.
                 </p>
                 <button
                   type="button"

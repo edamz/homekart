@@ -194,7 +194,7 @@ export default function AccountSection({
         )}
         <button type="button" onClick={onChangeCode} className={buttonClass}>
           <KeyRound className="w-3.5 h-3.5" />
-          Change code
+          Change PIN
         </button>
         <button type="button" onClick={onSignOut} className={buttonClass}>
           <LogOut className="w-3.5 h-3.5" />
