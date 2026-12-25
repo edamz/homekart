@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, UserPlus, X } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
 import { DOTS } from '@/lib/themes';
-import type { PersonColor, Role } from '@/lib/people-types';
+import type { BillsAccess, PersonColor, Role } from '@/lib/people-types';
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -16,6 +16,7 @@ interface PersonRow {
   can_record: boolean;
   active: boolean;
   beta_budgets: boolean;
+  bills: BillsAccess;
   waiting: boolean;
 }
 
@@ -25,12 +26,17 @@ interface StarterCode {
 }
 
 const ROLE_INFO: Record<Role, { label: string; about: string }> = {
-  admin: { label: 'Admin', about: 'Sees Home. Adds people, sets roles and resets codes.' },
-  manager: { label: 'Manager', about: "Sees Home, with everyone's totals." },
-  member: { label: 'Member', about: 'Their monthly total and budget show in Home.' },
+  admin: { label: 'Admin', about: 'Runs Home and bills. Adds people, sets roles and resets codes.' },
+  manager: { label: 'Manager', about: "Runs Home: collects money and sets everyone's budget." },
+  member: { label: 'Member', about: 'Records spending. Their total shows in Home, where their budget is set.' },
   separate: { label: 'Separate', about: 'Only their own list, kept out of Home.' },
 };
-const ROLE_ORDER = Object.keys(ROLE_INFO) as Role[];
+const BILLS_INFO: Record<BillsAccess, { label: string; about: string }> = {
+  none: { label: 'Off', about: "Can't open the bills." },
+  see: { label: 'See', about: 'Can look at the bills.' },
+  pay: { label: 'Pay', about: 'Can also mark bills as paid.' },
+  manage: { label: 'Manage', about: 'Can also add, change and remove bills.' },
+};
 
 export async function postPeople(
   apiFetch: ApiFetch,
@@ -54,33 +60,36 @@ const smallButton =
 const mainButton =
   'w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold';
 
-function RolePicker({
+/** Four choices side by side, with a line about the chosen one. */
+function Picker<T extends string>({
   value,
+  options,
   label,
   onChange,
 }: {
-  value: Role;
+  value: T;
+  options: Record<T, { label: string; about: string }>;
   label: string;
-  onChange: (role: Role) => void;
+  onChange: (value: T) => void;
 }) {
   return (
     <div>
       <div role="group" aria-label={label} className="grid grid-cols-4 gap-1 bg-ui-100 p-1 rounded-xl">
-        {ROLE_ORDER.map((role) => (
+        {(Object.keys(options) as T[]).map((option) => (
           <button
-            key={role}
+            key={option}
             type="button"
-            aria-pressed={value === role}
-            onClick={() => onChange(role)}
+            aria-pressed={value === option}
+            onClick={() => onChange(option)}
             className={`py-1.5 rounded-lg text-xs font-semibold ${
-              value === role ? 'bg-emerald-600 text-white' : 'text-ui-600'
+              value === option ? 'bg-emerald-600 text-white' : 'text-ui-600'
             }`}
           >
-            {ROLE_INFO[role].label}
+            {options[option].label}
           </button>
         ))}
       </div>
-      <p className="mt-1 text-[11px] text-ui-500">{ROLE_INFO[value].about}</p>
+      <p className="mt-1 text-[11px] text-ui-500">{options[value].about}</p>
     </div>
   );
 }
@@ -369,11 +378,27 @@ export default function PeopleModal({
                     )}
                     {open && !isMe && (
                       <div className="px-3 pb-3 space-y-3">
-                        <RolePicker
+                        <Picker
+                          options={ROLE_INFO}
                           label={`Role for ${person.name}`}
                           value={person.role}
                           onChange={(role) => change({ action: 'update', id: person.id, role })}
                         />
+                        {person.role !== 'admin' && (
+                          <div>
+                            <span className="block text-xs font-semibold text-ui-700 mb-1">
+                              Bills
+                            </span>
+                            <Picker
+                              options={BILLS_INFO}
+                              label={`Bills for ${person.name}`}
+                              value={person.bills}
+                              onChange={(bills) =>
+                                change({ action: 'update', id: person.id, bills })
+                              }
+                            />
+                          </div>
+                        )}
                         <Switch
                           on={person.can_record}
                           label="Can add and change"
@@ -455,7 +480,12 @@ export default function PeopleModal({
                     className={`mt-1 ${fieldClass}`}
                   />
                 </label>
-                <RolePicker label="Role for new person" value={newRole} onChange={setNewRole} />
+                <Picker
+                  options={ROLE_INFO}
+                  label="Role for new person"
+                  value={newRole}
+                  onChange={setNewRole}
+                />
                 <button type="submit" disabled={busy || !newName.trim()} className={mainButton}>
                   Add person
                 </button>

@@ -1,6 +1,7 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { resetBudgetAlert } from '@/lib/budget';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { readBudget } from '@/lib/home-plan';
+import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
 import { getPeople, requireApp, requireList, grantCookie } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
@@ -28,13 +29,12 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
-  const budgetKey = `${envKey}:monthly_budget`;
   const staplesKey = `${envKey}:pinned_staples`;
 
   const { data, error } = await supabase
     .from('homekart_settings')
     .select('key, value')
-    .in('key', [budgetKey, staplesKey, 'mine:is_mine_shared', 'mine:pin']);
+    .in('key', [staplesKey, 'mine:is_mine_shared', 'mine:pin']);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -45,13 +45,24 @@ export async function GET(req: NextRequest) {
     map.set(row.key, row.value);
   }
 
-  const monthlyBudget = Number(map.get(budgetKey) ?? 0);
+  const currentMonth = getMaldivesMonthKey();
+  const asked = req.nextUrl.searchParams.get('month') ?? '';
+  const month = /^\d{4}-\d{2}$/.test(asked) ? asked : currentMonth;
+  let budget;
+  try {
+    budget = await readBudget(envKey, month, currentMonth, await getPeople(req));
+  } catch (err) {
+    console.error('Loading the budget failed', err);
+    return NextResponse.json({ error: 'Could not load settings.' }, { status: 500 });
+  }
   const isMineShared = map.get('mine:is_mine_shared') === 'true';
   const minePin = (map.get('mine:pin') ?? '').trim();
 
   return NextResponse.json({
     env_key: envKey,
-    monthly_budget: Number.isFinite(monthlyBudget) ? monthlyBudget : 0,
+    monthly_budget: budget.amount,
+    // Set in Home, so it can't be changed here.
+    budget_managed: budget.managed,
     // null means never saved, which is different from an emptied list.
     pinned_staples: parseStaples(map.get(staplesKey)),
     is_mine_shared: isMineShared,
@@ -70,6 +81,16 @@ export async function POST(req: NextRequest) {
     // Replaced by personal sign-ins.
     delete body.is_mine_shared;
     delete body.mine_pin;
+  }
+  if (body.monthly_budget !== undefined) {
+    const month = getMaldivesMonthKey();
+    try {
+      const { managed } = await readBudget(envKey, month, month, await getPeople(req));
+      if (managed) delete body.monthly_budget;
+    } catch (err) {
+      console.error('Loading the budget failed', err);
+      return NextResponse.json({ error: 'Could not save settings.' }, { status: 500 });
+    }
   }
   const changesMineAccess =
     typeof body.is_mine_shared === 'boolean' || typeof body.mine_pin === 'string';

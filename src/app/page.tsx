@@ -29,6 +29,7 @@ import {
   ChevronsUpDown,
   ShoppingBasket,
   House,
+  ReceiptText,
 } from 'lucide-react';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
@@ -36,6 +37,7 @@ import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
+import HomeBills from '@/components/HomeBills';
 import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
 import PeopleModal from '@/components/PeopleModal';
@@ -408,6 +410,8 @@ export default function HomeKartApp() {
   const [showExportDates, setShowExportDates] = useState<boolean>(false);
 
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
+  /** The home plan decides it, so Settings only shows it. */
+  const [budgetManaged, setBudgetManaged] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
@@ -630,10 +634,19 @@ export default function HomeKartApp() {
     }
   };
 
+  const shownRef = useRef('');
+  useEffect(() => {
+    shownRef.current = `${envKey}:${monthKey}`;
+  }, [envKey, monthKey]);
+
   const fetchBudget = useCallback(async (onlyIfChanged = false) => {
     try {
-      const res = await apiFetch(`/api/settings?env=${encodeURIComponent(envKey)}`);
+      const res = await apiFetch(
+        `/api/settings?env=${encodeURIComponent(envKey)}&month=${encodeURIComponent(monthKey)}`
+      );
       const json = await res.json();
+      // Another list or month was opened meanwhile.
+      if (shownRef.current !== `${envKey}:${monthKey}`) return;
       // Do not overwrite the sharing toggle while it is being edited.
       if (res.ok && !settingsOpenRef.current) {
         setIsMineShared(json.is_mine_shared === true);
@@ -663,6 +676,7 @@ export default function HomeKartApp() {
           setPinnedStaples(saved ?? []);
         }
       }
+      if (res.ok) setBudgetManaged(json.budget_managed === true);
       if (res.ok && typeof json.monthly_budget === 'number') {
         if (!onlyIfChanged || json.monthly_budget !== lastBudgetRef.current) {
           lastBudgetRef.current = json.monthly_budget;
@@ -672,7 +686,7 @@ export default function HomeKartApp() {
     } catch {
       // Ignore network errors
     }
-  }, [envKey, apiFetch]);
+  }, [envKey, monthKey, apiFetch]);
 
   useEffect(() => {
     if (access === 'ready') fetchBudget(false);
@@ -1597,7 +1611,7 @@ export default function HomeKartApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           env_key: envKey,
-          monthly_budget: cleanVal,
+          ...(budgetManaged ? {} : { monthly_budget: cleanVal }),
           pinned_staples: nextPinned,
           // Sharing and the PIN belong to Adam's profile. A blank PIN means no change.
           ...(envKey === 'mine' && !me ? { is_mine_shared: isMineShared } : {}),
@@ -1605,8 +1619,10 @@ export default function HomeKartApp() {
         }),
       });
       if (res.ok) {
-        lastBudgetRef.current = cleanVal;
-        setMonthlyBudget(cleanVal);
+        if (!budgetManaged) {
+          lastBudgetRef.current = cleanVal;
+          setMonthlyBudget(cleanVal);
+        }
         setPinnedStaples(nextPinned);
         if (removePin || pinInput) {
           setHasMinePin(!removePin);
@@ -1687,7 +1703,10 @@ export default function HomeKartApp() {
   const ui = { name: currentList.name, ...THEMES[currentList.color] };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
   const canAdd = me?.can_record !== false;
-  const showHomeTab = me !== null && canSeeHome(me.role);
+  const seesHome = me !== null && canSeeHome(me.role);
+  const seesBills = me !== null && me.bills !== 'none';
+  // Someone allowed only the bills gets a tab with just those.
+  const showHomeTab = seesHome || seesBills;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
   const tabIcon = `w-3.5 h-3.5 ${showHomeTab ? 'max-[379px]:hidden' : ''}`;
@@ -1788,6 +1807,16 @@ export default function HomeKartApp() {
       return 'Could not connect. Try again.';
     }
   };
+
+  const homeBills = seesBills && (
+    <HomeBills
+      key={monthKey}
+      monthKey={monthKey}
+      refreshCount={homeRefresh}
+      apiFetch={apiFetch}
+      onChanged={() => setHomeRefresh((count) => count + 1)}
+    />
+  );
 
   const signOut = async () => {
     let endpoint: string | undefined;
@@ -2081,8 +2110,8 @@ export default function HomeKartApp() {
                 onHome ? ui.tabActive : 'text-slate-300 hover:text-white'
               }`}
             >
-              <House className={tabIcon} />
-              Home
+              {seesHome ? <House className={tabIcon} /> : <ReceiptText className={tabIcon} />}
+              {seesHome ? 'Home' : 'Bills'}
             </button>
           )}
           <button
@@ -2545,18 +2574,24 @@ entryGroups.map((group) => (
         </main>
       )}
 
-      {onHome && (
+      {onHome && !seesHome && <main className="flex-1 px-3 pt-3">{homeBills}</main>}
+      {onHome && seesHome && (
         <HomeDashboard
           monthKey={monthKey}
           monthLabel={formatMonthLabel(monthKey)}
           lists={lists}
           refreshCount={homeRefresh}
+          canEdit={canAdd}
+          formatMonth={formatMonthLabel}
+          onChanged={() => fetchBudget(true)}
           apiFetch={apiFetch}
           onOpen={(id) => {
             handleSwitchEnv(id);
             setTab('log');
           }}
-        />
+        >
+          {homeBills}
+        </HomeDashboard>
       )}
 
       {tab === 'shop' && shoppingList(canAdd)}
@@ -2949,6 +2984,8 @@ entryGroups.map((group) => (
           setRemovePin={setRemovePin}
           pinInput={pinInput}
           setPinInput={setPinInput}
+          budgetManaged={budgetManaged}
+          budget={monthlyBudget}
           budgetInput={budgetInput}
           setBudgetInput={setBudgetInput}
           budgetInputRef={budgetInputRef}
