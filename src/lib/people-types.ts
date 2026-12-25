@@ -28,6 +28,20 @@ export interface Me extends OpenList {
   can_create_budgets: boolean;
 }
 
+/** The Home dashboard shows everyone's totals, so only these roles see it. */
+export function canSeeHome(role: Role): boolean {
+  return role === 'admin' || role === 'manager';
+}
+
+/** One person on the Home dashboard. */
+export interface HomePerson extends OpenList {
+  active: boolean;
+  total: number;
+  count: number;
+  /** 0 when they have not set one. */
+  budget: number;
+}
+
 /** Adam and Amee share To Buy lists with each other. Nobody else has a partner. */
 export function partnerOf(envKey: EnvKey): EnvKey | null {
   if (envKey === 'mine') return 'spouse';

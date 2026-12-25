@@ -5,7 +5,7 @@ import { KeyRound, LogOut, Users } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
 import { DOTS } from '@/lib/themes';
 import { listLabel } from '@/components/ListPicker';
-import type { EnvKey, Me, OpenList, PersonColor } from '@/lib/people-types';
+import { canSeeHome, type EnvKey, type Me, type OpenList, type PersonColor } from '@/lib/people-types';
 
 interface AccountSectionProps {
   me: Me;
@@ -87,6 +87,11 @@ export default function AccountSection({
         <span className={`w-2.5 h-2.5 rounded-full ${DOTS[me.color]}`} />
         <span className="text-sm font-bold text-ui-900">Signed in as {me.name}</span>
       </div>
+      {!canSeeHome(me.role) && me.role !== 'separate' && (
+        <p className="text-[11px] text-ui-500">
+          Whoever runs the home budget can see your monthly total and budget, but not your entries.
+        </p>
+      )}
 
       {lists.length > 1 && (
         <div>

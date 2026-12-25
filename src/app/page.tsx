@@ -28,6 +28,7 @@ import {
   Users,
   ChevronsUpDown,
   ShoppingBasket,
+  House,
 } from 'lucide-react';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
@@ -35,10 +36,12 @@ import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
+import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
 import PeopleModal from '@/components/PeopleModal';
 import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
-import type { EnvKey, Me, OpenList } from '@/lib/people-types';
+import { budgetPacing } from '@/lib/pacing';
+import { canSeeHome, type EnvKey, type Me, type OpenList } from '@/lib/people-types';
 import { THEMES } from '@/lib/themes';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
@@ -57,6 +60,7 @@ interface Entry {
 }
 
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
+type Tab = 'home' | 'log' | 'shop' | 'trends' | 'export';
 type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'signin' | 'choose_code' | 'ready';
 
 /** The two lists there are until personal sign-ins are turned on. */
@@ -365,7 +369,8 @@ export default function HomeKartApp() {
   const [pinInput, setPinInput] = useState<string>('');
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
-  const [tab, setTab] = useState<'log' | 'shop' | 'trends' | 'export'>('log');
+  const [tab, setTab] = useState<Tab>('log');
+  const [homeRefresh, setHomeRefresh] = useState(0);
 
   /** Goes up when a notification opens a list, so To Buy shows that one. */
   const [shopOpened, setShopOpened] = useState(0);
@@ -1659,19 +1664,7 @@ export default function HomeKartApp() {
       : 0;
   const budgetRemaining = monthlyBudget - totalAmount;
 
-  const pacing = useMemo(() => {
-    if (monthlyBudget <= 0) return null;
-    const [y, m] = monthKey.split('-').map(Number);
-    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-    const mvNow = new Date(Date.now() + 5 * 60 * 60 * 1000);
-    const currentKey = `${mvNow.getUTCFullYear()}-${String(mvNow.getUTCMonth() + 1).padStart(2, '0')}`;
-    if (monthKey !== currentKey) return null;
-    const daysLeft = Math.max(1, daysInMonth - mvNow.getUTCDate() + 1);
-    const perDay = budgetRemaining > 0 ? Math.round(budgetRemaining / daysLeft) : 0;
-    return budgetRemaining > 0
-      ? `~${perDay.toLocaleString()}/day (${daysLeft}d left)`
-      : 'Over budget';
-  }, [monthlyBudget, monthKey, budgetRemaining]);
+  const pacing = budgetPacing(monthKey, monthlyBudget, budgetRemaining);
 
   const maxTrendTotal = useMemo(() => {
     const maxVal = Math.max(...trendMonths.map((m) => m.total), 1);
@@ -1694,6 +1687,13 @@ export default function HomeKartApp() {
   const ui = { name: currentList.name, ...THEMES[currentList.color] };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
   const canAdd = me?.can_record !== false;
+  const showHomeTab = me !== null && canSeeHome(me.role);
+  // Home closes by itself if the role changes while it is open.
+  const onHome = showHomeTab && tab === 'home';
+  const tabIcon = `w-3.5 h-3.5 ${showHomeTab ? 'max-[379px]:hidden' : ''}`;
+  useEffect(() => {
+    if (access === 'ready' && tab === 'home' && !showHomeTab) setTab('log');
+  }, [access, tab, showHomeTab]);
   // Two lists switch with one tap. More than that need a menu.
   const hasPicker =
     me !== null &&
@@ -1916,13 +1916,13 @@ export default function HomeKartApp() {
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${ui.pill}`}
                 title={`Switch list (${lists.map((list) => list.name).join(' / ')})`}
               >
-                <span>{ui.name}</span>
+                <span className="max-w-[84px] truncate leading-tight">{ui.name}</span>
                 {!me && envKey === 'mine' && isMineShared && <Users className="w-3 h-3" />}
                 <ChevronsUpDown className="w-3 h-3 opacity-70" />
               </button>
             ) : (
               <span
-                className={`px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border ${ui.pill}`}
+                className={`max-w-[120px] truncate px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border ${ui.pill}`}
               >
                 {ui.name}
               </span>
@@ -1935,6 +1935,7 @@ export default function HomeKartApp() {
                 fetchEntries();
                 fetchBudget(false);
                 fetchTrends(monthKey);
+                setHomeRefresh((count) => count + 1);
               }}
               className="w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
               title="Refresh entries"
@@ -2009,7 +2010,8 @@ export default function HomeKartApp() {
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>
-          <div className="text-right shrink-0">
+          {/* Home has its own totals, for everyone. */}
+          <div className={`text-right shrink-0 ${onHome ? 'hidden' : ''}`}>
             <span className="sr-only">Monthly total</span>
             <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
               {totalAmount.toLocaleString()}
@@ -2030,7 +2032,7 @@ export default function HomeKartApp() {
           </div>
         </div>
 
-        {monthlyBudget > 0 && (
+        {monthlyBudget > 0 && !onHome && (
           <div className="mt-2.5 pt-2 border-t border-slate-800">
             <div className="flex justify-between text-[11px] mb-1">
               <span className="text-slate-400">
@@ -2069,7 +2071,20 @@ export default function HomeKartApp() {
           </div>
         )}
 
-        <div className="grid grid-cols-4 gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg">
+        <div
+          className={`grid ${showHomeTab ? 'grid-cols-5' : 'grid-cols-4'} gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg`}
+        >
+          {showHomeTab && (
+            <button
+              onClick={() => setTab('home')}
+              className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+                onHome ? ui.tabActive : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <House className={tabIcon} />
+              Home
+            </button>
+          )}
           <button
             onClick={() => setTab('log')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
@@ -2078,7 +2093,7 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <List className="w-3.5 h-3.5" />
+            <List className={tabIcon} />
             Entries
           </button>
           <button
@@ -2089,7 +2104,7 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <ShoppingBasket className="w-3.5 h-3.5" />
+            <ShoppingBasket className={tabIcon} />
             To Buy
           </button>
           <button
@@ -2100,7 +2115,7 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <TrendingUp className="w-3.5 h-3.5" />
+            <TrendingUp className={tabIcon} />
             Trends
           </button>
           <button
@@ -2111,7 +2126,7 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className={tabIcon} />
             Photo
           </button>
         </div>
@@ -2528,6 +2543,20 @@ entryGroups.map((group) => (
             ))
           )}
         </main>
+      )}
+
+      {onHome && (
+        <HomeDashboard
+          monthKey={monthKey}
+          monthLabel={formatMonthLabel(monthKey)}
+          lists={lists}
+          refreshCount={homeRefresh}
+          apiFetch={apiFetch}
+          onOpen={(id) => {
+            handleSwitchEnv(id);
+            setTab('log');
+          }}
+        />
       )}
 
       {tab === 'shop' && shoppingList(canAdd)}
