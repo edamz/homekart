@@ -60,6 +60,7 @@ interface HomeData {
   people: HomePerson[];
   shares: HomeShare[];
   plan_from: string | null;
+  bills: { total: number; paid: number };
 }
 
 interface HomeDashboardProps {
@@ -75,6 +76,8 @@ interface HomeDashboardProps {
   formatMonth: (monthKey: string) => string;
   /** After a change, so the budget bar on the open list is right too. */
   onChanged: () => void;
+  /** The bills, for those allowed to see them. */
+  children?: React.ReactNode;
 }
 
 /** Everyone in the home budget, for admins and managers. */
@@ -88,6 +91,7 @@ export default function HomeDashboard({
   canEdit,
   formatMonth,
   onChanged,
+  children,
 }: HomeDashboardProps) {
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -160,10 +164,14 @@ export default function HomeDashboard({
 
   // Never show one month's figures under another's name.
   const people = data?.month === monthKey ? data.people : null;
-  const total = Math.round((people ?? []).reduce((sum, p) => sum + p.total, 0) * 100) / 100;
+  const bills = data?.bills ?? { total: 0, paid: 0 };
+  const spent = Math.round((people ?? []).reduce((sum, p) => sum + p.total, 0) * 100) / 100;
+  const total = Math.round((spent + bills.paid) * 100) / 100;
   const withoutBudget = (people ?? []).filter((person) => person.budget <= 0);
   const budget =
-    withoutBudget.length === 0 ? (people ?? []).reduce((sum, p) => sum + p.budget, 0) : 0;
+    withoutBudget.length === 0
+      ? (people ?? []).reduce((sum, p) => sum + p.budget, bills.total)
+      : 0;
 
   return (
     <main className="flex-1 px-3 pt-3 space-y-3">
@@ -185,6 +193,11 @@ export default function HomeDashboard({
                 {total.toLocaleString()}
               </span>
             </div>
+            {bills.total > 0 && (
+              <p className="text-[11px] text-ui-500 tabular-nums">
+                {spent.toLocaleString()} by people, {bills.paid.toLocaleString()} on bills
+              </p>
+            )}
             {budget > 0 && (
               <BudgetLine monthKey={monthKey} total={total} budget={budget} bar="bg-emerald-500" />
             )}
@@ -201,6 +214,7 @@ export default function HomeDashboard({
               key={monthKey}
               shares={data.shares}
               given={Math.round(people.reduce((sum, p) => sum + p.budget, 0) * 100) / 100}
+              billsTotal={bills.total}
               carriedFrom={
                 data.plan_from && data.plan_from !== monthKey ? formatMonth(data.plan_from) : null
               }
@@ -209,6 +223,8 @@ export default function HomeDashboard({
               onChange={change}
             />
           )}
+
+          {children}
 
           <ul className="space-y-2">
             {people.map((person) => {
@@ -276,6 +292,8 @@ export default function HomeDashboard({
                       <button
                         type="button"
                         aria-label={`Set ${person.name}'s budget`}
+                        // A save closes its form, which would close this one too.
+                        disabled={busy}
                         onClick={() => setGivingTo(person.id)}
                         className="mt-1.5 -mb-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
                       >

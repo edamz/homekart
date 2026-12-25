@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
+import { billCost, readBills } from '@/lib/bills';
 import { resetBudgetAlert } from '@/lib/budget';
 import { changePlan, inHome, readPlan } from '@/lib/home-plan';
 import { canSeeHome, type HomePerson } from '@/lib/people-types';
@@ -28,12 +29,15 @@ export async function GET(req: NextRequest) {
   try {
     const me = await getPerson(req);
     if (!me || !canSeeHome(me.role)) {
-      return NextResponse.json({ error: 'Home is for admins and managers.' }, { status: 403 });
+      return NextResponse.json(
+        { error: 'Home is for admins and managers.', code: 'not_your_list' },
+        { status: 403 }
+      );
     }
     const people = (await getPeople(req)).filter(inHome);
     const ids = people.map((person) => person.id);
     const supabase = getSupabaseAdmin();
-    const [rows, plan] = await Promise.all([
+    const [rows, plan, { bills }] = await Promise.all([
       fetchAllRows((from, to) =>
         supabase
           .from('homekart_entries')
@@ -45,6 +49,7 @@ export async function GET(req: NextRequest) {
           .range(from, to)
       ),
       readPlan(monthKey, people),
+      readBills(monthKey),
     ]);
 
     const spent = new Map<string, { total: number; count: number }>();
@@ -73,6 +78,11 @@ export async function GET(req: NextRequest) {
       shares: plan.shares,
       // The month these amounts were last changed, or null before the first change.
       plan_from: plan.from,
+      // Totals only. Which bills they are needs its own permission.
+      bills: {
+        total: round(bills.reduce((sum, bill) => sum + billCost(bill), 0)),
+        paid: round(bills.reduce((sum, bill) => sum + (bill.paid?.amount ?? 0), 0)),
+      },
     });
   } catch (err) {
     console.error('Loading Home failed', err);

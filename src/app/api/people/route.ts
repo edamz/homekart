@@ -20,7 +20,7 @@ import {
   updatePerson,
   type Person,
 } from '@/lib/people';
-import { COLORS, ROLES, type Role } from '@/lib/people-types';
+import { BILLS_ACCESS, COLORS, ROLES, type BillsAccess, type Role } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -28,6 +28,8 @@ export const dynamic = 'force-dynamic';
 const MAX_PEOPLE = 12;
 const MAX_BUDGETS = 10;
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
+const isBillsAccess = (value: unknown): value is BillsAccess =>
+  BILLS_ACCESS.includes(value as BillsAccess);
 const isRole = (value: unknown): value is Role => ROLES.includes(value as Role);
 
 /** Someone new, with a starter code they must replace when they first sign in. */
@@ -271,6 +273,7 @@ async function changeOthers(
       ...(isRole(body.role) ? { role: body.role } : {}),
       ...(typeof body.can_record === 'boolean' ? { canRecord: body.can_record } : {}),
       ...(typeof body.active === 'boolean' ? { active: body.active } : {}),
+      ...(isBillsAccess(body.bills) ? { bills: body.bills } : {}),
     }));
     return NextResponse.json({ ok: true });
   }
@@ -310,6 +313,7 @@ export async function GET(req: NextRequest) {
                 can_record: person.canRecord,
                 active: person.active,
                 beta_budgets: person.betaBudgets === true,
+                bills: person.bills ?? 'none',
                 waiting: person.mustChange === true,
               }
             : {}),

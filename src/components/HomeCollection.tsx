@@ -64,6 +64,8 @@ interface HomeCollectionProps {
   shares: HomeShare[];
   /** Everyone's spending amounts added up. */
   given: number;
+  /** What this month's bills cost, which also comes out of the money collected. */
+  billsTotal: number;
   /** Set when these amounts come from an earlier month. */
   carriedFrom: string | null;
   canEdit: boolean;
@@ -75,6 +77,7 @@ interface HomeCollectionProps {
 export default function HomeCollection({
   shares,
   given,
+  billsTotal,
   carriedFrom,
   canEdit,
   busy,
@@ -89,7 +92,7 @@ export default function HomeCollection({
   const paid = round(
     shares.reduce((sum, share) => sum + (share.paid ? share.amount : 0), 0)
   );
-  const spare = round(expected - given);
+  const spare = round(expected - given - billsTotal);
 
   const openForm = (share: HomeShare | null) => {
     setForm(share?.id ?? 'new');
@@ -230,6 +233,7 @@ export default function HomeCollection({
                 <button
                   type="button"
                   aria-label={`Change ${share.name}'s share`}
+                  disabled={busy}
                   onClick={() => (form === share.id ? setForm(null) : openForm(share))}
                   className="shrink-0 -mr-2 p-2.5 text-ui-400 hover:text-ui-600"
                 >
@@ -248,6 +252,7 @@ export default function HomeCollection({
         ) : (
           <button
             type="button"
+            disabled={busy}
             onClick={() => openForm(null)}
             className="mt-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
           >
@@ -260,12 +265,18 @@ export default function HomeCollection({
         <p className="mt-2 pt-2 border-t border-ui-100 flex justify-between gap-2 text-xs text-ui-600 tabular-nums">
           <span>
             Given out <strong className="text-ui-900">{given.toLocaleString()}</strong>
+            {billsTotal > 0 && (
+              <>
+                {' '}
+                · Bills <strong className="text-ui-900">{billsTotal.toLocaleString()}</strong>
+              </>
+            )}
           </span>
           <span className={spare < 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : ''}>
             {spare === 0
-              ? 'All given out'
+              ? 'Nothing left over'
               : spare > 0
-                ? `${spare.toLocaleString()} not given out`
+                ? `${spare.toLocaleString()} left over`
                 : `${Math.abs(spare).toLocaleString()} more than you collect`}
           </span>
         </p>

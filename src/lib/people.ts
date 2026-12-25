@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt, scryptSync } from 'crypto';
-import type { EnvKey, PersonColor, Role } from '@/lib/people-types';
+import type { BillsAccess, EnvKey, PersonColor, Role } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 // One homekart_settings row per person. With no rows, personal sign-ins are off
@@ -32,6 +32,8 @@ export interface Person {
   /** Beta: may make separate budgets. Turning it off keeps the ones they have. */
   betaBudgets?: boolean;
   budgets?: SeparateBudget[];
+  /** Set by an admin. Admins can always do everything. */
+  bills?: BillsAccess;
   salt: string;
   codeHash: string;
   /** Signed in with a starter code, so they must choose their own before anything else. */

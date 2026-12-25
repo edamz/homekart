@@ -29,6 +29,7 @@ import {
   ChevronsUpDown,
   ShoppingBasket,
   House,
+  ReceiptText,
 } from 'lucide-react';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
@@ -36,6 +37,7 @@ import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
+import HomeBills from '@/components/HomeBills';
 import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
 import PeopleModal from '@/components/PeopleModal';
@@ -1701,7 +1703,10 @@ export default function HomeKartApp() {
   const ui = { name: currentList.name, ...THEMES[currentList.color] };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
   const canAdd = me?.can_record !== false;
-  const showHomeTab = me !== null && canSeeHome(me.role);
+  const seesHome = me !== null && canSeeHome(me.role);
+  const seesBills = me !== null && me.bills !== 'none';
+  // Someone allowed only the bills gets a tab with just those.
+  const showHomeTab = seesHome || seesBills;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
   const tabIcon = `w-3.5 h-3.5 ${showHomeTab ? 'max-[379px]:hidden' : ''}`;
@@ -1802,6 +1807,16 @@ export default function HomeKartApp() {
       return 'Could not connect. Try again.';
     }
   };
+
+  const homeBills = seesBills && (
+    <HomeBills
+      key={monthKey}
+      monthKey={monthKey}
+      refreshCount={homeRefresh}
+      apiFetch={apiFetch}
+      onChanged={() => setHomeRefresh((count) => count + 1)}
+    />
+  );
 
   const signOut = async () => {
     let endpoint: string | undefined;
@@ -2095,8 +2110,8 @@ export default function HomeKartApp() {
                 onHome ? ui.tabActive : 'text-slate-300 hover:text-white'
               }`}
             >
-              <House className={tabIcon} />
-              Home
+              {seesHome ? <House className={tabIcon} /> : <ReceiptText className={tabIcon} />}
+              {seesHome ? 'Home' : 'Bills'}
             </button>
           )}
           <button
@@ -2559,7 +2574,8 @@ entryGroups.map((group) => (
         </main>
       )}
 
-      {onHome && (
+      {onHome && !seesHome && <main className="flex-1 px-3 pt-3">{homeBills}</main>}
+      {onHome && seesHome && (
         <HomeDashboard
           monthKey={monthKey}
           monthLabel={formatMonthLabel(monthKey)}
@@ -2573,7 +2589,9 @@ entryGroups.map((group) => (
             handleSwitchEnv(id);
             setTab('log');
           }}
-        />
+        >
+          {homeBills}
+        </HomeDashboard>
       )}
 
       {tab === 'shop' && shoppingList(canAdd)}

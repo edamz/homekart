@@ -7,6 +7,10 @@ export type EnvKey = string;
 export const ROLES = ['admin', 'manager', 'member', 'separate'] as const;
 export type Role = (typeof ROLES)[number];
 
+/** What the admin lets someone do with bills. Each one includes those before it. */
+export const BILLS_ACCESS = ['none', 'see', 'pay', 'manage'] as const;
+export type BillsAccess = (typeof BILLS_ACCESS)[number];
+
 export const COLORS = ['emerald', 'violet', 'pink', 'cyan', 'orange', 'blue'] as const;
 export type PersonColor = (typeof COLORS)[number];
 
@@ -26,6 +30,7 @@ export interface Me extends OpenList {
   can_record: boolean;
   /** Beta: may make separate budgets. */
   can_create_budgets: boolean;
+  bills: BillsAccess;
 }
 
 /** The Home dashboard shows everyone's totals, so only these roles see it. */
@@ -40,6 +45,20 @@ export interface HomeShare {
   name: string;
   amount: number;
   paid: boolean;
+}
+
+/** A bill paid from the home budget. */
+export interface Bill {
+  id: string;
+  name: string;
+  /** What it is expected to cost. */
+  amount: number;
+  /** Day of the month, 1 to 31. */
+  due_day: number;
+  /** For this month only. */
+  once: boolean;
+  /** What was really paid, by whom and on which day. */
+  paid: { amount: number; by: string; on: string } | null;
 }
 
 /** One person on the Home dashboard. */
