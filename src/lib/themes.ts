@@ -126,3 +126,13 @@ export const DOTS: Record<PersonColor, string> = {
   orange: 'bg-orange-500',
   blue: 'bg-blue-500',
 };
+
+/** A name on its owner's colour. */
+export const NAME_PILLS: Record<PersonColor, string> = {
+  emerald: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300',
+  violet: 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-300',
+  pink: 'bg-pink-100 text-pink-800 dark:bg-pink-900/50 dark:text-pink-300',
+  cyan: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300',
+  orange: 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300',
+  blue: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
+};

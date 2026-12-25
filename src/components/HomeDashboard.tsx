@@ -284,6 +284,7 @@ export default function HomeDashboard({
           {data && (
             <HomeCollection
               key={monthKey}
+              people={people}
               shares={data.shares}
               given={given}
               billsTotal={bills.total}
