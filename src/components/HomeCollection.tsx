@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Pencil, Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
 import type { HomeShare } from '@/lib/people-types';
 
@@ -12,7 +12,7 @@ const saveButton =
   'flex-1 py-2 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold';
 
 const payButton =
-  'w-24 shrink-0 h-9 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1 transition active:scale-95 disabled:opacity-50';
+  'w-20 shrink-0 h-8 rounded-full text-xs font-semibold flex items-center gap-1 transition active:scale-95 disabled:opacity-50';
 
 export type ChangePlan = (body: Record<string, unknown>) => Promise<boolean>;
 
@@ -90,6 +90,7 @@ export default function HomeCollection({
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const expected = round(shares.reduce((sum, share) => sum + share.amount, 0));
   const paid = round(
@@ -185,36 +186,67 @@ export default function HomeCollection({
       aria-label="Collection"
       className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
     >
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-ui-700">Collected</h2>
-        <span className="text-sm text-ui-500 tabular-nums">
-          <strong className="text-lg font-extrabold text-ui-900">{paid.toLocaleString()}</strong> of{' '}
-          {expected.toLocaleString()}
-        </span>
+        {canEdit && (
+          <button
+            type="button"
+            aria-label={editing ? 'Done changing shares' : 'Edit shares'}
+            disabled={busy}
+            onClick={() => {
+              setEditing(!editing);
+              setForm(null);
+            }}
+            className="-my-2 -mr-2 p-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          >
+            {editing ? 'Done' : 'Edit'}
+          </button>
+        )}
+      </div>
+      <p className="mt-1 text-sm text-ui-500 tabular-nums">
+        <strong className="text-2xl font-extrabold text-ui-900">{paid.toLocaleString()}</strong> of{' '}
+        {expected.toLocaleString()}
+      </p>
+      <div className="mt-1.5 h-1.5 rounded-full bg-ui-100 overflow-hidden">
+        <div
+          className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+          style={{ width: `${expected > 0 ? Math.min(100, (paid / expected) * 100) : 0}%` }}
+        />
       </div>
       {carriedFrom && (
-        <p className="text-[11px] text-ui-500">
+        <p className="mt-1.5 text-[11px] text-ui-500">
           Same amounts as {carriedFrom}. Nobody is marked paid yet.
         </p>
       )}
 
-      <ul className="mt-1.5 divide-y divide-ui-100">
+      <ul className="mt-3 space-y-1">
         {shares.map((share) => (
           <li key={share.id}>
-            <div className="flex items-center gap-2 py-1.5">
-              <span className="flex-1 min-w-0 truncate text-sm text-ui-800">{share.name}</span>
-              {share.amount > 0 && (
-                <span className="text-sm font-bold text-ui-900 tabular-nums">
-                  {share.amount.toLocaleString()}
+            <div className="flex items-center gap-3 min-h-11">
+              <div className="flex-1 min-w-0">
+                <span className="block truncate text-sm font-medium text-ui-900">{share.name}</span>
+                <span className="block text-xs text-ui-500 tabular-nums">
+                  {share.amount > 0 ? share.amount.toLocaleString() : 'No amount yet'}
                 </span>
-              )}
-              {!canEdit ? (
+              </div>
+              {editing ? (
+                <button
+                  type="button"
+                  aria-label={`Change ${share.name}'s share`}
+                  aria-expanded={form === share.id}
+                  disabled={busy}
+                  onClick={() => (form === share.id ? setForm(null) : openForm(share))}
+                  className={`${payButton} justify-end text-ui-500 hover:text-ui-700`}
+                >
+                  Change
+                </button>
+              ) : !canEdit ? (
                 <span
-                  className={`w-24 shrink-0 text-right text-xs font-semibold ${
+                  className={`w-20 shrink-0 text-right text-xs font-semibold ${
                     share.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
                   }`}
                 >
-                  {share.paid ? 'Paid' : share.amount > 0 ? 'Not paid yet' : 'No amount yet'}
+                  {share.paid ? 'Paid' : share.amount > 0 ? 'Not paid yet' : ''}
                 </span>
               ) : share.amount > 0 ? (
                 <button
@@ -227,8 +259,8 @@ export default function HomeCollection({
                   onClick={() => onChange({ action: 'paid', id: share.id, paid: !share.paid })}
                   className={`${payButton} ${
                     share.paid
-                      ? 'border-emerald-600 bg-emerald-600 text-white'
-                      : 'border-emerald-600 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/60'
+                      ? 'justify-end text-emerald-700 dark:text-emerald-400'
+                      : 'justify-center bg-emerald-600 text-white'
                   }`}
                 >
                   {share.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -240,20 +272,9 @@ export default function HomeCollection({
                   aria-label={`Set ${share.name}'s amount`}
                   disabled={busy}
                   onClick={() => openForm(share)}
-                  className={`${payButton} border-ui-300 text-ui-700 hover:bg-ui-50`}
+                  className={`${payButton} justify-end whitespace-nowrap text-ui-500 hover:text-ui-700`}
                 >
                   Set amount
-                </button>
-              )}
-              {canEdit && (
-                <button
-                  type="button"
-                  aria-label={`Change ${share.name}'s share`}
-                  disabled={busy}
-                  onClick={() => (form === share.id ? setForm(null) : openForm(share))}
-                  className="shrink-0 -mr-2 p-2.5 text-ui-400 hover:text-ui-600"
-                >
-                  <Pencil className="w-4 h-4" />
                 </button>
               )}
             </div>
@@ -262,7 +283,7 @@ export default function HomeCollection({
         ))}
       </ul>
 
-      {canEdit &&
+      {editing &&
         (form === 'new' ? (
           editForm(null)
         ) : (
@@ -270,7 +291,7 @@ export default function HomeCollection({
             type="button"
             disabled={busy}
             onClick={() => openForm(null)}
-            className="mt-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
+            className="mt-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
             Add a share
@@ -278,7 +299,7 @@ export default function HomeCollection({
         ))}
 
       {expected > 0 && (
-        <p className="mt-2 pt-2 border-t border-ui-100 flex justify-between gap-2 text-xs text-ui-600 tabular-nums">
+        <p className="mt-3 pt-3 border-t border-ui-100 flex justify-between gap-2 text-xs text-ui-600 tabular-nums">
           <span>
             Given out <strong className="text-ui-900">{given.toLocaleString()}</strong>
           </span>
