@@ -64,7 +64,7 @@ interface HomeCollectionProps {
   shares: HomeShare[];
   /** Everyone's spending amounts added up. */
   given: number;
-  /** What this month's bills cost, which also comes out of the money collected. */
+  /** What this month's bills cost. They are paid from what is left after giving out. */
   billsTotal: number;
   /** Set when these amounts come from an earlier month. */
   carriedFrom: string | null;
@@ -92,7 +92,7 @@ export default function HomeCollection({
   const paid = round(
     shares.reduce((sum, share) => sum + (share.paid ? share.amount : 0), 0)
   );
-  const spare = round(expected - given - billsTotal);
+  const leftForBills = round(expected - given);
 
   const openForm = (share: HomeShare | null) => {
     setForm(share?.id ?? 'new');
@@ -265,19 +265,19 @@ export default function HomeCollection({
         <p className="mt-2 pt-2 border-t border-ui-100 flex justify-between gap-2 text-xs text-ui-600 tabular-nums">
           <span>
             Given out <strong className="text-ui-900">{given.toLocaleString()}</strong>
-            {billsTotal > 0 && (
-              <>
-                {' '}
-                · Bills <strong className="text-ui-900">{billsTotal.toLocaleString()}</strong>
-              </>
-            )}
           </span>
-          <span className={spare < 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : ''}>
-            {spare === 0
-              ? 'Nothing left over'
-              : spare > 0
-                ? `${spare.toLocaleString()} left over`
-                : `${Math.abs(spare).toLocaleString()} more than you collect`}
+          <span
+            className={
+              leftForBills < billsTotal || leftForBills < 0
+                ? 'font-semibold text-rose-600 dark:text-rose-400'
+                : ''
+            }
+          >
+            {leftForBills < 0
+              ? `${Math.abs(leftForBills).toLocaleString()} more than you collect`
+              : leftForBills < billsTotal
+                ? `${round(billsTotal - leftForBills).toLocaleString()} short for bills`
+                : `${leftForBills.toLocaleString()} left for bills`}
           </span>
         </p>
       )}

@@ -53,14 +53,20 @@ export interface HomeShare {
 export interface Bill {
   id: string;
   name: string;
-  /** What it is expected to cost. */
-  amount: number;
-  /** Day of the month, 1 to 31. */
-  due_day: number;
-  /** For this month only. */
-  once: boolean;
+  /** What it is expected to cost. Null when it changes each month. */
+  amount: number | null;
+  /** Day of the month, 1 to 31, or null when it has none. */
+  due_day: number | null;
+  /** Added for one month only, before every bill had to repeat. */
+  once?: boolean;
   /** What was really paid, by whom and on which day. */
   paid: { amount: number; by: string; on: string } | null;
+}
+
+/** What was paid for each bill, by bill id, in an earlier month. */
+export interface PaidMonth {
+  month: string;
+  paid: Record<string, number>;
 }
 
 /** One person on the Home dashboard. */
