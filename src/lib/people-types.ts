@@ -32,6 +32,8 @@ export interface Me extends OpenList {
   can_create_budgets: boolean;
   /** False for a longer code from before 4-digit PINs. */
   has_pin: boolean;
+  /** Whether the shared Home list is on and open to them. */
+  home_list: boolean;
   bills: BillsAccess;
 }
 
@@ -57,16 +59,30 @@ export interface Bill {
   amount: number | null;
   /** Day of the month, 1 to 31, or null when it has none. */
   due_day: number | null;
+  /** Comes every few months, like gas. Never overdue, and counts only once paid. */
+  occasional?: boolean;
   /** Added for one month only, before every bill had to repeat. */
   once?: boolean;
   /** What was really paid, by whom and on which day. */
   paid: { amount: number; by: string; on: string } | null;
 }
 
-/** What was paid for each bill, by bill id, in an earlier month. */
+/** What was paid for a bill in an earlier month. */
 export interface PaidMonth {
   month: string;
-  paid: Record<string, number>;
+  amount: number;
+}
+
+/** One line of the shared Home list: an entry, or a paid bill. */
+export interface HomeListItem {
+  id: string;
+  /** Whose entry it is. Null for a paid bill. */
+  person: EnvKey | null;
+  items: string;
+  amount: number;
+  date: string;
+  /** For a bill, the name of who paid it. */
+  paid_by?: string;
 }
 
 /** One person on the Home dashboard. */

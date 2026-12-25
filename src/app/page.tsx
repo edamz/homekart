@@ -38,6 +38,7 @@ import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
 import HomeBills from '@/components/HomeBills';
+import HomeList from '@/components/HomeList';
 import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
 import PeopleModal from '@/components/PeopleModal';
@@ -63,6 +64,13 @@ interface Entry {
 
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
 type Tab = 'home' | 'log' | 'shop' | 'trends' | 'export';
+type HomeView = 'budget' | 'bills' | 'list';
+const HOME_VIEW_NAMES: Record<HomeView, string> = {
+  budget: 'Budget',
+  bills: 'Bill Pay',
+  list: 'Everyone’s list',
+};
+const HOME_LIST_SEEN_KEY = 'homekart_home_list_seen';
 type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'signin' | 'choose_code' | 'ready';
 
 /** The two lists there are until personal sign-ins are turned on. */
@@ -374,6 +382,8 @@ export default function HomeKartApp() {
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<Tab>('log');
   const [homeRefresh, setHomeRefresh] = useState(0);
+  const [homeView, setHomeView] = useState<HomeView>('budget');
+  const [homeListNotice, setHomeListNotice] = useState(false);
 
   /** Goes up when a notification opens a list, so To Buy shows that one. */
   const [shopOpened, setShopOpened] = useState(0);
@@ -1708,14 +1718,42 @@ export default function HomeKartApp() {
   const canAdd = me?.can_record !== false;
   const seesHome = me !== null && canSeeHome(me.role);
   const seesBills = me !== null && me.bills !== 'none';
+  const seesList = me?.home_list === true;
+  const homeViews: HomeView[] = [
+    ...(seesHome ? (['budget'] as const) : seesBills ? (['bills'] as const) : []),
+    ...(seesList ? (['list'] as const) : []),
+  ];
+  const shownView = homeViews.find((view) => view === homeView) ?? homeViews[0];
   // Someone allowed only the bills gets a tab with just those.
-  const showHomeTab = seesHome || seesBills;
+  const onlyBills = seesBills && !seesHome && !seesList;
+  const showHomeTab = homeViews.length > 0;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
   const tabIcon = `w-3.5 h-3.5 ${showHomeTab ? 'max-[379px]:hidden' : ''}`;
   useEffect(() => {
     if (access === 'ready' && tab === 'home' && !showHomeTab) setTab('log');
   }, [access, tab, showHomeTab]);
+  // Entries were private before, so tell each person once that this changed.
+  const listOpened = seesList && me.role !== 'admin' && access === 'ready';
+  useEffect(() => {
+    if (!listOpened) {
+      setHomeListNotice(false);
+      return;
+    }
+    try {
+      setHomeListNotice(localStorage.getItem(HOME_LIST_SEEN_KEY) !== '1');
+    } catch {
+      setHomeListNotice(true);
+    }
+  }, [listOpened]);
+  const dismissHomeListNotice = () => {
+    setHomeListNotice(false);
+    try {
+      localStorage.setItem(HOME_LIST_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
   // Two lists switch with one tap. More than that need a menu.
   const hasPicker =
     me !== null &&
@@ -2114,8 +2152,8 @@ export default function HomeKartApp() {
                 onHome ? ui.tabActive : 'text-slate-300 hover:text-white'
               }`}
             >
-              {seesHome ? <House className={tabIcon} /> : <ReceiptText className={tabIcon} />}
-              {seesHome ? 'Home' : 'Bill Pay'}
+              {onlyBills ? <ReceiptText className={tabIcon} /> : <House className={tabIcon} />}
+              {onlyBills ? 'Bill Pay' : 'Home'}
             </button>
           )}
           <button
@@ -2188,6 +2226,21 @@ export default function HomeKartApp() {
 
       {tab === 'log' && (
         <main className="flex-1 px-3 pt-3">
+          {homeListNotice && (
+            <div className="mb-2 flex items-start gap-2 rounded-lg border border-ui-300 bg-ui-0 px-3 py-2 text-xs text-ui-700">
+              <span className="flex-1">
+                Everyone in the home budget can now see new entries in each other&apos;s lists, under
+                Home. Older entries stay private.
+              </span>
+              <button
+                type="button"
+                onClick={dismissHomeListNotice}
+                className="shrink-0 font-semibold text-emerald-700 dark:text-emerald-300"
+              >
+                OK
+              </button>
+            </div>
+          )}
           {duplicateWarning && (
             <div className="mb-2 flex items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 text-xs px-3 py-2 rounded-lg">
               <span className="flex items-center gap-1.5 min-w-0">
@@ -2578,8 +2631,36 @@ entryGroups.map((group) => (
         </main>
       )}
 
-      {onHome && !seesHome && <main className="flex-1 px-3 pt-3">{renderBills(null)}</main>}
-      {onHome && seesHome && (
+      {onHome && homeViews.length > 1 && (
+        <div
+          role="group"
+          aria-label="Home view"
+          className="mx-3 mt-3 grid grid-cols-2 gap-1 rounded-xl bg-ui-200 p-1"
+        >
+          {homeViews.map((view) => (
+            <button
+              key={view}
+              type="button"
+              aria-pressed={view === shownView}
+              onClick={() => setHomeView(view)}
+              className={`rounded-lg py-1.5 text-xs font-semibold ${
+                view === shownView ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
+              }`}
+            >
+              {HOME_VIEW_NAMES[view]}
+            </button>
+          ))}
+        </div>
+      )}
+      {onHome && shownView === 'list' && (
+        <main className="flex-1 px-3 pt-3">
+          <HomeList monthKey={monthKey} refreshCount={homeRefresh} apiFetch={apiFetch} />
+        </main>
+      )}
+      {onHome && shownView === 'bills' && (
+        <main className="flex-1 px-3 pt-3">{renderBills(null)}</main>
+      )}
+      {onHome && shownView === 'budget' && (
         <HomeDashboard
           monthKey={monthKey}
           monthLabel={formatMonthLabel(monthKey)}

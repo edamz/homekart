@@ -14,5 +14,9 @@ export function isOverdue(month: string, bill: Bill, today: string): boolean {
   return !bill.paid && due !== null && due < today;
 }
 
-/** What was paid, or until then, what is expected. 0 while there is no amount. */
-export const billCost = (bill: Bill) => bill.paid?.amount ?? bill.amount ?? 0;
+/** Not paid yet this month, leaving out bills that may not come this month. */
+export const isToPay = (bill: Bill) => !bill.paid && !bill.occasional;
+
+/** What was paid, or until then, what is expected. 0 while that is not known. */
+export const billCost = (bill: Bill) =>
+  bill.paid?.amount ?? (bill.occasional ? 0 : (bill.amount ?? 0));

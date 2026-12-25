@@ -13,6 +13,7 @@ import {
   requireList,
   safeEqual,
 } from '@/lib/access';
+import { readHomeListSince, setHomeList } from '@/lib/home-list';
 import {
   codeProblem,
   newCode,
@@ -255,6 +256,11 @@ async function changeOthers(
     return NextResponse.json({ ok: true, codes: [{ name, code }] });
   }
 
+  if (body.action === 'home_list') {
+    await setHomeList(body.on === true);
+    return NextResponse.json({ ok: true });
+  }
+
   const target = people.find((person) => person.id === body.id);
   if (!target) return fail('That person was not found.', 404);
   // The one thing an admin may change for themselves.
@@ -311,6 +317,7 @@ export async function GET(req: NextRequest) {
         .filter((budget) => budget.removed)
         .map(({ id, name }) => ({ id, name })),
       has_shortcut_key: Boolean(me.shortcutHash),
+      ...(isAdmin ? { home_list: (await readHomeListSince()) !== null } : {}),
       has_passkey: (me.passkeys ?? []).length > 0,
       people: people
         .filter((person) => isAdmin || person.active)

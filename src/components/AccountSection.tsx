@@ -101,7 +101,12 @@ export default function AccountSection({
         <span className={`w-2.5 h-2.5 rounded-full ${DOTS[me.color]}`} />
         <span className="text-sm font-bold text-ui-900">Signed in as {me.name}</span>
       </div>
-      {!canSeeHome(me.role) && me.role !== 'separate' && (
+      {me.home_list && (
+        <p className="text-[11px] text-ui-500">
+          Everyone in the home budget can see new entries in your list. Separate budgets stay private.
+        </p>
+      )}
+      {!me.home_list && !canSeeHome(me.role) && me.role !== 'separate' && (
         <p className="text-[11px] text-ui-500">
           Whoever runs the home budget can see your monthly total and budget, but not your entries.
         </p>
