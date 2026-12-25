@@ -26,8 +26,8 @@ interface StarterCode {
 
 const ROLE_INFO: Record<Role, { label: string; about: string }> = {
   admin: { label: 'Admin', about: 'Sees Home. Adds people, sets roles and resets codes.' },
-  manager: { label: 'Manager', about: "Sees Home, with everyone's totals." },
-  member: { label: 'Member', about: 'Their monthly total and budget show in Home.' },
+  manager: { label: 'Manager', about: "Runs Home: collects money and sets everyone's budget." },
+  member: { label: 'Member', about: 'Records spending. Their total shows in Home, where their budget is set.' },
   separate: { label: 'Separate', about: 'Only their own list, kept out of Home.' },
 };
 const ROLE_ORDER = Object.keys(ROLE_INFO) as Role[];

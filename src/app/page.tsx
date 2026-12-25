@@ -408,6 +408,8 @@ export default function HomeKartApp() {
   const [showExportDates, setShowExportDates] = useState<boolean>(false);
 
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
+  /** The home plan decides it, so Settings only shows it. */
+  const [budgetManaged, setBudgetManaged] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
@@ -630,10 +632,19 @@ export default function HomeKartApp() {
     }
   };
 
+  const shownRef = useRef('');
+  useEffect(() => {
+    shownRef.current = `${envKey}:${monthKey}`;
+  }, [envKey, monthKey]);
+
   const fetchBudget = useCallback(async (onlyIfChanged = false) => {
     try {
-      const res = await apiFetch(`/api/settings?env=${encodeURIComponent(envKey)}`);
+      const res = await apiFetch(
+        `/api/settings?env=${encodeURIComponent(envKey)}&month=${encodeURIComponent(monthKey)}`
+      );
       const json = await res.json();
+      // Another list or month was opened meanwhile.
+      if (shownRef.current !== `${envKey}:${monthKey}`) return;
       // Do not overwrite the sharing toggle while it is being edited.
       if (res.ok && !settingsOpenRef.current) {
         setIsMineShared(json.is_mine_shared === true);
@@ -663,6 +674,7 @@ export default function HomeKartApp() {
           setPinnedStaples(saved ?? []);
         }
       }
+      if (res.ok) setBudgetManaged(json.budget_managed === true);
       if (res.ok && typeof json.monthly_budget === 'number') {
         if (!onlyIfChanged || json.monthly_budget !== lastBudgetRef.current) {
           lastBudgetRef.current = json.monthly_budget;
@@ -672,7 +684,7 @@ export default function HomeKartApp() {
     } catch {
       // Ignore network errors
     }
-  }, [envKey, apiFetch]);
+  }, [envKey, monthKey, apiFetch]);
 
   useEffect(() => {
     if (access === 'ready') fetchBudget(false);
@@ -1597,7 +1609,7 @@ export default function HomeKartApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           env_key: envKey,
-          monthly_budget: cleanVal,
+          ...(budgetManaged ? {} : { monthly_budget: cleanVal }),
           pinned_staples: nextPinned,
           // Sharing and the PIN belong to Adam's profile. A blank PIN means no change.
           ...(envKey === 'mine' && !me ? { is_mine_shared: isMineShared } : {}),
@@ -1605,8 +1617,10 @@ export default function HomeKartApp() {
         }),
       });
       if (res.ok) {
-        lastBudgetRef.current = cleanVal;
-        setMonthlyBudget(cleanVal);
+        if (!budgetManaged) {
+          lastBudgetRef.current = cleanVal;
+          setMonthlyBudget(cleanVal);
+        }
         setPinnedStaples(nextPinned);
         if (removePin || pinInput) {
           setHasMinePin(!removePin);
@@ -2551,6 +2565,9 @@ entryGroups.map((group) => (
           monthLabel={formatMonthLabel(monthKey)}
           lists={lists}
           refreshCount={homeRefresh}
+          canEdit={canAdd}
+          formatMonth={formatMonthLabel}
+          onChanged={() => fetchBudget(true)}
           apiFetch={apiFetch}
           onOpen={(id) => {
             handleSwitchEnv(id);
@@ -2949,6 +2966,8 @@ entryGroups.map((group) => (
           setRemovePin={setRemovePin}
           pinInput={pinInput}
           setPinInput={setPinInput}
+          budgetManaged={budgetManaged}
+          budget={monthlyBudget}
           budgetInput={budgetInput}
           setBudgetInput={setBudgetInput}
           budgetInputRef={budgetInputRef}

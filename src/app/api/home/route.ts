@@ -1,10 +1,15 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
+import { resetBudgetAlert } from '@/lib/budget';
+import { changePlan, inHome, readPlan } from '@/lib/home-plan';
 import { canSeeHome, type HomePerson } from '@/lib/people-types';
 import { fetchAllRows, getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MAX_SHARES = 20;
+const MAX_AMOUNT = 1e9;
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
@@ -16,7 +21,7 @@ export async function GET(req: NextRequest) {
   const denied = await requireApp(req);
   if (denied) return denied;
   const monthKey = req.nextUrl.searchParams.get('month') || getMaldivesMonthKey();
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) {
+  if (!MONTH.test(monthKey)) {
     return NextResponse.json({ error: 'Choose a month.' }, { status: 400 });
   }
 
@@ -25,10 +30,10 @@ export async function GET(req: NextRequest) {
     if (!me || !canSeeHome(me.role)) {
       return NextResponse.json({ error: 'Home is for admins and managers.' }, { status: 403 });
     }
-    const people = (await getPeople(req)).filter((person) => person.role !== 'separate');
+    const people = (await getPeople(req)).filter(inHome);
     const ids = people.map((person) => person.id);
     const supabase = getSupabaseAdmin();
-    const [rows, budgets] = await Promise.all([
+    const [rows, plan] = await Promise.all([
       fetchAllRows((from, to) =>
         supabase
           .from('homekart_entries')
@@ -39,15 +44,8 @@ export async function GET(req: NextRequest) {
           .order('id', { ascending: true })
           .range(from, to)
       ),
-      supabase
-        .from('homekart_settings')
-        .select('key, value')
-        .in(
-          'key',
-          ids.map((id) => `${id}:monthly_budget`)
-        ),
+      readPlan(monthKey, people),
     ]);
-    if (budgets.error) throw new Error(budgets.error.message);
 
     const spent = new Map<string, { total: number; count: number }>();
     for (const row of rows) {
@@ -56,7 +54,6 @@ export async function GET(req: NextRequest) {
       sum.count += 1;
       spent.set(row.env_key, sum);
     }
-    const amounts = new Map((budgets.data ?? []).map((row) => [row.key, Number(row.value)]));
 
     const result: HomePerson[] = people
       .map((person) => ({
@@ -66,13 +63,81 @@ export async function GET(req: NextRequest) {
         active: person.active,
         total: round(spent.get(person.id)?.total ?? 0),
         count: spent.get(person.id)?.count ?? 0,
-        budget: amounts.get(`${person.id}:monthly_budget`) || 0,
+        budget: plan.gives[person.id] ?? 0,
       }))
       // Someone turned off still counts in months they spent in.
       .filter((person) => person.active || person.count > 0);
-    return NextResponse.json({ month: monthKey, people: result });
+    return NextResponse.json({
+      month: monthKey,
+      people: result,
+      shares: plan.shares,
+      // The month these amounts were last changed, or null before the first change.
+      plan_from: plan.from,
+    });
   } catch (err) {
     console.error('Loading Home failed', err);
     return NextResponse.json({ error: 'Could not load Home.' }, { status: 500 });
+  }
+}
+
+/** 0 for an empty box, or null if it isn't a usable amount. */
+function parseAmount(raw: unknown): number | null {
+  const amount = Number(raw ?? 0);
+  return Number.isFinite(amount) && amount >= 0 && amount <= MAX_AMOUNT ? round(amount) : null;
+}
+
+/** Changes what is collected or given out in a month, for admins and managers. */
+export async function POST(req: NextRequest) {
+  const denied = await requireApp(req, true);
+  if (denied) return denied;
+  const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
+  const body = await req.json().catch(() => null);
+  if (typeof body?.month !== 'string' || !MONTH.test(body.month)) return fail('Choose a month.');
+
+  try {
+    const me = await getPerson(req);
+    if (!me || !canSeeHome(me.role)) return fail('Home is for admins and managers.', 403);
+    if (!me.canRecord) return fail('You can look at Home but not change it.', 403);
+    const people = await getPeople(req);
+    const { id } = body;
+    const name = String(body.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    const amount = parseAmount(body.amount);
+    if (amount === null) return fail('Enter a valid amount.');
+    const newId = crypto.randomUUID();
+
+    if (body.action === 'give' && !people.some((person) => person.id === id && inHome(person))) {
+      return fail('That person is not in the home budget.', 404);
+    }
+    const problem = await changePlan(body.month, people, (plan) => {
+      if (body.action === 'give') return { ...plan, gives: { ...plan.gives, [id]: amount } };
+
+      const current = plan.shares.find((share) => share.id === id);
+      if (body.action === 'share') {
+        if (!name) return 'Enter who pays.';
+        const sameName = (share: { id: string; name: string }) =>
+          share.id !== id && share.name.toLowerCase() === name.toLowerCase();
+        if (plan.shares.some(sameName)) return 'There is already a share with that name.';
+        if (id === undefined) {
+          if (plan.shares.length >= MAX_SHARES) return 'That is as many shares as Home can hold.';
+          return { ...plan, shares: [...plan.shares, { id: newId, name, amount, paid: false }] };
+        }
+      }
+      if (!current) return 'That share was removed.';
+      if (body.action === 'remove_share') {
+        return { ...plan, shares: plan.shares.filter((share) => share.id !== id) };
+      }
+      if (body.action !== 'share' && body.action !== 'paid') return 'Nothing to change.';
+      const next =
+        body.action === 'share'
+          ? { ...current, name, amount, paid: current.paid && amount > 0 }
+          : { ...current, paid: body.paid === true && current.amount > 0 };
+      return { ...plan, shares: plan.shares.map((share) => (share.id === id ? next : share)) };
+    });
+    if (problem) return fail(problem);
+    if (body.action === 'give') after(() => resetBudgetAlert(id));
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error('Changing Home failed', err);
+    return fail('Could not save. Try again.', 500);
   }
 }

@@ -33,6 +33,15 @@ export function canSeeHome(role: Role): boolean {
   return role === 'admin' || role === 'manager';
 }
 
+/** Money someone puts into the home budget each month. */
+export interface HomeShare {
+  id: string;
+  /** Who pays, which can be a family rather than a person who signs in. */
+  name: string;
+  amount: number;
+  paid: boolean;
+}
+
 /** One person on the Home dashboard. */
 export interface HomePerson extends OpenList {
   active: boolean;

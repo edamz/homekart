@@ -1,3 +1,4 @@
+import { readBudget } from '@/lib/home-plan';
 import { findBudget, readPeople } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { notifyEnv } from '@/lib/push';
@@ -71,16 +72,6 @@ function budgetLevel(total: number, budget: number): number {
   return total >= budget * 0.8 ? 1 : 0;
 }
 
-async function readBudget(envKey: EnvKey): Promise<number> {
-  const { data, error } = await getSupabaseAdmin()
-    .from('homekart_settings')
-    .select('value')
-    .eq('key', `${envKey}:monthly_budget`)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return Number(data?.value ?? 0);
-}
-
 /** Tells a list's owner once per month at 80% and once when over. Never throws. */
 export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise<void> {
   try {
@@ -88,9 +79,9 @@ export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise
     // Without personal sign-ins these are only for Adam.
     if (envKey !== 'mine' && people.length === 0) return;
     const separate = findBudget(envKey, people);
-    const budget = await readBudget(envKey);
-    if (!(budget > 0)) return;
     const monthKey = getMaldivesMonthKey();
+    const { amount: budget } = await readBudget(envKey, monthKey, monthKey, people);
+    if (!(budget > 0)) return;
     const { total } = await getMonthTotal(envKey, monthKey);
     const level = budgetLevel(total, budget);
     if (level === 0) return;
@@ -123,7 +114,8 @@ export async function resetBudgetAlert(envKey: EnvKey): Promise<void> {
   try {
     const monthKey = getMaldivesMonthKey();
     const { total } = await getMonthTotal(envKey, monthKey);
-    const level = budgetLevel(total, await readBudget(envKey));
+    const { amount } = await readBudget(envKey, monthKey, monthKey, await readPeople());
+    const level = budgetLevel(total, amount);
     await claimValue(alertKey(envKey), `${monthKey}:${level}`, () => true);
   } catch (err) {
     console.error('Budget alert reset failed', err);

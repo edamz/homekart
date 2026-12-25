@@ -30,6 +30,9 @@ interface SettingsModalProps {
   setRemovePin: React.Dispatch<React.SetStateAction<boolean>>;
   pinInput: string;
   setPinInput: (v: string) => void;
+  /** Set in Home rather than here. */
+  budgetManaged: boolean;
+  budget: number;
   budgetInput: string;
   setBudgetInput: (v: string) => void;
   budgetInputRef?: React.Ref<HTMLInputElement>;
@@ -73,6 +76,8 @@ export default function SettingsModal({
   setRemovePin,
   pinInput,
   setPinInput,
+  budgetManaged,
+  budget,
   budgetInput,
   setBudgetInput,
   budgetInputRef,
@@ -239,19 +244,30 @@ export default function SettingsModal({
           <label className="block text-xs font-bold text-ui-700 mb-1">
             Monthly Budget ({ui.name})
           </label>
-          <p className="text-[11px] text-ui-500 mb-2">
-            Synced across your iPhone and PC. Leave blank or 0 to hide the
-            budget bar.
-          </p>
-          <input
-            ref={budgetInputRef}
-            type="number"
-            inputMode="decimal"
-            value={budgetInput}
-            onChange={(e) => setBudgetInput(e.target.value)}
-            placeholder="e.g. 3000"
-            className={`w-full border border-ui-300 rounded-xl p-2.5 text-base text-ui-900 focus:outline-none ${ui.focusBorder}`}
-          />
+          {budgetManaged ? (
+            <p className="text-xs text-ui-600">
+              <strong className="text-ui-900">
+                {budget > 0 ? budget.toLocaleString() : 'Not set yet'}
+              </strong>
+              . Whoever runs the home budget sets this in Home.
+            </p>
+          ) : (
+            <>
+              <p className="text-[11px] text-ui-500 mb-2">
+                Synced across your iPhone and PC. Leave blank or 0 to hide the
+                budget bar.
+              </p>
+              <input
+                ref={budgetInputRef}
+                type="number"
+                inputMode="decimal"
+                value={budgetInput}
+                onChange={(e) => setBudgetInput(e.target.value)}
+                placeholder="e.g. 3000"
+                className={`w-full border border-ui-300 rounded-xl p-2.5 text-base text-ui-900 focus:outline-none ${ui.focusBorder}`}
+              />
+            </>
+          )}
         </div>
 
         <div className="pt-2 border-t border-ui-100">

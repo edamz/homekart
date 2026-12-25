@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import HomeCollection, { GiveForm, type ChangePlan } from '@/components/HomeCollection';
 import { budgetPacing } from '@/lib/pacing';
 import { DOTS } from '@/lib/themes';
-import type { EnvKey, HomePerson, OpenList } from '@/lib/people-types';
+import type { EnvKey, HomePerson, HomeShare, OpenList } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
 
@@ -54,6 +55,13 @@ function BudgetLine({
   );
 }
 
+interface HomeData {
+  month: string;
+  people: HomePerson[];
+  shares: HomeShare[];
+  plan_from: string | null;
+}
+
 interface HomeDashboardProps {
   monthKey: string;
   monthLabel: string;
@@ -63,6 +71,10 @@ interface HomeDashboardProps {
   refreshCount: number;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onOpen: (id: EnvKey) => void;
+  canEdit: boolean;
+  formatMonth: (monthKey: string) => string;
+  /** After a change, so the budget bar on the open list is right too. */
+  onChanged: () => void;
 }
 
 /** Everyone in the home budget, for admins and managers. */
@@ -73,19 +85,29 @@ export default function HomeDashboard({
   refreshCount,
   apiFetch,
   onOpen,
+  canEdit,
+  formatMonth,
+  onChanged,
 }: HomeDashboardProps) {
-  const [data, setData] = useState<{ month: string; people: HomePerson[] } | null>(null);
+  const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** Whose spending amount is being changed. */
+  const [givingTo, setGivingTo] = useState<EnvKey | null>(null);
+  /** Goes up with each change, so an older answer can't bring back old figures. */
+  const changesRef = useRef(0);
 
   const load = useCallback(
     async (signal: AbortSignal) => {
+      const changes = changesRef.current;
       try {
         const res = await apiFetch(`/api/home?month=${encodeURIComponent(monthKey)}`, {
           cache: 'no-store',
           signal,
         });
         const json = await res.json();
-        if (signal.aborted) return;
+        if (signal.aborted || changes !== changesRef.current) return;
         if (!res.ok) throw new Error(json.error);
         setData(json);
         setError(null);
@@ -111,6 +133,31 @@ export default function HomeDashboard({
     };
   }, [load, refreshCount]);
 
+  const change: ChangePlan = async (body) => {
+    if (busy) return false;
+    setBusy(true);
+    setSaveError(null);
+    changesRef.current += 1;
+    let saved = false;
+    try {
+      const res = await apiFetch('/api/home', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, month: monthKey }),
+      });
+      const json = await res.json().catch(() => null);
+      saved = res.ok;
+      if (!saved) setSaveError(json?.error || 'Could not save. Try again.');
+    } catch {
+      setSaveError('Could not save. Check your connection.');
+    }
+    changesRef.current += 1;
+    await load(new AbortController().signal);
+    setBusy(false);
+    if (saved) onChanged();
+    return saved;
+  };
+
   // Never show one month's figures under another's name.
   const people = data?.month === monthKey ? data.people : null;
   const total = Math.round((people ?? []).reduce((sum, p) => sum + p.total, 0) * 100) / 100;
@@ -120,9 +167,9 @@ export default function HomeDashboard({
 
   return (
     <main className="flex-1 px-3 pt-3 space-y-3">
-      {error && (
+      {(saveError || error) && (
         <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
-          {error}
+          {saveError || error}
         </p>
       )}
       {!people && !error && <p className="py-8 text-center text-xs text-ui-500">Loading...</p>}
@@ -148,6 +195,20 @@ export default function HomeDashboard({
               </p>
             )}
           </section>
+
+          {data && (
+            <HomeCollection
+              key={monthKey}
+              shares={data.shares}
+              given={Math.round(people.reduce((sum, p) => sum + p.budget, 0) * 100) / 100}
+              carriedFrom={
+                data.plan_from && data.plan_from !== monthKey ? formatMonth(data.plan_from) : null
+              }
+              canEdit={canEdit}
+              busy={busy}
+              onChange={change}
+            />
+          )}
 
           <ul className="space-y-2">
             {people.map((person) => {
@@ -179,10 +240,12 @@ export default function HomeDashboard({
                   )}
                 </>
               );
-              const cardClass =
-                'block w-full text-left bg-ui-0 rounded-xl border border-ui-200 px-4 py-3 shadow-sm';
+              const cardClass = 'block w-full text-left';
               return (
-                <li key={person.id}>
+                <li
+                  key={person.id}
+                  className="bg-ui-0 rounded-xl border border-ui-200 px-4 py-3 shadow-sm"
+                >
                   {canOpen ? (
                     <button
                       type="button"
@@ -195,6 +258,30 @@ export default function HomeDashboard({
                   ) : (
                     <div className={cardClass}>{card}</div>
                   )}
+                  {canEdit &&
+                    person.active &&
+                    (givingTo === person.id ? (
+                      <GiveForm
+                        name={person.name}
+                        amount={person.budget}
+                        busy={busy}
+                        onSave={async (amount) => {
+                          if (await change({ action: 'give', id: person.id, amount })) {
+                            setGivingTo(null);
+                          }
+                        }}
+                        onCancel={() => setGivingTo(null)}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Set ${person.name}'s budget`}
+                        onClick={() => setGivingTo(person.id)}
+                        className="mt-1.5 -mb-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                      >
+                        {person.budget > 0 ? 'Change budget' : 'Set budget'}
+                      </button>
+                    ))}
                 </li>
               );
             })}
