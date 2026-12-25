@@ -47,3 +47,46 @@
     font-size: 16px !important;
   }
 }
+
+/* Two heartbeats on an entry just added, once the keyboard has closed. */
+@keyframes heartbeat {
+  0%,
+  28%,
+  50%,
+  78%,
+  100% {
+    transform: scale(1);
+  }
+  8%,
+  58% {
+    transform: scale(1.035);
+  }
+  14%,
+  64% {
+    transform: scale(1);
+  }
+  20%,
+  70% {
+    transform: scale(1.02);
+  }
+}
+@keyframes heartbeat-tint {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 100px rgb(var(--beat) / 0);
+  }
+  10%,
+  70% {
+    box-shadow: inset 0 0 0 100px rgb(var(--beat) / 0.18);
+  }
+}
+.heartbeat {
+  animation:
+    heartbeat 1.8s ease-in-out 0.45s,
+    heartbeat-tint 2.2s ease-out 0.45s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .heartbeat {
+    animation: heartbeat-tint 2.2s ease-out 0.45s;
+  }
+}
