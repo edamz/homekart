@@ -34,6 +34,7 @@ import {
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '@/lib/saved-entries';
+import { useWide } from '@/lib/use-wide';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
@@ -395,6 +396,7 @@ export default function HomeKartApp() {
   const [allEntries, setAllEntries] = useState<Entry[]>([]);
   const [loadingAllEntries, setLoadingAllEntries] = useState(false);
   const quickInputRef = useRef<HTMLInputElement>(null);
+  const wide = useWide();
   const [pinnedStaples, setPinnedStaples] = useState<string[]>([]);
   const [pinnedStaplesInput, setPinnedStaplesInput] = useState('');
 
@@ -711,6 +713,23 @@ export default function HomeKartApp() {
   useEffect(() => {
     if (access === 'ready') fetchBudget(false);
   }, [access, fetchBudget]);
+
+  // On a PC, N starts a new entry or To Buy item.
+  useEffect(() => {
+    if (!wide) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
+      // Not behind an open window.
+      if (document.querySelector('.fixed.inset-0')) return;
+      const box = document.querySelector<HTMLInputElement>('[data-add-box]');
+      if (!box) return;
+      e.preventDefault();
+      box.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [wide]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1142,8 +1161,13 @@ export default function HomeKartApp() {
 
   // iPhones only open the keyboard if the field is focused during the tap itself,
   // so the sheet has to be on screen before this handler returns.
+  const inApp = access === 'ready' || (access === 'checking' && showingSaved);
+  const canAdd = me?.can_record !== false;
+  /** On a PC the add box stays beside the entries, instead of opening over them. */
+  const hasAddPanel = wide && inApp && tab === 'log' && canAdd;
+
   const openQuickAdd = () => {
-    flushSync(() => setShowQuickAdd(true));
+    if (!hasAddPanel) flushSync(() => setShowQuickAdd(true));
     quickInputRef.current?.focus();
   };
 
@@ -1157,7 +1181,7 @@ export default function HomeKartApp() {
       setMonthKey(getMaldivesMonthKey());
       setFormError(null);
       setQuickInput(text);
-      setShowQuickAdd(true);
+      if (!hasAddPanel) setShowQuickAdd(true);
     });
     quickInputRef.current?.focus();
     quickInputRef.current?.setSelectionRange(entry.items.length + 1, text.length);
@@ -1723,7 +1747,6 @@ export default function HomeKartApp() {
   const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
   const ui = { name: currentList.name, ...THEMES[currentList.color] };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
-  const canAdd = me?.can_record !== false;
   const seesHome = me !== null && canSeeHome(me.role);
   const seesBills = me !== null && me.bills !== 'none';
   const seesList = me?.home_list === true;
@@ -1900,8 +1923,14 @@ export default function HomeKartApp() {
     window.location.replace('/');
   };
 
-  const quickAddSheet = (onOpenPaste?: () => void) => (
+  const openPaste = () => {
+    setShowQuickAdd(false);
+    setShowPasteModal(true);
+  };
+
+  const quickAddSheet = (onOpenPaste?: () => void, panel = false) => (
     <QuickAddSheet
+      panel={panel}
       ui={ui}
       quickInput={quickInput}
       setQuickInput={setQuickInput}
@@ -1919,9 +1948,9 @@ export default function HomeKartApp() {
     />
   );
 
-  if (access !== 'ready' && !(access === 'checking' && showingSaved)) {
+  if (!inApp) {
     return (
-      <div className="min-h-screen max-w-lg mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
+      <div className="min-h-screen max-w-lg lg:max-w-none mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
         <h1 className="text-lg font-extrabold tracking-wider text-emerald-400">HOMEKART</h1>
         {access === 'checking' && <p>Loading...</p>}
         {access === 'error' && (
@@ -1988,8 +2017,11 @@ export default function HomeKartApp() {
   }
 
   return (
-    <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-ui-50 pb-24 shadow-xl">
-      <header className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200`}>
+    <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-ui-50 pb-24 shadow-xl lg:max-w-none lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:pb-0 lg:shadow-none">
+      {/* Across the top on a phone, down the side on a PC. */}
+      <header
+        className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 lg:h-screen lg:overflow-y-auto lg:px-5 lg:pt-5`}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <h1 className={`text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
@@ -2068,7 +2100,7 @@ export default function HomeKartApp() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 mt-1">
+        <div className="flex items-center justify-between gap-2 mt-1 lg:mt-5 lg:block">
           <div className="flex items-center min-w-0 -ml-2 text-slate-300">
             <button
               type="button"
@@ -2095,7 +2127,7 @@ export default function HomeKartApp() {
             </button>
           </div>
           {/* Home has its own totals, for everyone. */}
-          <div className={`text-right shrink-0 ${onHome ? 'hidden' : ''}`}>
+          <div className={`text-right shrink-0 lg:mt-3 lg:text-left ${onHome ? 'hidden' : ''}`}>
             <span className="sr-only">Monthly total</span>
             <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
               {totalAmount.toLocaleString()}
@@ -2156,12 +2188,12 @@ export default function HomeKartApp() {
         )}
 
         <div
-          className={`grid ${showHomeTab ? 'grid-cols-5' : 'grid-cols-4'} gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg`}
+          className={`grid ${showHomeTab ? 'grid-cols-5' : 'grid-cols-4'} gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg lg:mt-6 lg:grid-cols-1 lg:bg-transparent lg:p-0`}
         >
           {showHomeTab && (
             <button
               onClick={() => setTab('home')}
-              className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+              className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
                 onHome ? ui.tabActive : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -2171,7 +2203,7 @@ export default function HomeKartApp() {
           )}
           <button
             onClick={() => setTab('log')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
               tab === 'log'
                 ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
@@ -2182,7 +2214,7 @@ export default function HomeKartApp() {
           </button>
           <button
             onClick={() => setTab('shop')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
               tab === 'shop'
                 ? 'bg-amber-400 text-slate-900 shadow-sm'
                 : 'text-slate-300 hover:text-white'
@@ -2193,7 +2225,7 @@ export default function HomeKartApp() {
           </button>
           <button
             onClick={() => setTab('trends')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
               tab === 'trends'
                 ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
@@ -2204,7 +2236,7 @@ export default function HomeKartApp() {
           </button>
           <button
             onClick={() => setTab('export')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
               tab === 'export'
                 ? ui.tabActive
                 : 'text-slate-300 hover:text-white'
@@ -2216,6 +2248,7 @@ export default function HomeKartApp() {
         </div>
       </header>
 
+      <div className="flex flex-1 flex-col lg:w-full lg:max-w-5xl lg:mx-auto lg:px-4 lg:pt-3 lg:pb-10">
       {errorBanner && (
         <div
           role="alert"
@@ -2238,7 +2271,12 @@ export default function HomeKartApp() {
       )}
 
       {tab === 'log' && (
-        <main className="flex-1 px-3 pt-3">
+        <main
+          className={`flex-1 px-3 pt-3 ${
+            hasAddPanel ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4' : ''
+          }`}
+        >
+          <div className="min-w-0">
           {homeListNotice && (
             <div className="mb-2 flex items-start gap-2 rounded-lg border border-ui-300 bg-ui-0 px-3 py-2 text-xs text-ui-700">
               <span className="flex-1">
@@ -2371,7 +2409,7 @@ export default function HomeKartApp() {
                 No entries for {formatMonthLabel(monthKey)}
               </p>
               <p className="text-xs text-ui-400 mt-1">
-                Tap the + button below to add items, or add via your Shortcut.
+                {hasAddPanel ? 'Type in the add box' : 'Tap the + button below'} to add items, or add via your Shortcut.
               </p>
             </div>
           ) : filteredEntries.length === 0 ? (
@@ -2641,6 +2679,8 @@ entryGroups.map((group) => (
               </section>
             ))
           )}
+          </div>
+          {hasAddPanel && <aside className="sticky top-3">{quickAddSheet(openPaste, true)}</aside>}
         </main>
       )}
 
@@ -2648,7 +2688,7 @@ entryGroups.map((group) => (
         <div
           role="group"
           aria-label="Home view"
-          className="mx-3 mt-3 grid grid-cols-2 gap-1 rounded-xl bg-ui-200 p-1"
+          className="mx-3 mt-3 grid grid-cols-2 gap-1 lg:w-80 rounded-xl bg-ui-200 p-1"
         >
           {homeViews.map((view) => (
             <button
@@ -2666,12 +2706,12 @@ entryGroups.map((group) => (
         </div>
       )}
       {onHome && shownView === 'list' && (
-        <main className="flex-1 px-3 pt-3">
+        <main className="flex-1 px-3 pt-3 lg:w-full lg:max-w-3xl">
           <HomeList monthKey={monthKey} refreshCount={homeRefresh} apiFetch={apiFetch} />
         </main>
       )}
       {onHome && shownView === 'bills' && (
-        <main className="flex-1 px-3 pt-3">{renderBills(null)}</main>
+        <main className="flex-1 px-3 pt-3 lg:w-full lg:max-w-3xl">{renderBills(null)}</main>
       )}
       {onHome && shownView === 'budget' && (
         <HomeDashboard
@@ -2694,7 +2734,8 @@ entryGroups.map((group) => (
       {tab === 'shop' && shoppingList(canAdd)}
 
       {tab === 'trends' && (
-        <main className="flex-1 px-3 pt-3 space-y-3">
+        <main className="flex-1 px-3 pt-3 space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
+          <div className="space-y-3">
           {envKey === 'mine' && spouseTotal !== null && (
             <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
               <div className="flex items-baseline justify-between gap-2">
@@ -2811,12 +2852,14 @@ entryGroups.map((group) => (
             </div>
           </div>
 
+          </div>
+
           <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xs font-bold uppercase tracking-wider text-ui-500">
                 6-Month Spending Trend
               </h2>
-              <span className="text-[11px] text-ui-400">Tap bar to open</span>
+              <span className="text-[11px] text-ui-400">{wide ? 'Click' : 'Tap'} bar to open</span>
             </div>
 
             {loadingTrends && trendMonths.length === 0 ? (
@@ -2887,7 +2930,8 @@ entryGroups.map((group) => (
       )}
 
       {tab === 'export' && (
-        <main className="flex-1 px-2.5 sm:px-3 pt-3">
+        <main className="flex-1 px-2.5 sm:px-3 pt-3 lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+          <div>
           <div className="grid grid-cols-4 gap-1.5 bg-ui-200/80 p-1 rounded-xl mb-3">
             {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
               const item = EXPORT_THEMES[key];
@@ -2910,19 +2954,11 @@ entryGroups.map((group) => (
             })}
           </div>
 
-          <button
-            onClick={handleShareOrDownloadImage}
-            disabled={isExporting || entries.length === 0}
-            className={`w-full mb-2 ${ui.btnPrimary} disabled:bg-ui-300 font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition`}
-          >
-            <Share className="w-4 h-4" />
-            {isExporting ? 'Generating Image...' : 'Save to iPhone Photos / Share'}
-          </button>
-          <div className="flex items-center gap-2 mb-2.5">
+          <div className="grid grid-cols-4 gap-1.5 mb-2.5">
             <button
               type="button"
               onClick={() => setShowExportIndex((prev) => !prev)}
-              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition ${
+              className={`py-2 px-1 rounded-lg text-[11px] whitespace-nowrap font-semibold border transition ${
                 showExportIndex
                   ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-600 dark:border-slate-600'
                   : 'bg-ui-0 text-ui-600 border-ui-300 hover:bg-ui-50'
@@ -2933,7 +2969,7 @@ entryGroups.map((group) => (
             <button
               type="button"
               onClick={() => setShowExportDates((prev) => !prev)}
-              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition ${
+              className={`py-2 px-1 rounded-lg text-[11px] whitespace-nowrap font-semibold border transition ${
                 showExportDates
                   ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-600 dark:border-slate-600'
                   : 'bg-ui-0 text-ui-600 border-ui-300 hover:bg-ui-50'
@@ -2941,32 +2977,41 @@ entryGroups.map((group) => (
             >
               Dates {showExportDates ? 'On' : 'Off'}
             </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5 mb-3.5">
             <button
               type="button"
               onClick={() => handleCopyExport('text')}
               disabled={entries.length === 0}
-              className="py-2 px-3 rounded-xl bg-ui-0 border border-ui-300 disabled:opacity-40 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
+              className="py-2 px-1 rounded-lg bg-ui-0 border border-ui-300 disabled:opacity-40 text-[11px] whitespace-nowrap font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1"
             >
-              <Copy className="w-3.5 h-3.5" />
-              {copiedFormat === 'text' ? 'Copied Text' : 'Copy Text'}
+              <Copy className="shrink-0 w-3 h-3" />
+              {copiedFormat === 'text' ? 'Copied' : 'Copy Text'}
             </button>
             <button
               type="button"
               onClick={() => handleCopyExport('csv')}
               disabled={entries.length === 0}
-              className="py-2 px-3 rounded-xl bg-ui-0 border border-ui-300 disabled:opacity-40 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
+              className="py-2 px-1 rounded-lg bg-ui-0 border border-ui-300 disabled:opacity-40 text-[11px] whitespace-nowrap font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1"
             >
-              <Copy className="w-3.5 h-3.5" />
-              {copiedFormat === 'csv' ? 'Copied CSV' : 'Copy CSV'}
+              <Copy className="shrink-0 w-3 h-3" />
+              {copiedFormat === 'csv' ? 'Copied' : 'Copy CSV'}
             </button>
           </div>
 
+          <button
+            onClick={handleShareOrDownloadImage}
+            disabled={isExporting || entries.length === 0}
+            className={`w-full mb-3.5 ${ui.btnPrimary} disabled:bg-ui-300 font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition`}
+          >
+            <Share className="w-4 h-4" />
+            {isExporting ? 'Generating Image...' : wide ? 'Save Photo' : 'Save to iPhone Photos / Share'}
+          </button>
+
+          </div>
+
+          {/* Kept narrow on a PC, so the picture still reads well on a phone. */}
           <div
             ref={exportCardRef}
-            className={`w-full rounded-2xl overflow-hidden ${t.outerCanvas}`}
+            className={`w-full lg:max-w-md rounded-2xl overflow-hidden ${t.outerCanvas}`}
           >
             <div className={t.card}>
               <div className={t.banner}>
@@ -3024,8 +3069,10 @@ entryGroups.map((group) => (
         </main>
       )}
 
+      </div>
+
       {deletedBackup && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
+        <div className="fixed bottom-24 left-1/2 lg:bottom-8 lg:left-[calc(50%+10rem)] -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
           <span className="text-xs truncate">
             Deleted <strong>{deletedBackup.entry.items}</strong>
           </span>
@@ -3040,23 +3087,18 @@ entryGroups.map((group) => (
         </div>
       )}
 
-      {tab === 'log' && canAdd && (
+      {tab === 'log' && canAdd && !hasAddPanel && (
         <button
           type="button"
           onClick={openQuickAdd}
           aria-label="Add expense"
-          className={`fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
+          className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] lg:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
         >
           <Plus className="w-7 h-7" />
         </button>
       )}
 
-      {showQuickAdd && (
-        quickAddSheet(() => {
-          setShowQuickAdd(false);
-          setShowPasteModal(true);
-        })
-      )}
+      {showQuickAdd && !hasAddPanel && quickAddSheet(openPaste)}
 
       {showSettingsModal && (
         <SettingsModal

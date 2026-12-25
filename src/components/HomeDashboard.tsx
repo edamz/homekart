@@ -280,6 +280,7 @@ export default function HomeDashboard({
             ))}
           </div>
 
+          <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
           {data && (
             <HomeCollection
               key={monthKey}
@@ -295,7 +296,7 @@ export default function HomeDashboard({
             />
           )}
 
-          <ul className="space-y-2">
+          <ul className="space-y-2 lg:only:col-span-2">
             {people.map((person) => {
               const canOpen = lists.some((list) => list.id === person.id);
               const card = (
@@ -373,10 +374,11 @@ export default function HomeDashboard({
               );
             })}
           </ul>
+          </div>
 
           {renderBills && (
             // Leaves room for the header, which stays at the top.
-            <div ref={billsRef} className="scroll-mt-52">
+            <div ref={billsRef} className="scroll-mt-52 lg:scroll-mt-3">
               {renderBills(toCollect > 0 ? round(toCollect - given) : null)}
             </div>
           )}
