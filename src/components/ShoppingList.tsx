@@ -36,6 +36,8 @@ interface ShoppingListProps {
 
 const MAIN: ShoppingListInfo = { id: 'main', name: 'Main' };
 const REFRESH_MS = 10000;
+/** How long a fully ticked list waits for its total before it goes by itself. */
+const FINISHED_MS = 12 * 60 * 60 * 1000;
 // Kept on the device so the list and ticks survive a shop with no signal.
 const storageKeys = (envKey: string) => ({
   items: `homekart_shop_items_${envKey}`,
@@ -43,6 +45,10 @@ const storageKeys = (envKey: string) => ({
   selected: `homekart_shop_selected_${envKey}`,
   ticked: `homekart_shop_ticked_${envKey}`,
   removed: `homekart_shop_removed_${envKey}`,
+  /** Finished lists still to be deleted on the server. */
+  finished: `homekart_shop_finished_${envKey}`,
+  /** When each list became fully ticked, as [id, time]. */
+  tickedAt: `homekart_shop_ticked_at_${envKey}`,
 });
 
 const addedDate = new Intl.DateTimeFormat('en-US', {
@@ -80,6 +86,7 @@ export default function ShoppingList({
   const [allItems, setAllItems] = useState<ShoppingItem[]>([]);
   const [lists, setLists] = useState<ShoppingListInfo[]>([MAIN]);
   const [selected, setSelected] = useState(MAIN.id);
+  const [ready, setReady] = useState(false);
   const [ticked, setTicked] = useState<string[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [total, setTotal] = useState('');
@@ -101,8 +108,12 @@ export default function ShoppingList({
       store(keys.items, visible);
       setAllItems(visible);
       if (next.lists) {
-        store(keys.lists, next.lists);
-        setLists(next.lists);
+        const finished = new Set(load<string>(keys.finished));
+        const open = next.lists.filter(
+          (list) => !finished.has(list.id) || visible.some((item) => item.list === list.id)
+        );
+        store(keys.lists, open);
+        setLists(open);
       }
     },
     [keys]
@@ -127,9 +138,16 @@ export default function ShoppingList({
           ? await send('DELETE', { ids: removed })
           : await apiFetch(`/api/shopping?env=${envKey}`, { cache: 'no-store' });
       if (!res.ok) return;
-      const json = await res.json();
+      let json = await res.json();
       if (removed.length > 0) {
         store(keys.removed, load<string>(keys.removed).filter((id) => !removed.includes(id)));
+      }
+      for (const id of load<string>(keys.finished)) {
+        // Kept if the other device added something meanwhile.
+        const listRes = await send('DELETE', { id, if_empty: true }, '/lists');
+        if (!listRes.ok) break;
+        json = await listRes.json();
+        store(keys.finished, load<string>(keys.finished).filter((other) => other !== id));
       }
       show(json);
       setOffline(false);
@@ -143,6 +161,7 @@ export default function ShoppingList({
     const savedLists = load<ShoppingListInfo>(keys.lists);
     if (savedLists.length > 0) setLists(savedLists);
     setSelected(load<string>(keys.selected)[0] ?? MAIN.id);
+    setReady(true);
     setTicked(load<string>(keys.ticked));
     refresh();
     const retry = () => {
@@ -231,9 +250,38 @@ export default function ShoppingList({
   const remove = (ids: string[]) => {
     store(keys.removed, [...load<string>(keys.removed), ...ids]);
     setTicks(ticked.filter((id) => !ids.includes(id)));
-    show({ items: allItems });
+    show({ items: allItems, lists });
     refresh();
   };
+
+  const isFinished = (listId: string) => {
+    const onList = allItems.filter((item) => item.list === listId);
+    return onList.length > 0 && onList.every((item) => ticked.includes(item.id));
+  };
+
+  /** Deletes a fully ticked list. The main one is only emptied. */
+  const finish = (listId: string) => {
+    if (listId !== MAIN.id) store(keys.finished, [...load<string>(keys.finished), listId]);
+    remove(allItems.filter((item) => item.list === listId).map((item) => item.id));
+  };
+
+  useEffect(() => {
+    if (!ready || busyRef.current) return;
+    const since = new Map(load<[string, number]>(keys.tickedAt));
+    const now = Date.now();
+    const finished = lists.filter((list) => isFinished(list.id));
+    store(
+      keys.tickedAt,
+      finished.map((list) => [list.id, since.get(list.id) ?? now])
+    );
+    // One at a time: finishing one updates the items and runs this again.
+    const due = finished.find(
+      (list) =>
+        now - (since.get(list.id) ?? now) > FINISHED_MS && !(list.id === current.id && total)
+    );
+    if (due) finish(due.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, allItems, lists, ticked]);
 
   const tickedItems = items.filter((item) => ticked.includes(item.id));
   const amount = parseFloat(total);
@@ -249,7 +297,8 @@ export default function ShoppingList({
     setError(message);
     if (message) return;
     setTotal('');
-    remove(tickedItems.map((item) => item.id));
+    if (isFinished(current.id)) finish(current.id);
+    else remove(tickedItems.map((item) => item.id));
   };
 
   const counts: Record<string, number> = {};
@@ -429,7 +478,9 @@ export default function ShoppingList({
           className={`mt-3 p-3 rounded-xl border ${ui.activeBgSoft} ${ui.activeBorderSoft}`}
         >
           <p className="text-xs font-semibold text-slate-700 mb-2">
-            {tickedItems.length} ticked. What did it cost?
+            {isFinished(current.id)
+              ? 'All done. What did it cost?'
+              : `${tickedItems.length} ticked. What did it cost?`}
           </p>
           <div className="flex gap-1.5">
             <input
@@ -451,6 +502,26 @@ export default function ShoppingList({
               Add to {ui.name}&apos;s list
             </button>
           </div>
+          {isFinished(current.id) && (
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-600">
+              <span>
+                {current.id === MAIN.id
+                  ? 'The list is emptied once you add the total, or after 12 hours.'
+                  : 'The list is deleted once you add the total, or after 12 hours.'}
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setTotal('');
+                  finish(current.id);
+                }}
+                className="shrink-0 px-2 py-2 font-semibold text-rose-600"
+              >
+                {current.id === MAIN.id ? 'Empty without a total' : 'Delete without a total'}
+              </button>
+            </div>
+          )}
         </form>
       )}
 

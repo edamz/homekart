@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Deletes a list and everything on it. */
+/** Deletes a list and everything on it, or with `if_empty`, only a list with nothing left. */
 export async function DELETE(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const envKey = parseEnvKey(body?.env_key);
@@ -80,7 +80,11 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const { items } = await readShopping(envKey);
+    const state = await readShopping(envKey);
+    const { items } = state;
+    if (body.if_empty === true && items.some((item) => item.list === body.id)) {
+      return NextResponse.json(state);
+    }
     const keys = items
       .filter((item) => item.list === body.id)
       .flatMap((item) => itemKeys(envKey, item.id));
