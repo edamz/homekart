@@ -3,6 +3,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Pencil, Plus, Repeat, Trash2, Users } from 'lucide-react';
+import { partnerOf } from '@/lib/people-types';
 
 export interface ShoppingListInfo {
   id: string;
@@ -11,12 +12,12 @@ export interface ShoppingListInfo {
   keep?: boolean;
   /** Shown to both people. */
   shared?: boolean;
-  owner?: 'mine' | 'spouse';
+  owner?: string;
 }
 
 interface ShoppingListTabsProps {
   ui: { btnPrimary: string; focusBorder: string };
-  envKey: 'mine' | 'spouse';
+  envKey: string;
   lists: ShoppingListInfo[];
   current: ShoppingListInfo;
   /** The main list is always there, so it can't be deleted. */
@@ -185,7 +186,7 @@ export default function ShoppingListTabs({
               <Repeat className="w-3 h-3" />
               {current.keep ? 'Reusing' : 'Reuse'}
             </button>
-            {!isMain && current.owner === envKey && (
+            {!isMain && current.owner === envKey && partnerOf(envKey) && (
               <button
                 type="button"
                 aria-pressed={current.shared === true}

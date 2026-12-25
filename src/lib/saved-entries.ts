@@ -1,6 +1,7 @@
+import type { EnvKey } from '@/lib/people-types';
+
 // The last list seen, kept on the device so the app opens straight to it.
 // Adam's is deleted whenever his profile locks.
-type EnvKey = 'mine' | 'spouse';
 
 interface SavedEntries<T> {
   month: string;
@@ -25,6 +26,18 @@ export function saveEntries<T>(envKey: EnvKey, saved: SavedEntries<T>) {
   } catch {
     // Never leave an older copy behind if this one doesn't fit.
     forgetEntries(envKey);
+  }
+}
+
+/** Deletes every saved list on this device, except those named. */
+export function forgetAllEntries(keep: EnvKey[] = []) {
+  try {
+    const kept = new Set(keep.map(storageKey));
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(storageKey('')) && !kept.has(key)) localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
 

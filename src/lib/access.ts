@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { canOpen, readPeople, type Person } from '@/lib/people';
+import type { EnvKey } from '@/lib/people-types';
 import { hasValidApiKey, isAuthorizedWrite, parseEnvKey } from '@/lib/shortcut-auth';
 
-export type EnvKey = 'mine' | 'spouse';
 type Scope = 'app' | 'mine';
 
 const COOKIE_NAMES: Record<Scope, string> = {
@@ -69,6 +70,48 @@ export function getAppPasscode(): string {
   return (process.env.HOMEKART_PASSCODE ?? '').trim();
 }
 
+const PERSON_COOKIE = 'homekart_person';
+const peopleByRequest = new WeakMap<NextRequest, Promise<Person[]>>();
+
+/** Everyone with a personal sign-in, read once per request. Empty when that is off. */
+export function getPeople(req: NextRequest): Promise<Person[]> {
+  let people = peopleByRequest.get(req);
+  if (!people) {
+    people = readPeople();
+    peopleByRequest.set(req, people);
+  }
+  return people;
+}
+
+/** Changes with the person's code, so a new code signs their devices out. */
+export function personTag(person: Person, use: string): string {
+  return sign('app', use, JSON.stringify(['person', person.id, person.codeHash]));
+}
+
+export function grantPersonCookie(res: NextResponse, person: Person): void {
+  const expires = String(Date.now() + COOKIE_MAX_AGE * 1000);
+  res.cookies.set(PERSON_COOKIE, `${person.id}.${expires}.${personTag(person, expires)}`, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: COOKIE_MAX_AGE,
+  });
+}
+
+export function clearPersonCookie(res: NextResponse): void {
+  res.cookies.set(PERSON_COOKIE, '', { path: '/', maxAge: 0 });
+}
+
+/** Who is signed in on this device, or null. */
+export async function getPerson(req: NextRequest): Promise<Person | null> {
+  const [id, expires, signature] = (req.cookies.get(PERSON_COOKIE)?.value ?? '').split('.');
+  if (!id || !signature || !(Number(expires) > Date.now())) return null;
+  const person = (await getPeople(req)).find((other) => other.id === id);
+  if (!person?.active || !safeEqual(signature, personTag(person, expires))) return null;
+  return person;
+}
+
 export function isAppUnlocked(req: NextRequest): boolean {
   const passcode = getAppPasscode();
   return !passcode || hasValidApiKey(req) || hasCookie(req, 'app', passcode);
@@ -95,8 +138,35 @@ export async function isMineLocked(req: NextRequest): Promise<boolean> {
   return pin.length > 0 && !shared && !hasCookie(req, 'mine', pin);
 }
 
-/** Household-level check. Returns an error response, or null when allowed. */
-export function denyApp(req: NextRequest, write = false): NextResponse | null {
+function accessCheckFailed(err: unknown): NextResponse {
+  console.error('Access check failed', err);
+  return NextResponse.json({ error: 'Could not check access.' }, { status: 500 });
+}
+
+/** Whether this device may use the app at all. Returns an error response, or null when allowed. */
+export async function requireApp(req: NextRequest, write = false): Promise<NextResponse | null> {
+  try {
+    if ((await getPeople(req)).length === 0) return denyHousehold(req, write);
+    if (hasValidApiKey(req)) return null;
+    const person = await getPerson(req);
+    if (person?.mustChange) {
+      return NextResponse.json(
+        { error: 'Choose your own code first.', code: 'choose_code' },
+        { status: 403 }
+      );
+    }
+    if (person) return null;
+    return NextResponse.json(
+      { error: 'Sign in first.', code: 'signin_required' },
+      { status: 401 }
+    );
+  } catch (err) {
+    return accessCheckFailed(err);
+  }
+}
+
+/** The household passcode, used while personal sign-ins are off. */
+function denyHousehold(req: NextRequest, write: boolean): NextResponse | null {
   if (!isAppUnlocked(req)) {
     return NextResponse.json(
       { error: 'Passcode required.', code: 'passcode_required' },
@@ -110,15 +180,41 @@ export function denyApp(req: NextRequest, write = false): NextResponse | null {
   return null;
 }
 
-/** Profile-level check: Adam's list needs the PIN unless it is shared. */
-export async function denyEnv(req: NextRequest, envKey: EnvKey): Promise<NextResponse | null> {
-  if (envKey !== 'mine') return null;
+/** Whether this device may open a list, and with `write`, change it. */
+export async function requireList(
+  req: NextRequest,
+  envKey: EnvKey,
+  write = false
+): Promise<NextResponse | null> {
   try {
-    if (!(await isMineLocked(req))) return null;
-  } catch {
-    return NextResponse.json({ error: 'Could not check access.' }, { status: 500 });
+    const people = await getPeople(req);
+    if (people.length === 0) {
+      if (envKey === 'spouse') return null;
+      if (envKey === 'mine') {
+        if (!(await isMineLocked(req))) return null;
+        return NextResponse.json({ error: 'PIN required.', code: 'mine_locked' }, { status: 403 });
+      }
+      return NextResponse.json({ error: 'There is no such list.' }, { status: 404 });
+    }
+
+    if (hasValidApiKey(req)) return null;
+    const person = await getPerson(req);
+    if (!person || !canOpen(person, envKey, people)) {
+      return NextResponse.json(
+        { error: 'That list is private.', code: 'not_your_list' },
+        { status: 403 }
+      );
+    }
+    if (write && !person.canRecord) {
+      return NextResponse.json(
+        { error: 'You can look at this list but not change it.', code: 'read_only' },
+        { status: 403 }
+      );
+    }
+    return null;
+  } catch (err) {
+    return accessCheckFailed(err);
   }
-  return NextResponse.json({ error: 'PIN required.', code: 'mine_locked' }, { status: 403 });
 }
 
 /** Profile check for requests that only name an entry id. */
@@ -138,7 +234,7 @@ export async function findEntryEnv(
  * Counts an unlock attempt before it is checked. The write only succeeds if the
  * stored value is unchanged, so parallel guesses cannot share one slot.
  */
-export async function claimAttempt(scope: Scope): Promise<boolean> {
+export async function claimAttempt(scope: string): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   const key = `auth:attempts:${scope}`;
   const updated_at = new Date().toISOString();
@@ -171,6 +267,6 @@ export async function claimAttempt(scope: Scope): Promise<boolean> {
   return (updated ?? []).length > 0;
 }
 
-export async function clearAttempts(scope: Scope): Promise<void> {
+export async function clearAttempts(scope: string): Promise<void> {
   await getSupabaseAdmin().from('homekart_settings').delete().eq('key', `auth:attempts:${scope}`);
 }

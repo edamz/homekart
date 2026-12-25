@@ -18,7 +18,7 @@ interface ShoppingItem {
 
 interface ShoppingListProps {
   /** Whose list. Give the component a matching `key`, so switching starts afresh. */
-  envKey: 'mine' | 'spouse';
+  envKey: string;
   ui: {
     name: string;
     activeText: string;

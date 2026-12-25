@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { denyApp, denyEnv, safeEqual } from '@/lib/access';
+import { getPeople, requireApp, requireList, safeEqual } from '@/lib/access';
+import { listName } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
 
@@ -16,13 +17,13 @@ function csvCell(value: unknown): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** Everything in one list, or in both for the scheduled backup, as CSV. */
+/** Everything in one list, or in all of them for the scheduled backup, as CSV. */
 export async function GET(req: NextRequest) {
   const givenKey = req.headers.get('x-backup-key');
   const envKey = givenKey === null ? parseEnvKey(req.nextUrl.searchParams.get('env')) : null;
 
   if (envKey) {
-    const denied = denyApp(req) ?? (await denyEnv(req, envKey));
+    const denied = (await requireApp(req)) ?? (await requireList(req, envKey));
     if (denied) return denied;
   } else {
     const expected = (process.env.BACKUP_API_SECRET ?? '').trim();
@@ -38,7 +39,10 @@ export async function GET(req: NextRequest) {
   }
 
   const lines = [COLUMNS.join(',')];
+  let name = '';
   try {
+    const people = await getPeople(req);
+    if (envKey) name = `${listName(envKey, people).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-`;
     const supabase = getSupabaseAdmin();
     for (let from = 0; ; from += PAGE_SIZE) {
       let query = supabase
@@ -54,7 +58,7 @@ export async function GET(req: NextRequest) {
       for (const row of data ?? []) {
         lines.push(
           [
-            parseEnvKey(row.env_key) === 'spouse' ? 'Amee' : 'Adam',
+            listName(row.env_key, people),
             row.month_key,
             row.entry_date,
             row.items,
@@ -74,7 +78,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Could not create the backup.' }, { status: 500 });
   }
 
-  const name = envKey ? (envKey === 'spouse' ? 'amee-' : 'adam-') : '';
   // The leading mark tells spreadsheet apps the text is UTF-8.
   return new NextResponse(`\uFEFF${lines.join('\r\n')}\r\n`, {
     headers: {

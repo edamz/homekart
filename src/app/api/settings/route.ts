@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { resetBudgetAlert } from '@/lib/budget';
 import { getSupabaseAdmin } from '@/lib/supabase';
-import { denyApp, denyEnv, grantCookie } from '@/lib/access';
+import { getPeople, requireApp, requireList, grantCookie } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
 function cleanStaples(raw: unknown): string[] | null {
@@ -24,7 +24,7 @@ function parseStaples(value: string | undefined): string[] | null {
 
 export async function GET(req: NextRequest) {
   const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
-  const denied = denyApp(req) ?? (await denyEnv(req, envKey));
+  const denied = (await requireApp(req)) ?? (await requireList(req, envKey));
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
@@ -60,15 +60,20 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = denyApp(req, true);
+  const denied = await requireApp(req, true);
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
   const body = await req.json();
   const envKey = parseEnvKey(body.env_key);
+  if ((await getPeople(req)).length > 0) {
+    // Replaced by personal sign-ins.
+    delete body.is_mine_shared;
+    delete body.mine_pin;
+  }
   const changesMineAccess =
     typeof body.is_mine_shared === 'boolean' || typeof body.mine_pin === 'string';
-  const envDenied = await denyEnv(req, changesMineAccess ? 'mine' : envKey);
+  const envDenied = await requireList(req, changesMineAccess ? 'mine' : envKey, true);
   if (envDenied) return envDenied;
 
   const newPin = typeof body.mine_pin === 'string' ? body.mine_pin.trim() : null;
@@ -126,7 +131,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  if (envKey === 'mine' && body.monthly_budget !== undefined) after(resetBudgetAlert);
+  if (body.monthly_budget !== undefined) after(() => resetBudgetAlert(envKey));
 
   const res = NextResponse.json({
     ok: true,
