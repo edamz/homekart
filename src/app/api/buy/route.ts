@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { notifyMine } from '@/lib/push';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { notifyMine, notifySharedList } from '@/lib/push';
 import { denyShortcut, parseEnvKey } from '@/lib/shortcut-auth';
 import { addShoppingItems, MAIN_LIST, readShopping, shoppingFailed } from '@/lib/shopping';
 
@@ -41,6 +41,9 @@ async function addToBuy(
     const added = result.added.join(', ');
     if (added && envKey === 'mine') {
       await notifyMine({ title: `Added to buy: ${list.name}`, body: added }, req.nextUrl.origin);
+    }
+    if (added && list.shared) {
+      after(() => notifySharedList(envKey, list, result.added, req.nextUrl.origin));
     }
     return NextResponse.json({
       ok: true,

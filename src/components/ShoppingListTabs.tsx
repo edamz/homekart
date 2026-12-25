@@ -82,7 +82,7 @@ export default function ShoppingListTabs({
             className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
               list.id === current.id
                 ? `${ui.btnPrimary} border-transparent`
-                : 'bg-white border-slate-200 text-slate-600'
+                : 'bg-ui-0 border-ui-200 text-ui-600'
             }`}
           >
             {list.shared && (
@@ -100,7 +100,7 @@ export default function ShoppingListTabs({
           <button
             type="button"
             onClick={() => openForm({ name: '' })}
-            className="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-dashed border-slate-300 text-slate-600 flex items-center gap-1"
+            className="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-dashed border-ui-300 text-ui-600 flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
             New list
@@ -127,12 +127,12 @@ export default function ShoppingListTabs({
             }}
             placeholder="e.g. Friday meal list"
             aria-label="List name"
-            className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none ${ui.focusBorder}`}
+            className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-3 py-1.5 text-base text-ui-900 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder}`}
           />
           <button
             type="button"
             onClick={() => setForm(null)}
-            className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+            className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
           >
             Cancel
           </button>
@@ -145,8 +145,8 @@ export default function ShoppingListTabs({
           </button>
         </form>
       ) : deletingId === current.id ? (
-        <div className="mt-1 flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 rounded-lg">
-          <span className="min-w-0 flex-1 break-words text-sm leading-5 text-slate-800">
+        <div className="mt-1 flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60 rounded-lg">
+          <span className="min-w-0 flex-1 break-words text-sm leading-5 text-ui-800">
             Delete {current.name}
             {count > 0 && ` and its ${count} ${count === 1 ? 'item' : 'items'}`}
             {current.shared && ' for both of you'}?
@@ -154,7 +154,7 @@ export default function ShoppingListTabs({
           <button
             type="button"
             onClick={() => setDeletingId(null)}
-            className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+            className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
           >
             Keep
           </button>
@@ -171,7 +171,7 @@ export default function ShoppingListTabs({
         </div>
       ) : (
         canEdit && (
-          <div className="flex gap-1 text-xs font-medium text-slate-500">
+          <div className="flex gap-1 text-xs font-medium text-ui-500">
             <button
               type="button"
               aria-pressed={current.keep === true}
@@ -179,7 +179,7 @@ export default function ShoppingListTabs({
               onClick={onToggleKeep}
               aria-label={current.keep ? 'Reusing list' : 'Reuse list'}
               className={`px-2 py-1 flex items-center gap-1 rounded ${
-                current.keep ? 'bg-slate-200 text-slate-800 font-semibold' : ''
+                current.keep ? 'bg-ui-200 text-ui-800 font-semibold' : ''
               }`}
             >
               <Repeat className="w-3 h-3" />
@@ -193,7 +193,7 @@ export default function ShoppingListTabs({
                 onClick={onToggleShared}
                 aria-label={current.shared ? 'Shared list' : 'Share list'}
                 className={`px-2 py-1 flex items-center gap-1 rounded ${
-                  current.shared ? 'bg-slate-200 text-slate-800 font-semibold' : ''
+                  current.shared ? 'bg-ui-200 text-ui-800 font-semibold' : ''
                 }`}
               >
                 <Users className="w-3 h-3" />

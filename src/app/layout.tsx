@@ -27,7 +27,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={`${inter.className} bg-slate-100 text-slate-900 antialiased`}>
+      <body className={`${inter.className} bg-ui-100 dark:bg-ui-50 text-ui-900 antialiased`}>
         {children}
       </body>
     </html>

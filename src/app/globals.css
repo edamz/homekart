@@ -2,6 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Greys used outside the header and the photo export. 0 is the card colour. */
+@layer base {
+  :root {
+    color-scheme: light dark;
+    --ui-0: 255 255 255;
+    --ui-50: 248 250 252;
+    --ui-100: 241 245 249;
+    --ui-200: 226 232 240;
+    --ui-300: 203 213 225;
+    --ui-400: 148 163 184;
+    --ui-500: 100 116 139;
+    --ui-600: 71 85 105;
+    --ui-700: 51 65 85;
+    --ui-800: 30 41 59;
+    --ui-900: 15 23 42;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ui-0: 21 30 49;
+      --ui-50: 11 17 32;
+      --ui-100: 31 42 64;
+      --ui-200: 42 54 80;
+      --ui-300: 58 72 101;
+      --ui-400: 131 145 168;
+      --ui-500: 154 167 187;
+      --ui-600: 180 191 207;
+      --ui-700: 203 213 225;
+      --ui-800: 226 232 240;
+      --ui-900: 248 250 252;
+    }
+  }
+  /* Dark mode would otherwise give fields the phone's own grey. */
+  :where(input:not([type='checkbox']), textarea) {
+    background-color: transparent;
+  }
+}
+
 /* iPhones zoom in when a field with smaller text is tapped. */
 @media (pointer: coarse) {
   input,

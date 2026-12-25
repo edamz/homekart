@@ -153,7 +153,7 @@ export async function addShoppingItems(
   envKey: EnvKey,
   list: string,
   rawTexts: string[]
-): Promise<{ added: string[] } | { error: string; status: number }> {
+): Promise<{ added: string[]; list: ShoppingListRow } | { error: string; status: number }> {
   const texts = rawTexts.map((text) => text.trim().slice(0, 80)).filter(Boolean);
   if (texts.length === 0) return { error: 'Nothing to add.', status: 400 };
 
@@ -190,7 +190,7 @@ export async function addShoppingItems(
       );
     if (error) throw new Error(error.message);
   }
-  return { added };
+  return { added, list: target };
 }
 
 export function shoppingFailed(err: unknown) {

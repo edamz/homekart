@@ -81,3 +81,21 @@ export function parseSmartLine(
 
   return null;
 }
+
+const PAGE_SIZE = 1000; // Supabase returns at most this many rows per request.
+
+/** Every matching row, however many. The query needs a fixed order. */
+export async function fetchAllRows<T>(
+  page: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, error } = await page(rows.length, rows.length + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < PAGE_SIZE) return rows;
+  }
+}

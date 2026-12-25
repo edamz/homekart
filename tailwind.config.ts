@@ -7,7 +7,17 @@ const config: Config = {
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
-    extend: {},
+    extend: {
+      colors: {
+        // The slate greys, flipped in dark mode. See globals.css.
+        ui: Object.fromEntries(
+          [0, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900].map((shade) => [
+            shade,
+            `rgb(var(--ui-${shade}) / <alpha-value>)`,
+          ])
+        ),
+      },
+    },
   },
   plugins: [],
 };

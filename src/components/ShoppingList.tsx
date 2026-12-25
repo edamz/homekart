@@ -80,6 +80,11 @@ function store(key: string, value: unknown[]) {
   }
 }
 
+/** Makes a list the open one the next time To Buy is shown. */
+export function selectShoppingList(envKey: string, listId: string) {
+  store(storageKeys(envKey).selected, [listId]);
+}
+
 export default function ShoppingList({
   envKey,
   ui,
@@ -381,7 +386,7 @@ export default function ShoppingList({
   const known = new Set(items.map((item) => item.text.toLowerCase()));
 
   return (
-    <main className="w-full flex-1 px-3 pt-3 text-slate-900">
+    <main className="w-full flex-1 px-3 pt-3 text-ui-900">
       <ShoppingListTabs
         ui={ui}
         envKey={envKey}
@@ -417,25 +422,25 @@ export default function ShoppingList({
       />
 
       {error && !showAdd && (
-        <p role="alert" className="mb-2 text-xs font-semibold text-rose-600">
+        <p role="alert" className="mb-2 text-xs font-semibold text-rose-600 dark:text-rose-300">
           {error}
         </p>
       )}
       {offline && (
-        <p className="mb-2 text-xs text-slate-500">
+        <p className="mb-2 text-xs text-ui-500">
           Offline. You can still tick things off.
         </p>
       )}
 
       {items.length === 0 ? (
-        <div className="text-center py-14 px-4 bg-white rounded-xl border border-dashed border-slate-300">
-          <p className="text-sm font-medium text-slate-600">Nothing to buy</p>
-          <p className="text-xs text-slate-400 mt-1">
+        <div className="text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300">
+          <p className="text-sm font-medium text-ui-600">Nothing to buy</p>
+          <p className="text-xs text-ui-400 mt-1">
             {canAdd ? 'Tap the + button below to add items.' : `${current.name} is empty.`}
           </p>
         </div>
       ) : (
-        <ul className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 shadow-sm overflow-hidden">
+        <ul className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden">
           {items.map((item) => {
             const isTicked = ticked.includes(item.id);
             if (editing?.id === item.id) {
@@ -452,12 +457,12 @@ export default function ShoppingList({
                         if (e.key === 'Escape') setEditing(null);
                       }}
                       aria-label={`Edit ${item.text}`}
-                      className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-base focus:outline-none ${ui.focusBorder}`}
+                      className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-2 py-1 text-base focus:outline-none ${ui.focusBorder}`}
                     />
                     <button
                       type="button"
                       onClick={() => setEditing(null)}
-                      className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+                      className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
                     >
                       Cancel
                     </button>
@@ -474,14 +479,14 @@ export default function ShoppingList({
             }
             if (removingId === item.id) {
               return (
-                <li key={item.id} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50">
-                  <span className="min-w-0 flex-1 break-words text-sm leading-5 text-slate-800">
+                <li key={item.id} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60">
+                  <span className="min-w-0 flex-1 break-words text-sm leading-5 text-ui-800">
                     Remove {item.text}?
                   </span>
                   <button
                     type="button"
                     onClick={() => setRemovingId(null)}
-                    className="shrink-0 px-2 py-2 text-xs font-semibold text-slate-600"
+                    className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
                   >
                     Keep
                   </button>
@@ -512,7 +517,7 @@ export default function ShoppingList({
                   <span className="w-6 h-6 shrink-0 flex items-center justify-center">
                     <span
                       className={`w-5 h-5 rounded-md border flex items-center justify-center ${
-                        isTicked ? `${ui.btnPrimary} border-transparent` : 'border-slate-300'
+                        isTicked ? `${ui.btnPrimary} border-transparent` : 'border-ui-300'
                       }`}
                     >
                       {isTicked && <Check className="w-3.5 h-3.5" />}
@@ -520,7 +525,7 @@ export default function ShoppingList({
                   </span>
                   <span
                     className={`min-w-0 py-0.5 break-words text-sm leading-5 ${
-                      isTicked ? 'line-through text-slate-400' : 'text-slate-800'
+                      isTicked ? 'line-through text-ui-400' : 'text-ui-800'
                     }`}
                   >
                     {item.text}
@@ -530,7 +535,7 @@ export default function ShoppingList({
                   <span className="shrink-0 h-6 my-1.5 flex items-center">
                     <span
                       title="Date added"
-                      className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-500 leading-none"
+                      className="px-1.5 py-0.5 rounded bg-ui-100 text-[10px] font-semibold text-ui-500 leading-none"
                     >
                       {addedDate.format(new Date(item.added))}
                     </span>
@@ -540,7 +545,7 @@ export default function ShoppingList({
                   type="button"
                   onClick={() => startEdit(item)}
                   aria-label={`Edit ${item.text}`}
-                  className="shrink-0 px-2.5 py-[11px] text-slate-400 hover:text-slate-700"
+                  className="shrink-0 px-2.5 py-[11px] text-ui-400 hover:text-ui-700"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
@@ -551,7 +556,7 @@ export default function ShoppingList({
                     setRemovingId(item.id);
                   }}
                   aria-label={`Remove ${item.text}`}
-                  className="shrink-0 px-2.5 py-[11px] text-slate-400 hover:text-rose-600"
+                  className="shrink-0 px-2.5 py-[11px] text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -566,7 +571,7 @@ export default function ShoppingList({
           onSubmit={handleCheckout}
           className={`mt-3 p-3 rounded-xl border ${ui.activeBgSoft} ${ui.activeBorderSoft}`}
         >
-          <p className="text-xs font-semibold text-slate-700 mb-2">
+          <p className="text-xs font-semibold text-ui-700 mb-2">
             {isFinished(current.id)
               ? 'All done. What did it cost?'
               : `${tickedItems.length} ticked. What did it cost?`}
@@ -581,7 +586,7 @@ export default function ShoppingList({
               onChange={(e) => setTotal(e.target.value)}
               placeholder="Total"
               aria-label="Total paid"
-              className={`min-w-0 flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base focus:outline-none ${ui.focusBorder}`}
+              className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-3 py-1.5 text-base focus:outline-none ${ui.focusBorder}`}
             />
             <button
               type="submit"
@@ -592,7 +597,7 @@ export default function ShoppingList({
             </button>
           </div>
           {isFinished(current.id) && (
-            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-600">
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ui-600">
               <span>
                 {current.keep
                   ? 'The list is unticked to use again once you add the total, or after 12 hours.'
@@ -607,7 +612,7 @@ export default function ShoppingList({
                   setTotal('');
                   finish(current.id);
                 }}
-                className="shrink-0 px-2 py-2 font-semibold text-rose-600"
+                className="shrink-0 px-2 py-2 font-semibold text-rose-600 dark:text-rose-300"
               >
                 {current.keep
                   ? 'Untick all'

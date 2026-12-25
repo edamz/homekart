@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { notifySharedList } from '@/lib/push';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   addShoppingItems,
@@ -37,6 +38,9 @@ export async function POST(req: NextRequest) {
     const result = await addShoppingItems(envKey, body?.list ?? MAIN_LIST, texts);
     if ('error' in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+    if (result.list.shared && result.added.length > 0) {
+      after(() => notifySharedList(envKey, result.list, result.added, req.nextUrl.origin));
     }
     return NextResponse.json(await readShopping(envKey));
   } catch (err) {

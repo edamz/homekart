@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { denyApp, denyEnv } from '@/lib/access';
+import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   getVapidKeys,
   parseSubscription,
@@ -8,7 +9,7 @@ import {
   sendPush,
 } from '@/lib/push';
 
-// Notifications cover Adam's list only, so signing up needs access to it.
+// Each device signs up under a profile, which needs access to that profile.
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
@@ -24,7 +25,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
-  const denied = denyApp(req, true) ?? (await denyEnv(req, 'mine'));
+  const envKey = parseEnvKey(body?.env_key);
+  const denied = denyApp(req, true) ?? (await denyEnv(req, envKey));
   if (denied) return denied;
 
   const subscription = parseSubscription(body?.subscription);
@@ -39,12 +41,15 @@ export async function POST(req: NextRequest) {
         subscription,
         {
           title: 'HomeKart notifications are on',
-          body: "You'll hear about Shortcut entries, your budget and each month's total.",
+          body:
+            envKey === 'mine'
+              ? "You'll hear about Shortcut entries, shared lists, your budget and each month's total."
+              : "You'll hear when Adam adds to a shared list.",
         },
         req.nextUrl.origin
       );
     }
-    await saveSubscription(req, subscription);
+    await saveSubscription(req, envKey, subscription);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Push sign-up failed', err);
@@ -60,7 +65,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Missing endpoint.' }, { status: 400 });
   }
   try {
-    await removeSubscription(body.endpoint);
+    await removeSubscription(parseEnvKey(body.env_key), body.endpoint);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: 'Could not turn off notifications.' }, { status: 500 });

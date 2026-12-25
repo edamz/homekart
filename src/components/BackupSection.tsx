@@ -106,16 +106,16 @@ export default function BackupSection({
   };
 
   return (
-    <div className="pt-2 border-t border-slate-100">
-      <span className="block text-xs font-bold text-slate-700">Backup ({name})</span>
-      <p className="text-[11px] text-slate-500 mb-2">
+    <div className="pt-2 border-t border-ui-100">
+      <span className="block text-xs font-bold text-ui-700">Backup ({name})</span>
+      <p className="text-[11px] text-ui-500 mb-2">
         Every month in one file that opens in Google Sheets or Excel.
       </p>
       <button
         type="button"
         onClick={save}
         disabled={busy}
-        className="w-full py-2 px-3 rounded-xl border border-slate-300 disabled:opacity-50 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+        className="w-full py-2 px-3 rounded-xl border border-ui-300 disabled:opacity-50 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
       >
         <Download className="w-3.5 h-3.5" />
         {busy ? 'Working...' : 'Back Up Everything'}
@@ -136,13 +136,13 @@ export default function BackupSection({
         type="button"
         onClick={() => fileInputRef.current?.click()}
         disabled={busy}
-        className="w-full mt-1.5 py-2 px-3 rounded-xl border border-slate-300 disabled:opacity-50 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+        className="w-full mt-1.5 py-2 px-3 rounded-xl border border-ui-300 disabled:opacity-50 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
       >
         <Upload className="w-3.5 h-3.5" />
         Restore From Backup
       </button>
       {message && (
-        <p role="status" className="mt-1.5 text-xs font-semibold text-slate-700">
+        <p role="status" className="mt-1.5 text-xs font-semibold text-ui-700">
           {message}
         </p>
       )}
@@ -150,7 +150,7 @@ export default function BackupSection({
         <button
           type="button"
           onClick={() => sendBackup(restore.csv, true)}
-          className="w-full mt-1.5 py-2 px-3 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+          className="w-full mt-1.5 py-2 px-3 rounded-xl bg-slate-900 dark:bg-slate-600 text-white text-xs font-semibold"
         >
           Restore {restore.missing} {restore.missing === 1 ? 'Entry' : 'Entries'}
         </button>

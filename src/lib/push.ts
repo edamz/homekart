@@ -1,7 +1,13 @@
 import { createHash } from 'crypto';
 import * as webpush from 'web-push';
 import { NextRequest } from 'next/server';
-import { credentialTag, getAppPasscode, getMineAccess, hasMineCookie } from '@/lib/access';
+import {
+  credentialTag,
+  getAppPasscode,
+  getMineAccess,
+  hasMineCookie,
+  type EnvKey,
+} from '@/lib/access';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 const VAPID_KEY = 'push:vapid';
@@ -41,8 +47,8 @@ export function parseSubscription(raw: unknown): webpush.PushSubscription | null
   return { endpoint, keys: { p256dh, auth } };
 }
 
-function rowKey(endpoint: string): string {
-  return `push:mine:${createHash('sha256').update(endpoint).digest('hex').slice(0, 32)}`;
+function rowKey(envKey: EnvKey, endpoint: string): string {
+  return `push:${envKey}:${createHash('sha256').update(endpoint).digest('hex').slice(0, 32)}`;
 }
 
 async function readVapidKeys(): Promise<webpush.VapidKeys | null> {
@@ -75,6 +81,7 @@ export async function getVapidKeys(): Promise<webpush.VapidKeys> {
 
 export async function saveSubscription(
   req: NextRequest,
+  envKey: EnvKey,
   subscription: webpush.PushSubscription
 ): Promise<void> {
   const { pin } = await getMineAccess();
@@ -87,7 +94,7 @@ export async function saveSubscription(
     .from('homekart_settings')
     .upsert(
       {
-        key: rowKey(subscription.endpoint),
+        key: rowKey(envKey, subscription.endpoint),
         value: JSON.stringify(stored),
         updated_at: new Date().toISOString(),
       },
@@ -96,11 +103,11 @@ export async function saveSubscription(
   if (error) throw new Error(error.message);
 }
 
-export async function removeSubscription(endpoint: string): Promise<void> {
+export async function removeSubscription(envKey: EnvKey, endpoint: string): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from('homekart_settings')
     .delete()
-    .eq('key', rowKey(endpoint));
+    .eq('key', rowKey(envKey, endpoint));
   if (error) throw new Error(error.message);
 }
 
@@ -122,19 +129,23 @@ export async function sendPush(
   });
 }
 
-/** Notifies devices signed up for Adam's list. Never throws: the entry is already saved. */
-export async function notifyMine(message: PushMessage, origin: string): Promise<void> {
+/** Notifies devices signed up under a profile. Never throws: the change is already saved. */
+export async function notifyEnv(
+  envKey: EnvKey,
+  message: PushMessage,
+  origin: string
+): Promise<void> {
   try {
     const { data, error } = await getSupabaseAdmin()
       .from('homekart_settings')
       .select('key, value')
-      .like('key', 'push:mine:%');
+      .like('key', `push:${envKey}:%`);
     if (error) throw new Error(error.message);
     if (!data?.length) return;
 
     const { pin, shared } = await getMineAccess();
     const appTag = credentialTag('app', getAppPasscode());
-    const mineTag = pin && !shared ? credentialTag('mine', pin) : null;
+    const mineTag = envKey === 'mine' && pin && !shared ? credentialTag('mine', pin) : null;
 
     await Promise.all(
       data.map(async (row) => {
@@ -156,4 +167,27 @@ export async function notifyMine(message: PushMessage, origin: string): Promise<
   } catch (err) {
     console.error('Could not send notifications', err);
   }
+}
+
+export function notifyMine(message: PushMessage, origin: string): Promise<void> {
+  return notifyEnv('mine', message, origin);
+}
+
+/** Tells the other person what was added to a list they share. */
+export function notifySharedList(
+  addedBy: EnvKey,
+  list: { id: string; name: string },
+  added: string[],
+  origin: string
+): Promise<void> {
+  const other: EnvKey = addedBy === 'mine' ? 'spouse' : 'mine';
+  return notifyEnv(
+    other,
+    {
+      title: `${addedBy === 'mine' ? 'Adam' : 'Amee'} added to ${list.name}`,
+      body: added.join(', '),
+      url: `/?list=${other}&tab=shop&shop=${list.id}`,
+    },
+    origin
+  );
 }
