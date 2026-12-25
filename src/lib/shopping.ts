@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApp, requireList } from '@/lib/access';
-import { partnerOf, type EnvKey } from '@/lib/people-types';
+import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
+import { inHome } from '@/lib/home-plan';
+import type { Person } from '@/lib/people';
+import { HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
+import { notifyHomeToBuy, notifySharedList } from '@/lib/push';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 // Stored in homekart_settings, one row per item so two devices can edit at once.
@@ -17,6 +20,8 @@ export interface ShoppingItem {
   added: string;
   list: string;
   ticked: boolean;
+  /** On the Home list, who else ticked it. They pay for it, not the person looking. */
+  got_by?: string;
   /** Where it is stored, which for a shared list can be with the other person. */
   key: string;
 }
@@ -51,7 +56,37 @@ export async function denyShopping(req: NextRequest, envKey: EnvKey, write = fal
   return (await requireApp(req, write)) ?? (await requireList(req, envKey, write));
 }
 
-export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
+/** Someone who shares the Home To Buy list, and everyone, to name who ticked what. */
+export interface HomeShopper {
+  me: EnvKey;
+  people: Person[];
+}
+
+/** Null unless the person and the list are both in a home budget of two or more. */
+export function homeShopper(
+  person: Person | null,
+  envKey: EnvKey,
+  people: Person[]
+): HomeShopper | null {
+  const home = people.filter((other) => inHome(other) && other.active);
+  const isIn = (id?: EnvKey) => home.some((other) => other.id === id);
+  return home.length > 1 && person && isIn(person.id) && isIn(envKey)
+    ? { me: person.id, people }
+    : null;
+}
+
+export async function getHomeShopper(
+  req: NextRequest,
+  envKey: EnvKey
+): Promise<HomeShopper | null> {
+  const people = await getPeople(req);
+  return people.length > 0 ? homeShopper(await getPerson(req), envKey, people) : null;
+}
+
+export async function readShopping(
+  envKey: EnvKey,
+  home: HomeShopper | null
+): Promise<ShoppingState> {
   const { data, error } = await getSupabaseAdmin()
     .from('homekart_settings')
     .select('key, value')
@@ -82,12 +117,21 @@ export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
     )
     .sort(byAge)
     .map(({ id, name, keep, shared, owner }) => ({ id, name, keep, shared, owner }));
+  if (home) {
+    others.unshift({
+      id: HOME_TO_BUY,
+      name: 'Home',
+      keep: false,
+      shared: true,
+      owner: HOME_TO_BUY,
+    });
+  }
   const owners = new Map(others.map((list) => [list.id, list.owner]));
 
   const items: ShoppingItem[] = [];
   for (const { key, id, value } of rows) {
     if (!key.startsWith(ITEM_PREFIX)) continue;
-    const { text, added, list, ticked: isTicked } = JSON.parse(value);
+    const { text, added, list, ticked: isTicked, ticked_by } = JSON.parse(value);
     const ticked = isTicked === true;
     const isOwn = itemKeys(envKey, id).includes(key);
     if (isOwn) {
@@ -101,7 +145,11 @@ export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
         key,
       });
     } else if (owners.has(list) && owners.get(list) !== envKey) {
-      items.push({ id, text, added, list, ticked, key });
+      const got_by =
+        list === HOME_TO_BUY && ticked && ticked_by !== home?.me
+          ? home?.people.find((person) => person.id === ticked_by)?.name
+          : undefined;
+      items.push({ id, text, added, list, ticked, key, ...(got_by ? { got_by } : {}) });
     }
   }
   items.sort(byAge);
@@ -127,7 +175,7 @@ export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
  */
 export async function patchItem(
   key: string,
-  change: { text?: string; ticked?: boolean; list?: string }
+  change: { text?: string; ticked?: boolean; ticked_by?: EnvKey; list?: string }
 ): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -190,12 +238,13 @@ export async function moveItem(
 export async function addShoppingItems(
   envKey: EnvKey,
   list: string,
-  rawTexts: string[]
+  rawTexts: string[],
+  home: HomeShopper | null
 ): Promise<{ added: string[]; list: ShoppingListRow } | { error: string; status: number }> {
   const texts = rawTexts.map((text) => text.trim().slice(0, 80)).filter(Boolean);
   if (texts.length === 0) return { error: 'Nothing to add.', status: 400 };
 
-  const { lists, items } = await readShopping(envKey);
+  const { lists, items } = await readShopping(envKey, home);
   const target = lists.find((other) => other.id === list);
   if (!target) {
     return { error: 'That list was deleted.', status: 404 };
@@ -229,6 +278,19 @@ export async function addShoppingItems(
     if (error) throw new Error(error.message);
   }
   return { added, list: target };
+}
+
+/** Tells those a list is shared with what was added to it. */
+export function notifyList(
+  envKey: EnvKey,
+  list: ShoppingListRow,
+  added: string[],
+  home: HomeShopper | null,
+  origin: string
+): Promise<void> {
+  return list.id === HOME_TO_BUY && home
+    ? notifyHomeToBuy(home.me, added, home.people, origin)
+    : notifySharedList(envKey, list, added, origin);
 }
 
 export function shoppingFailed(err: unknown) {

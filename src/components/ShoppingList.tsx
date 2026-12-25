@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useWide } from '@/lib/use-wide';
 import ShoppingAddSheet from '@/components/ShoppingAddSheet';
+import { HOME_TO_BUY } from '@/lib/people-types';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { plainItemName } from '@/lib/usual';
 import ShoppingListTabs, { type ShoppingListInfo } from '@/components/ShoppingListTabs';
@@ -15,6 +16,8 @@ interface ShoppingItem {
   list: string;
   added: string;
   ticked?: boolean;
+  /** On the Home list, who else ticked it. */
+  got_by?: string;
 }
 
 interface ShoppingListProps {
@@ -127,6 +130,11 @@ export default function ShoppingList({
     const pending = new Map(pendingTicks);
     return allItems.filter((item) => pending.get(item.id) ?? item.ticked).map((item) => item.id);
   }, [allItems, pendingTicks]);
+
+  const isHome = current.id === HOME_TO_BUY;
+  /** Who else already got an item, unless it was just ticked here. */
+  const gotBy = (item: ShoppingItem) =>
+    pendingTicks.some(([id]) => id === item.id) ? undefined : item.got_by;
 
   const show = useCallback(
     (next: { items: ShoppingItem[]; lists?: ShoppingListInfo[] }) => {
@@ -391,7 +399,7 @@ export default function ShoppingList({
     return onList.length > 0 && onList.every((item) => ticked.includes(item.id));
   };
 
-  /** Deletes a fully ticked list. The main one is only emptied, and a kept one unticked. */
+  /** Deletes a fully ticked list. The main and Home ones are only emptied, and a kept one unticked. */
   const finish = (listId: string) => {
     if (lists.find((list) => list.id === listId)?.keep) {
       setTicks(
@@ -400,7 +408,9 @@ export default function ShoppingList({
       );
       return;
     }
-    if (listId !== MAIN.id) store(keys.finished, [...load<string>(keys.finished), listId]);
+    if (listId !== MAIN.id && listId !== HOME_TO_BUY) {
+      store(keys.finished, [...load<string>(keys.finished), listId]);
+    }
     remove(allItems.filter((item) => item.list === listId).map((item) => item.id));
   };
 
@@ -422,7 +432,8 @@ export default function ShoppingList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, allItems, lists, ticked]);
 
-  const tickedItems = items.filter((item) => ticked.includes(item.id));
+  // On the Home list everyone pays for what they ticked themselves.
+  const tickedItems = items.filter((item) => ticked.includes(item.id) && !gotBy(item));
   const amount = parseFloat(total);
 
   const handleCheckout = async (e: React.FormEvent) => {
@@ -437,7 +448,7 @@ export default function ShoppingList({
     if (message) return;
     loadUsual();
     setTotal('');
-    if (current.keep || isFinished(current.id)) finish(current.id);
+    if (!isHome && (current.keep || isFinished(current.id))) finish(current.id);
     else remove(tickedItems.map((item) => item.id));
   };
 
@@ -454,7 +465,11 @@ export default function ShoppingList({
     <ShoppingAddSheet
       key={hasPanel ? current.id : undefined}
       panel={hasPanel}
-      title={`${current.name === MAIN.name ? 'Buy List' : current.name} (${ui.name})`}
+      title={
+        isHome
+          ? 'the Home list'
+          : `${current.name === MAIN.name ? 'Buy List' : current.name} (${ui.name})`
+      }
       ui={ui}
       known={known}
       suggestions={suggestions}
@@ -647,6 +662,13 @@ export default function ShoppingList({
                     {item.text}
                   </span>
                 </button>
+                {isTicked && gotBy(item) && (
+                  <span className="shrink-0 h-6 my-1.5 mr-1.5 flex items-center">
+                    <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-[10px] font-semibold text-amber-900 dark:text-amber-200 leading-none">
+                      {gotBy(item)} got it
+                    </span>
+                  </span>
+                )}
                 {!Number.isNaN(Date.parse(item.added)) && (
                   <span className="shrink-0 h-6 my-1.5 flex items-center">
                     <span
@@ -688,9 +710,9 @@ export default function ShoppingList({
           className={`mt-3 p-3 rounded-xl border ${ui.activeBgSoft} ${ui.activeBorderSoft}`}
         >
           <p className="text-xs font-semibold text-ui-700 mb-2">
-            {isFinished(current.id)
+            {!isHome && isFinished(current.id)
               ? 'All done. What did it cost?'
-              : `${tickedItems.length} ticked. What did it cost?`}
+              : `${tickedItems.length} ticked${isHome ? ' by you' : ''}. What did it cost?`}
           </p>
           <div className="flex gap-1.5">
             <input
@@ -712,7 +734,13 @@ export default function ShoppingList({
               Add to {ui.name}&apos;s list
             </button>
           </div>
-          {isFinished(current.id) && (
+          {isHome && (
+            <p className="mt-2 text-xs text-ui-600">
+              What you ticked leaves the list once you add the total. What others ticked stays for
+              them.
+            </p>
+          )}
+          {!isHome && isFinished(current.id) && (
             <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ui-600">
               <span>
                 {current.keep

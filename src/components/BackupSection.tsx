@@ -6,13 +6,19 @@ import { Download, Upload } from 'lucide-react';
 interface BackupSectionProps {
   envKey: string;
   name: string;
+  /** The admin's own backup also holds the home budget. */
+  withHome: boolean;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onRestored: () => void;
 }
 
+const entryCount = (count: number) => `${count} ${count === 1 ? 'entry' : 'entries'}`;
+const homeCount = (count: number) => `${count} home budget ${count === 1 ? 'record' : 'records'}`;
+
 export default function BackupSection({
   envKey,
   name,
+  withHome,
   apiFetch,
   onRestored,
 }: BackupSectionProps) {
@@ -20,7 +26,9 @@ export default function BackupSection({
   const [message, setMessage] = useState<string | null>(null);
   const readyRef = useRef<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [restore, setRestore] = useState<{ csv: string; missing: number } | null>(null);
+  const [restore, setRestore] = useState<{ csv: string; missing: number; home: number } | null>(
+    null
+  );
 
   const sendBackup = async (csv: string, confirm: boolean) => {
     setBusy(true);
@@ -37,19 +45,27 @@ export default function BackupSection({
         setMessage(json?.error || 'Could not read that file.');
         return;
       }
-      const skipped =
-        json.unreadable > 0 ? ` ${json.unreadable} damaged rows were skipped.` : '';
+      const skipped = json.unreadable > 0 ? ` ${json.unreadable} damaged rows were skipped.` : '';
+      const home: number = json.home_missing ?? 0;
+      const found = [
+        ...(json.missing > 0 || home === 0 ? [entryCount(json.missing)] : []),
+        ...(home > 0 ? [homeCount(home)] : []),
+      ].join(' and ');
       if (confirm) {
-        setMessage(`Restored ${json.missing} ${json.missing === 1 ? 'entry' : 'entries'}.${skipped}`);
+        setMessage(`Restored ${found}.${skipped}`);
         onRestored();
-      } else if (json.in_file === 0) {
+      } else if (json.in_file === 0 && !json.home_in_file) {
         setMessage(`That file has no entries from ${name}'s list.`);
-      } else if (json.missing === 0) {
-        setMessage(`Nothing is missing from ${name}'s list.${skipped}`);
-      } else {
-        setRestore({ csv, missing: json.missing });
+      } else if (json.missing === 0 && home === 0) {
         setMessage(
-          `${json.missing} of ${json.in_file} entries in this file are missing from ${name}'s list. Restoring adds them back and changes nothing else.${skipped}`
+          `Nothing is missing from ${name}'s list${json.home_in_file ? ' or the home budget' : ''}.${skipped}`
+        );
+      } else {
+        setRestore({ csv, missing: json.missing, home });
+        setMessage(
+          home === 0
+            ? `${json.missing} of ${json.in_file} entries in this file are missing from ${name}'s list. Restoring adds them back and changes nothing else.${skipped}`
+            : `Missing from the app: ${found}. Restoring adds them back and changes nothing else.${skipped}`
         );
       }
     } catch {
@@ -109,7 +125,8 @@ export default function BackupSection({
     <div className="pt-2 border-t border-ui-100">
       <span className="block text-xs font-bold text-ui-700">Backup ({name})</span>
       <p className="text-[11px] text-ui-500 mb-2">
-        Every month in one file that opens in Google Sheets or Excel.
+        Every month in one file that opens in Google Sheets or Excel
+        {withHome ? ', with the home collection, budgets and bills' : ''}.
       </p>
       <button
         type="button"
@@ -152,7 +169,9 @@ export default function BackupSection({
           onClick={() => sendBackup(restore.csv, true)}
           className="w-full mt-1.5 py-2 px-3 rounded-xl bg-slate-900 dark:bg-slate-600 text-white text-xs font-semibold"
         >
-          Restore {restore.missing} {restore.missing === 1 ? 'Entry' : 'Entries'}
+          {restore.home > 0
+            ? 'Restore What Is Missing'
+            : `Restore ${restore.missing} ${restore.missing === 1 ? 'Entry' : 'Entries'}`}
         </button>
       )}
     </div>

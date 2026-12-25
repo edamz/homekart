@@ -327,10 +327,12 @@ export default function SettingsModal({
               <span className="block text-xs font-bold text-ui-700">
                 Notifications
               </span>
-              <span className="text-[11px] text-ui-500">
+              <span className="block pr-3 text-[11px] leading-snug text-ui-500">
                 {push.supported
                   ? me || envKey === 'mine'
-                    ? 'Shortcut entries, budget alerts, shared lists and a summary each month'
+                    ? `Shortcut entries, budget alerts, ${
+                        me?.bills === 'pay' || me?.bills === 'manage' ? 'bill reminders, ' : ''
+                      }shared lists and a summary each month`
                     : 'When Adam adds to a shared list'
                   : 'On iPhone, add HomeKart to your Home Screen and open it from there to use this.'}
               </span>
@@ -411,6 +413,7 @@ export default function SettingsModal({
         <BackupSection
           envKey={envKey}
           name={ui.name}
+          withHome={me?.role === 'admin' && me.id === envKey}
           apiFetch={apiFetch}
           onRestored={onRestored}
         />
