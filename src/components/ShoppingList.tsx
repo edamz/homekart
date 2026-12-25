@@ -259,8 +259,13 @@ export default function ShoppingList({
     return onList.length > 0 && onList.every((item) => ticked.includes(item.id));
   };
 
-  /** Deletes a fully ticked list. The main one is only emptied. */
+  /** Deletes a fully ticked list. The main one is only emptied, and a kept one unticked. */
   const finish = (listId: string) => {
+    if (lists.find((list) => list.id === listId)?.keep) {
+      const onList = new Set(allItems.filter((i) => i.list === listId).map((i) => i.id));
+      setTicks(ticked.filter((id) => !onList.has(id)));
+      return;
+    }
     if (listId !== MAIN.id) store(keys.finished, [...load<string>(keys.finished), listId]);
     remove(allItems.filter((item) => item.list === listId).map((item) => item.id));
   };
@@ -297,7 +302,7 @@ export default function ShoppingList({
     setError(message);
     if (message) return;
     setTotal('');
-    if (isFinished(current.id)) finish(current.id);
+    if (current.keep || isFinished(current.id)) finish(current.id);
     else remove(tickedItems.map((item) => item.id));
   };
 
@@ -319,6 +324,14 @@ export default function ShoppingList({
         onSelect={select}
         onSave={(name, id) =>
           change('POST', { name, id }, 'No connection, so the list was not saved.', '/lists')
+        }
+        onToggleKeep={() =>
+          change(
+            'POST',
+            { id: current.id, name: current.name, keep: !current.keep },
+            'No connection, so that was not changed.',
+            '/lists'
+          )
         }
         onDelete={(id) =>
           change('DELETE', { id }, 'No connection, so the list was not deleted.', '/lists')
@@ -505,7 +518,9 @@ export default function ShoppingList({
           {isFinished(current.id) && (
             <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-600">
               <span>
-                {current.id === MAIN.id
+                {current.keep
+                  ? 'The list is unticked to use again once you add the total, or after 12 hours.'
+                  : current.id === MAIN.id
                   ? 'The list is emptied once you add the total, or after 12 hours.'
                   : 'The list is deleted once you add the total, or after 12 hours.'}
               </span>
@@ -518,7 +533,11 @@ export default function ShoppingList({
                 }}
                 className="shrink-0 px-2 py-2 font-semibold text-rose-600"
               >
-                {current.id === MAIN.id ? 'Empty without a total' : 'Delete without a total'}
+                {current.keep
+                  ? 'Untick all'
+                  : current.id === MAIN.id
+                    ? 'Empty without a total'
+                    : 'Delete without a total'}
               </button>
             </div>
           )}

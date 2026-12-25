@@ -2,11 +2,13 @@
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
 
 export interface ShoppingListInfo {
   id: string;
   name: string;
+  /** Unticked when finished, to use again. */
+  keep?: boolean;
 }
 
 interface ShoppingListTabsProps {
@@ -21,6 +23,7 @@ interface ShoppingListTabsProps {
   onSelect: (id: string) => void;
   /** Makes a list, or renames the one given. Resolves to whether it was saved. */
   onSave: (name: string, id?: string) => Promise<boolean>;
+  onToggleKeep: () => void;
   onDelete: (id: string) => Promise<boolean>;
 }
 
@@ -34,6 +37,7 @@ export default function ShoppingListTabs({
   busy,
   onSelect,
   onSave,
+  onToggleKeep,
   onDelete,
 }: ShoppingListTabsProps) {
   const [form, setForm] = useState<{ id?: string; name: string } | null>(null);
@@ -74,6 +78,7 @@ export default function ShoppingListTabs({
                 : 'bg-white border-slate-200 text-slate-600'
             }`}
           >
+            {list.keep && <Repeat className="inline w-3 h-3 mr-1 -mt-0.5" aria-hidden />}
             {list.name}
             {counts[list.id] > 0 && ` (${counts[list.id]})`}
           </button>
@@ -153,6 +158,18 @@ export default function ShoppingListTabs({
       ) : (
         canEdit && (
           <div className="flex justify-end gap-1 text-xs font-medium text-slate-500">
+            <button
+              type="button"
+              aria-pressed={current.keep === true}
+              disabled={busy}
+              onClick={onToggleKeep}
+              className={`mr-auto px-2 py-1 flex items-center gap-1 rounded ${
+                current.keep ? 'bg-slate-200 text-slate-800 font-semibold' : ''
+              }`}
+            >
+              <Repeat className="w-3 h-3" />
+              {current.keep ? 'Reusing list' : 'Reuse list'}
+            </button>
             <button
               type="button"
               onClick={() => openForm({ id: current.id, name: current.name })}

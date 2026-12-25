@@ -566,10 +566,10 @@ export default function HomeKartApp() {
   useEffect(() => {
     settingsOpenRef.current = showSettingsModal;
     if (showSettingsModal) {
-      setPinInput('');
-      setRemovePin(false);
-      setSettingsError(null);
-      setTimeout(() => budgetInputRef.current?.focus(), 50);
+      setTimeout(() => {
+        // Leave the cursor alone if a field was already tapped.
+        if (!(document.activeElement instanceof HTMLInputElement)) budgetInputRef.current?.focus();
+      }, 50);
     }
   }, [showSettingsModal]);
 
@@ -1652,6 +1652,10 @@ export default function HomeKartApp() {
               </button>
               <button
                 onClick={() => {
+                  // Clear these before the window shows, so nothing typed is lost.
+                  setPinInput('');
+                  setRemovePin(false);
+                  setSettingsError(null);
                   setPinnedStaplesInput(pinnedStaples.join(', '));
                   setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
                   fetchTrash();

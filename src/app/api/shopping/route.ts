@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
+  addShoppingItems,
   denyShopping,
   itemKeys,
   MAIN_LIST,
+  MAX_ITEMS,
   readShopping,
   shoppingFailed,
   UUID,
@@ -11,8 +13,6 @@ import {
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
-
-const MAX_ITEMS = 200;
 
 export async function GET(req: NextRequest) {
   const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
@@ -30,41 +30,14 @@ export async function POST(req: NextRequest) {
   const envKey = parseEnvKey(body?.env_key);
   const denied = await denyShopping(req, envKey, true);
   if (denied) return denied;
-  const texts: string[] = (Array.isArray(body?.items) ? body.items : [])
-    .filter((item: unknown): item is string => typeof item === 'string')
-    .map((item: string) => item.trim().slice(0, 80))
-    .filter(Boolean);
-  if (texts.length === 0) {
-    return NextResponse.json({ error: 'Nothing to add.' }, { status: 400 });
-  }
+  const texts = (Array.isArray(body?.items) ? body.items : []).filter(
+    (item: unknown): item is string => typeof item === 'string'
+  );
 
   try {
-    const { lists, items: existing } = await readShopping(envKey);
-    const list = body.list ?? MAIN_LIST;
-    if (!lists.some((other) => other.id === list)) {
-      return NextResponse.json({ error: 'That list was deleted.' }, { status: 404 });
-    }
-    const known = new Set(
-      existing.filter((item) => item.list === list).map((item) => item.text.toLowerCase())
-    );
-    const now = Date.now();
-    const rows: Array<{ key: string; value: string; updated_at: string }> = [];
-    for (const text of texts) {
-      if (known.has(text.toLowerCase())) continue;
-      known.add(text.toLowerCase());
-      const added = new Date(now + rows.length).toISOString();
-      rows.push({
-        key: itemKeys(envKey, crypto.randomUUID())[0],
-        value: JSON.stringify({ text, added, list }),
-        updated_at: added,
-      });
-    }
-    if (existing.length + rows.length > MAX_ITEMS) {
-      return NextResponse.json({ error: 'The shopping list is full.' }, { status: 400 });
-    }
-    if (rows.length > 0) {
-      const { error } = await getSupabaseAdmin().from('homekart_settings').insert(rows);
-      if (error) throw new Error(error.message);
+    const result = await addShoppingItems(envKey, body?.list ?? MAIN_LIST, texts);
+    if ('error' in result) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
     }
     return NextResponse.json(await readShopping(envKey));
   } catch (err) {

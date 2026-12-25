@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 const MAX_LISTS = 20;
 const GONE = { error: 'That list was already deleted.' };
 
-/** Makes a list, or renames one when given its id. */
+/** Makes a list, or when given its id, renames it or changes whether it is kept. */
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const envKey = parseEnvKey(body?.env_key);
@@ -51,7 +51,12 @@ export async function POST(req: NextRequest) {
         .maybeSingle();
       if (error) throw new Error(error.message);
       if (!data && id !== MAIN_LIST) return NextResponse.json(GONE, { status: 404 });
-      const value = JSON.stringify({ added: now, ...(data ? JSON.parse(data.value) : {}), name });
+      const value = JSON.stringify({
+        added: now,
+        ...(data ? JSON.parse(data.value) : {}),
+        name,
+        ...(typeof body.keep === 'boolean' ? { keep: body.keep } : {}),
+      });
       const table = supabase.from('homekart_settings');
       const { error: saveError } = data
         ? await table.update({ value, updated_at: now }).eq('key', key)
