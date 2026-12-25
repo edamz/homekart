@@ -1,10 +1,45 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { hashKey, listName, readPeople } from '@/lib/people';
+import type { EnvKey } from '@/lib/people-types';
 
-/** Key check for the addresses that iPhone Shortcuts call. */
-export function denyShortcut(secret: string | null): NextResponse | null {
+const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+/**
+ * Whose list a Shortcut may add to. A personal key only reaches its owner's list,
+ * and the household key only Adam's and Amee's.
+ */
+export async function resolveShortcut(
+  secret: string | null,
+  env: string | null | undefined
+): Promise<{ envKey: EnvKey; name: string } | { denied: NextResponse }> {
+  let people;
+  try {
+    people = await readPeople();
+  } catch (err) {
+    console.error('Access check failed', err);
+    return { denied: NextResponse.json({ error: 'Could not check access.' }, { status: 500 }) };
+  }
+
+  const ownerId = /^hk_([a-z0-9]+)_[0-9a-f]+$/.exec(secret ?? '')?.[1];
+  if (ownerId && secret) {
+    const owner = people.find((person) => person.id === ownerId);
+    if (!owner?.active || !owner.canRecord || owner.shortcutHash !== hashKey(secret)) {
+      return { denied: unauthorized() };
+    }
+    return { envKey: owner.id, name: owner.name };
+  }
+
+  const denied =
+    people.length > 0 && !process.env.SHORTCUT_API_SECRET ? unauthorized() : denyHouseholdKey(secret);
+  if (denied) return { denied };
+  const envKey = env === 'spouse' ? 'spouse' : 'mine';
+  return { envKey, name: listName(envKey, people) };
+}
+
+function denyHouseholdKey(secret: string | null): NextResponse | null {
   const expected = process.env.SHORTCUT_API_SECRET;
   if (expected && secret !== expected) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return unauthorized();
   }
   if (!expected && process.env.HOMEKART_PASSCODE?.trim()) {
     return NextResponse.json(
@@ -47,6 +82,7 @@ export function isAuthorizedWrite(req: NextRequest): boolean {
   return isSameHost(req.headers.get('origin'), host) || isSameHost(req.headers.get('referer'), host);
 }
 
-export function parseEnvKey(raw: string | null | undefined): 'mine' | 'spouse' {
-  return raw === 'spouse' ? 'spouse' : 'mine';
+/** Which list a request names. Whether it may be opened is checked separately. */
+export function parseEnvKey(raw: unknown): EnvKey {
+  return typeof raw === 'string' && /^[a-z0-9]{1,32}$/.test(raw) ? raw : 'mine';
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchAllRows, getSupabaseAdmin, getMaldivesMonthKey } from '@/lib/supabase';
-import { denyApp, denyEnv } from '@/lib/access';
+import { requireApp, requireList } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
 function getLastSixMonthKeys(anchorMonthKey: string): string[] {
@@ -17,14 +17,14 @@ function getLastSixMonthKeys(anchorMonthKey: string): string[] {
 
 export async function GET(req: NextRequest) {
   const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
-  const denied = denyApp(req) ?? (await denyEnv(req, envKey));
+  const denied = (await requireApp(req)) ?? (await requireList(req, envKey));
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
   const anchorMonth = req.nextUrl.searchParams.get('month') || getMaldivesMonthKey();
   const keys = getLastSixMonthKeys(anchorMonth);
 
-  const loadAmounts = (env: 'mine' | 'spouse', months: string[]) =>
+  const loadAmounts = (env: string, months: string[]) =>
     fetchAllRows((from, to) =>
       supabase
         .from('homekart_entries')
@@ -39,10 +39,12 @@ export async function GET(req: NextRequest) {
   let rows: { month_key: string; amount: number }[];
   let spouseRows: { month_key: string; amount: number }[] | null;
   try {
-    // Amee's total goes only to those who can open Adam's list, for the household total.
+    // For the household total, only for someone who can open both lists.
     [rows, spouseRows] = await Promise.all([
       loadAmounts(envKey, keys),
-      envKey === 'mine' ? loadAmounts('spouse', [anchorMonth]) : null,
+      envKey === 'mine' && (await requireList(req, 'spouse')) === null
+        ? loadAmounts('spouse', [anchorMonth])
+        : null,
     ]);
   } catch (err) {
     console.error('Loading trends failed', err);

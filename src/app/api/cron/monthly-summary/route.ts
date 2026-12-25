@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/access';
-import { claimValue, getMineMonthTotal } from '@/lib/budget';
-import { notifyMine } from '@/lib/push';
+import { claimValue, getMonthTotal } from '@/lib/budget';
+import { activeLists, findBudget, readPeople, type Person } from '@/lib/people';
+import type { EnvKey } from '@/lib/people-types';
+import { notifyEnv } from '@/lib/push';
 import { getMaldivesDateKey } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +18,39 @@ function monthName(monthKey: string): string {
     month: 'long',
     timeZone: 'UTC',
   });
+}
+
+async function sendSummary(
+  envKey: EnvKey,
+  month: string,
+  origin: string,
+  people: Person[]
+): Promise<void> {
+  const before = shiftMonth(month, -1);
+  const [current, previous] = await Promise.all([
+    getMonthTotal(envKey, month),
+    getMonthTotal(envKey, before),
+  ]);
+  if (current.count === 0) return;
+  if (!(await claimValue(`${envKey}:month_summary`, month, (sent) => sent !== month))) return;
+
+  const diff = Math.round((current.total - previous.total) * 100) / 100;
+  const comparison =
+    previous.count === 0
+      ? ''
+      : diff === 0
+        ? ` Same as ${monthName(before)}.`
+        : ` ${Math.abs(diff).toLocaleString('en-US')} ${diff < 0 ? 'less' : 'more'} than ${monthName(before)}.`;
+  const budget = findBudget(envKey, people);
+  await notifyEnv(
+    envKey,
+    {
+      title: `${budget ? `${budget.name}, ` : ''}${monthName(month)}: ${current.total.toLocaleString('en-US')} spent`,
+      body: `${current.count} ${current.count === 1 ? 'entry' : 'entries'}.${comparison}`,
+      url: `/?list=${envKey}&tab=export&month=${month}`,
+    },
+    origin
+  );
 }
 
 /**
@@ -34,31 +69,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const month = shiftMonth(today.slice(0, 7), -1);
-    const before = shiftMonth(month, -1);
-    const [current, previous] = await Promise.all([
-      getMineMonthTotal(month),
-      getMineMonthTotal(before),
-    ]);
-    if (current.count === 0) return NextResponse.json({ ok: true });
-    if (!(await claimValue('mine:month_summary', month, (sent) => sent !== month))) {
-      return NextResponse.json({ ok: true });
-    }
-
-    const diff = Math.round((current.total - previous.total) * 100) / 100;
-    const comparison =
-      previous.count === 0
-        ? ''
-        : diff === 0
-          ? ` Same as ${monthName(before)}.`
-          : ` ${Math.abs(diff).toLocaleString('en-US')} ${diff < 0 ? 'less' : 'more'} than ${monthName(before)}.`;
-    await notifyMine(
-      {
-        title: `${monthName(month)}: ${current.total.toLocaleString('en-US')} spent`,
-        body: `${current.count} ${current.count === 1 ? 'entry' : 'entries'}.${comparison}`,
-        url: `/?list=mine&tab=export&month=${month}`,
-      },
-      req.nextUrl.origin
-    );
+    const people = await readPeople();
+    const lists = people.length > 0 ? activeLists(people) : ['mine'];
+    await Promise.all(lists.map((envKey) => sendSummary(envKey, month, req.nextUrl.origin, people)));
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Monthly summary failed', err);

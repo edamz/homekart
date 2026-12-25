@@ -1,10 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import type { EnvKey } from '@/lib/people-types';
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
-
-type EnvKey = 'mine' | 'spouse';
 
 const storageKey = (envKey: EnvKey) => `homekart_push_${envKey}`;
 

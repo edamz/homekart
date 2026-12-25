@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { denyApp, denyEnv } from '@/lib/access';
+import { getPeople, requireApp, requireList } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   getVapidKeys,
@@ -13,7 +13,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const denied = denyApp(req);
+  const denied = await requireApp(req);
   if (denied) return denied;
   try {
     return NextResponse.json({ public_key: (await getVapidKeys()).publicKey });
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const envKey = parseEnvKey(body?.env_key);
-  const denied = denyApp(req, true) ?? (await denyEnv(req, envKey));
+  const denied = (await requireApp(req, true)) ?? (await requireList(req, envKey));
   if (denied) return denied;
 
   const subscription = parseSubscription(body?.subscription);
@@ -42,9 +42,9 @@ export async function POST(req: NextRequest) {
         {
           title: 'HomeKart notifications are on',
           body:
-            envKey === 'mine'
-              ? "You'll hear about Shortcut entries, shared lists, your budget and each month's total."
-              : "You'll hear when Adam adds to a shared list.",
+            envKey === 'spouse' && (await getPeople(req)).length === 0
+              ? "You'll hear when Adam adds to a shared list."
+              : "You'll hear about Shortcut entries, shared lists, your budget and each month's total.",
         },
         req.nextUrl.origin
       );
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const denied = denyApp(req, true);
+  const denied = await requireApp(req, true);
   if (denied) return denied;
   const body = await req.json().catch(() => null);
   if (typeof body?.endpoint !== 'string') {

@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 
 interface BackupSectionProps {
-  envKey: 'mine' | 'spouse';
+  envKey: string;
   name: string;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onRestored: () => void;

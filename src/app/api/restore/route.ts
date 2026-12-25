@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { denyApp, denyEnv } from '@/lib/access';
+import { getPeople, requireApp, requireList } from '@/lib/access';
+import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
@@ -68,7 +69,7 @@ function toEntry(cells: string[]) {
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const envKey = parseEnvKey(body?.env_key);
-  const denied = denyApp(req, true) ?? (await denyEnv(req, envKey));
+  const denied = (await requireApp(req, true)) ?? (await requireList(req, envKey, true));
   if (denied) return denied;
 
   const text = typeof body?.csv === 'string' ? body.csv.replace(/^\uFEFF/, '') : '';
@@ -77,8 +78,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "This isn't a HomeKart backup file." }, { status: 400 });
   }
 
-  const name = envKey === 'spouse' ? 'Amee' : 'Adam';
-  const mine = lines.filter((cells) => cells[0] === name);
+  const names = backupNames(envKey, await getPeople(req));
+  const mine = lines.filter((cells) => names.includes(cells[0]));
   const entries = mine.map(toEntry).filter((entry) => entry !== null);
   const unreadable = mine.length - entries.length;
 

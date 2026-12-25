@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { denyApp, denyEnv } from '@/lib/access';
+import { requireApp, requireList } from '@/lib/access';
+import { partnerOf, type EnvKey } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 // Stored in homekart_settings, one row per item so two devices can edit at once.
@@ -9,8 +10,6 @@ const LIST_PREFIX = 'shoplist:';
 export const MAIN_LIST = 'main';
 export const MAX_ITEMS = 200;
 export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-
-type EnvKey = 'mine' | 'spouse';
 
 export interface ShoppingItem {
   id: string;
@@ -41,14 +40,15 @@ export const listKey = (envKey: EnvKey, id: string) => `${LIST_PREFIX}${envKey}:
 
 /**
  * Where an item may be stored. Items from when the list was shared have no name
- * in their key, and show for both people until removed.
+ * in their key, and show for both Adam and Amee until removed.
  */
 export function itemKeys(envKey: EnvKey, id: string): string[] {
-  return [`${ITEM_PREFIX}${envKey}:${id}`, ITEM_PREFIX + id];
+  const own = `${ITEM_PREFIX}${envKey}:${id}`;
+  return partnerOf(envKey) ? [own, ITEM_PREFIX + id] : [own];
 }
 
 export async function denyShopping(req: NextRequest, envKey: EnvKey, write = false) {
-  return denyApp(req, write) ?? (await denyEnv(req, envKey));
+  return (await requireApp(req, write)) ?? (await requireList(req, envKey, write));
 }
 
 export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
@@ -69,13 +69,17 @@ export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
   const listRows = rows
     .filter(({ key }) => key.startsWith(LIST_PREFIX))
     .map(({ key, id, value }) => {
-      const owner: EnvKey = key === listKey('mine', id) ? 'mine' : 'spouse';
+      const owner: EnvKey = key.split(':')[1];
       const { name, added, keep, shared } = JSON.parse(value);
       return { id, name, added, keep: keep === true, shared: shared === true, owner };
     });
   const main = listRows.find((list) => list.id === MAIN_LIST && list.owner === envKey);
   const others = listRows
-    .filter((list) => list.id !== MAIN_LIST && (list.owner === envKey || list.shared))
+    .filter(
+      (list) =>
+        list.id !== MAIN_LIST &&
+        (list.owner === envKey || (list.shared && list.owner === partnerOf(envKey)))
+    )
     .sort(byAge)
     .map(({ id, name, keep, shared, owner }) => ({ id, name, keep, shared, owner }));
   const owners = new Map(others.map((list) => [list.id, list.owner]));

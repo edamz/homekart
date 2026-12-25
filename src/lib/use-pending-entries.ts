@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-type EnvKey = 'mine' | 'spouse';
+import type { EnvKey } from '@/lib/people-types';
 
 export interface PendingEntry {
   /** Also used as the saved entry's id, so sending twice cannot add it twice. */
@@ -67,15 +66,16 @@ export function usePendingEntries(onSent: () => void) {
         if (res.ok) {
           update((list) => list.filter((e) => e.id !== entry.id));
           sent += 1;
-        } else if (res.status === 400 || res.status === 409) {
+        } else {
           const json = await res.json().catch(() => null);
+          // Locked (401/403) or a server problem: keep it and try again later.
+          if (res.status !== 400 && res.status !== 409 && json?.code !== 'read_only') continue;
           update((list) =>
             list.map((e) =>
               e.id === entry.id ? { ...e, error: json?.error || 'Could not be saved.' } : e
             )
           );
         }
-        // Locked (401/403) or a server problem: keep it and try again later.
       }
     } catch {
       // Still offline.

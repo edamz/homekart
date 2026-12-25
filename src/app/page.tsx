@@ -28,13 +28,21 @@ import {
   Users,
   ChevronsUpDown,
   ShoppingBasket,
+  House,
 } from 'lucide-react';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
-import { forgetEntries, loadSavedEntries, saveEntries } from '@/lib/saved-entries';
+import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '@/lib/saved-entries';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
+import HomeDashboard from '@/components/HomeDashboard';
+import ListPicker from '@/components/ListPicker';
+import PeopleModal from '@/components/PeopleModal';
+import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
+import { budgetPacing } from '@/lib/pacing';
+import { canSeeHome, type EnvKey, type Me, type OpenList } from '@/lib/people-types';
+import { THEMES } from '@/lib/themes';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
 import SettingsModal from '@/components/SettingsModal';
@@ -52,63 +60,17 @@ interface Entry {
 }
 
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
-type EnvKey = 'mine' | 'spouse';
-type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'ready';
+type Tab = 'home' | 'log' | 'shop' | 'trends' | 'export';
+type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'signin' | 'choose_code' | 'ready';
 
-const APP_THEMES: Record<
-  EnvKey,
-  {
-    name: string;
-    headerBg: string;
-    headerBorder: string;
-    brand: string;
-    tabActive: string;
-    btnPrimary: string;
-    btnIcon: string;
-    chip: string;
-    bar: string;
-    focusBorder: string;
-    activeText: string;
-    activeBgSoft: string;
-    activeBorderSoft: string;
-    toggleOn: string;
-  }
-> = {
-  mine: {
-    name: 'Adam',
-    headerBg: 'bg-slate-900',
-    headerBorder: 'border-slate-800',
-    brand: 'text-emerald-400',
-    tabActive: 'bg-emerald-600 text-white shadow',
-    btnPrimary: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-    btnIcon: 'bg-emerald-600 disabled:bg-ui-300 text-white',
-    chip: 'bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70',
-    bar: 'bg-emerald-500',
-    focusBorder: 'focus:border-emerald-600',
-    activeText: 'text-emerald-700 dark:text-emerald-300',
-    activeBgSoft: 'bg-emerald-50 dark:bg-emerald-950/60',
-    activeBorderSoft: 'border-emerald-200 dark:border-emerald-800/70',
-    toggleOn: 'bg-emerald-600',
-  },
-  spouse: {
-    name: 'Amee',
-    headerBg: 'bg-indigo-950',
-    headerBorder: 'border-indigo-900',
-    brand: 'text-violet-400',
-    tabActive: 'bg-violet-600 text-white shadow',
-    btnPrimary: 'bg-violet-600 hover:bg-violet-700 text-white',
-    btnIcon: 'bg-violet-600 disabled:bg-ui-300 text-white',
-    chip: 'bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800/70',
-    bar: 'bg-violet-500',
-    focusBorder: 'focus:border-violet-600',
-    activeText: 'text-violet-700 dark:text-violet-300',
-    activeBgSoft: 'bg-violet-50 dark:bg-violet-950/60',
-    activeBorderSoft: 'border-violet-200 dark:border-violet-800/70',
-    toggleOn: 'bg-violet-600',
-  },
-};
+/** The two lists there are until personal sign-ins are turned on. */
+const HOUSEHOLD_LISTS: OpenList[] = [
+  { id: 'mine', name: 'Adam', color: 'emerald' },
+  { id: 'spouse', name: 'Amee', color: 'violet' },
+];
+const LISTS_KEY = 'homekart_open_lists';
 
-/** To Buy is amber for both people, matching its tab. */
+/** To Buy is amber for everyone, matching its tab. */
 const SHOP_COLORS = {
   btnPrimary: 'bg-amber-400 hover:bg-amber-500 text-slate-900',
   btnIcon: 'bg-amber-400 disabled:bg-ui-300 text-slate-900',
@@ -357,6 +319,8 @@ interface AppLink {
   shop?: string;
 }
 
+const LIST_ID = /^[a-z0-9]{1,32}$/;
+
 /** Reads a link from a notification or the To Buy icon. */
 function readAppLink(search: string): AppLink | null {
   const params = new URLSearchParams(search);
@@ -365,11 +329,12 @@ function readAppLink(search: string): AppLink | null {
   if (params.get('tab') === 'shop') {
     return {
       tab: 'shop',
-      env: env === 'mine' || env === 'spouse' ? env : undefined,
+      env: env && LIST_ID.test(env) ? env : undefined,
       shop: params.get('shop') ?? undefined,
     };
   }
-  return env === 'mine' &&
+  return env &&
+    LIST_ID.test(env) &&
     params.get('tab') === 'export' &&
     /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
     ? { tab: 'export', env, month }
@@ -391,6 +356,12 @@ function getEntriesSignature(list: Entry[]): string {
 export default function HomeKartApp() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [envKey, setEnvKey] = useState<EnvKey>('mine');
+  /** Who is signed in, or null while personal sign-ins are off. */
+  const [me, setMe] = useState<Me | null>(null);
+  const [lists, setLists] = useState<OpenList[]>(HOUSEHOLD_LISTS);
+  const [showPeople, setShowPeople] = useState(false);
+  const [showLists, setShowLists] = useState(false);
+  const [showChangeCode, setShowChangeCode] = useState(false);
   const [isMineShared, setIsMineShared] = useState<boolean>(false);
   const [access, setAccess] = useState<Access>('checking');
   const [hasMinePin, setHasMinePin] = useState<boolean>(false);
@@ -398,7 +369,8 @@ export default function HomeKartApp() {
   const [pinInput, setPinInput] = useState<string>('');
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
-  const [tab, setTab] = useState<'log' | 'shop' | 'trends' | 'export'>('log');
+  const [tab, setTab] = useState<Tab>('log');
+  const [homeRefresh, setHomeRefresh] = useState(0);
 
   /** Goes up when a notification opens a list, so To Buy shows that one. */
   const [shopOpened, setShopOpened] = useState(0);
@@ -483,38 +455,101 @@ export default function HomeKartApp() {
   const budgetInputRef = useRef<HTMLInputElement>(null);
   const pasteTextareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Shows the right lock screen if access is withdrawn while the app is open.
-  const apiFetch = useCallback(async (url: string, init?: RequestInit) => {
-    const res = await fetch(url, init);
-    if (res.status === 401 || res.status === 403) {
-      const body = await res.clone().json().catch(() => null);
-      if (body?.code === 'passcode_required') setAccess('passcode');
-      if (body?.code === 'mine_locked') setAccess('pin');
+  const envKeyRef = useRef(envKey);
+  useEffect(() => {
+    envKeyRef.current = envKey;
+  }, [envKey]);
+
+  /** Opens another list, dropping this one's data so it never shows under the other name. */
+  const applyEnvSwitch = useCallback((next: EnvKey) => {
+    setEnvKey(next);
+    setEditingId(null);
+    setDuplicateWarning(null);
+    setEntries([]);
+    setLoadedFor('');
+    setAllEntries([]);
+    setTrashedEntries([]);
+    setTrendMonths([]);
+    setSpouseTotal(null);
+    setMonthlyBudget(0);
+    setDeletedBackup(null);
+    setShowSettingsModal(false);
+    try {
+      localStorage.setItem('homekart_env_key', next);
+    } catch {
+      // Ignore storage errors
     }
-    return res;
   }, []);
+
+  const checkAccess = useCallback(
+    async (env: EnvKey, quiet = false) => {
+      if (!quiet) setAccess('checking');
+      try {
+        const res = await fetch('/api/auth', { cache: 'no-store' });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error);
+
+        if (json.signin_required) {
+          setAccess('signin');
+          return;
+        }
+        if (json.me) {
+          const open: OpenList[] = json.lists;
+          setMe(json.me);
+          setLists(open);
+          try {
+            localStorage.setItem(LISTS_KEY, JSON.stringify(open));
+          } catch {
+            // Ignore storage errors
+          }
+          if (json.must_change) {
+            setAccess('choose_code');
+            return;
+          }
+          if (!open.some((list) => list.id === env)) applyEnvSwitch(json.me.id);
+          setAccess('ready');
+          return;
+        }
+
+        setMe(null);
+        setLists(HOUSEHOLD_LISTS);
+        if (!HOUSEHOLD_LISTS.some((list) => list.id === env)) applyEnvSwitch('spouse');
+        if (json.app_locked) setAccess('passcode');
+        else if (env === 'mine' && json.mine_locked) setAccess('pin');
+        else setAccess('ready');
+      } catch {
+        if (!quiet) setAccess('error');
+      }
+    },
+    [applyEnvSwitch]
+  );
+
+  // Shows the right lock screen if access is withdrawn while the app is open.
+  const apiFetch = useCallback(
+    async (url: string, init?: RequestInit) => {
+      const res = await fetch(url, init);
+      if (res.status === 401 || res.status === 403) {
+        const body = await res.clone().json().catch(() => null);
+        if (body?.code === 'passcode_required') setAccess('passcode');
+        if (body?.code === 'mine_locked') setAccess('pin');
+        if (['signin_required', 'choose_code', 'not_your_list'].includes(body?.code)) {
+          checkAccess(envKeyRef.current);
+        }
+      }
+      return res;
+    },
+    [checkAccess]
+  );
 
   const push = useShortcutPush(envKey, access === 'ready', apiFetch);
-
-  const checkAccess = useCallback(async (env: EnvKey) => {
-    setAccess('checking');
-    try {
-      const res = await fetch('/api/auth', { cache: 'no-store' });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      if (json.app_locked) setAccess('passcode');
-      else if (env === 'mine' && json.mine_locked) setAccess('pin');
-      else setAccess('ready');
-    } catch {
-      setAccess('error');
-    }
-  }, []);
 
   useEffect(() => {
     let startEnv: EnvKey = 'mine';
     try {
-      const savedEnv = localStorage.getItem('homekart_env_key') as EnvKey | null;
-      if (savedEnv === 'mine' || savedEnv === 'spouse') {
+      const savedLists = JSON.parse(localStorage.getItem(LISTS_KEY) ?? 'null');
+      if (Array.isArray(savedLists) && savedLists.length > 0) setLists(savedLists);
+      const savedEnv = localStorage.getItem('homekart_env_key');
+      if (savedEnv && LIST_ID.test(savedEnv)) {
         startEnv = savedEnv;
         setEnvKey(savedEnv);
       }
@@ -563,9 +598,14 @@ export default function HomeKartApp() {
 
   useEffect(() => {
     if (access !== 'checking') setShowingSaved(false);
-    if (access === 'pin' || access === 'passcode') forgetEntries('mine');
-    if (access === 'passcode') forgetEntries('spouse');
+    if (access === 'pin') forgetEntries('mine');
+    if (access === 'passcode' || access === 'signin') forgetAllEntries();
   }, [access]);
+
+  // A list that is no longer shared shouldn't stay on this device.
+  useEffect(() => {
+    if (access === 'ready' && me) forgetAllEntries(lists.map((list) => list.id));
+  }, [access, me, lists]);
 
   useEffect(() => {
     const isLoaded = loadedFor === `${envKey}:${monthKey}`;
@@ -1560,8 +1600,8 @@ export default function HomeKartApp() {
           monthly_budget: cleanVal,
           pinned_staples: nextPinned,
           // Sharing and the PIN belong to Adam's profile. A blank PIN means no change.
-          ...(envKey === 'mine' ? { is_mine_shared: isMineShared } : {}),
-          ...(envKey === 'mine' && (removePin || pinInput) ? { mine_pin: pinInput } : {}),
+          ...(envKey === 'mine' && !me ? { is_mine_shared: isMineShared } : {}),
+          ...(envKey === 'mine' && !me && (removePin || pinInput) ? { mine_pin: pinInput } : {}),
         }),
       });
       if (res.ok) {
@@ -1624,19 +1664,7 @@ export default function HomeKartApp() {
       : 0;
   const budgetRemaining = monthlyBudget - totalAmount;
 
-  const pacing = useMemo(() => {
-    if (monthlyBudget <= 0) return null;
-    const [y, m] = monthKey.split('-').map(Number);
-    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-    const mvNow = new Date(Date.now() + 5 * 60 * 60 * 1000);
-    const currentKey = `${mvNow.getUTCFullYear()}-${String(mvNow.getUTCMonth() + 1).padStart(2, '0')}`;
-    if (monthKey !== currentKey) return null;
-    const daysLeft = Math.max(1, daysInMonth - mvNow.getUTCDate() + 1);
-    const perDay = budgetRemaining > 0 ? Math.round(budgetRemaining / daysLeft) : 0;
-    return budgetRemaining > 0
-      ? `~${perDay.toLocaleString()}/day (${daysLeft}d left)`
-      : 'Over budget';
-  }, [monthlyBudget, monthKey, budgetRemaining]);
+  const pacing = budgetPacing(monthKey, monthlyBudget, budgetRemaining);
 
   const maxTrendTotal = useMemo(() => {
     const maxVal = Math.max(...trendMonths.map((m) => m.total), 1);
@@ -1655,31 +1683,28 @@ export default function HomeKartApp() {
     entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
 
   const t = EXPORT_THEMES[exportTheme];
-  const ui = APP_THEMES[envKey];
-
-  const applyEnvSwitch = (next: EnvKey) => {
-    setEnvKey(next);
-    setEditingId(null);
-    setDuplicateWarning(null);
-    // Drop the other profile's data so it never shows under this one.
-    setEntries([]);
-    setLoadedFor('');
-    setAllEntries([]);
-    setTrashedEntries([]);
-    setTrendMonths([]);
-    setSpouseTotal(null);
-    setMonthlyBudget(0);
-    setDeletedBackup(null);
-    setShowSettingsModal(false);
-    try {
-      localStorage.setItem('homekart_env_key', next);
-    } catch {
-      // Ignore storage errors
-    }
-  };
+  const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
+  const ui = { name: currentList.name, ...THEMES[currentList.color] };
+  const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
+  const canAdd = me?.can_record !== false;
+  const showHomeTab = me !== null && canSeeHome(me.role);
+  // Home closes by itself if the role changes while it is open.
+  const onHome = showHomeTab && tab === 'home';
+  const tabIcon = `w-3.5 h-3.5 ${showHomeTab ? 'max-[379px]:hidden' : ''}`;
+  useEffect(() => {
+    if (access === 'ready' && tab === 'home' && !showHomeTab) setTab('log');
+  }, [access, tab, showHomeTab]);
+  // Two lists switch with one tap. More than that need a menu.
+  const hasPicker =
+    me !== null &&
+    (me.can_create_budgets || lists.length > 2 || lists.some((list) => list.budget_of));
 
   const handleSwitchEnv = async (next: EnvKey) => {
     if (next === envKey) return;
+    if (me) {
+      if (lists.some((list) => list.id === next)) applyEnvSwitch(next);
+      return;
+    }
     try {
       if (next === 'spouse') {
         // Leaving Adam's profile locks it again on this device.
@@ -1735,13 +1760,13 @@ export default function HomeKartApp() {
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
   }, []);
 
-  const shoppingList = (canAdd: boolean) => (
+  const shoppingList = (allowAdd: boolean) => (
     <ShoppingList
       key={`${envKey}:${shopOpened}`}
       envKey={envKey}
       ui={{ ...ui, ...SHOP_COLORS }}
       suggestions={frequentStaples}
-      canAdd={canAdd}
+      canAdd={allowAdd}
       apiFetch={apiFetch}
       onCheckout={handleCheckout}
     />
@@ -1762,6 +1787,33 @@ export default function HomeKartApp() {
     } catch {
       return 'Could not connect. Try again.';
     }
+  };
+
+  const signOut = async () => {
+    let endpoint: string | undefined;
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration();
+      endpoint = (await registration?.pushManager?.getSubscription())?.endpoint;
+    } catch {
+      // Notifications were never turned on here.
+    }
+    const message = await postAuth({ sign_out: true, endpoint });
+    if (message) {
+      setSettingsError(message);
+      return;
+    }
+    try {
+      // Entries still waiting to be sent stay, and are sent when their owner signs in again.
+      for (const key of Object.keys(localStorage)) {
+        if (/^homekart_(entries|shop|push|open_lists|env_key)/.test(key)) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    // Starting again leaves nothing of theirs in memory.
+    window.location.replace('/');
   };
 
   const quickAddSheet = (onOpenPaste?: () => void) => (
@@ -1826,6 +1878,10 @@ export default function HomeKartApp() {
             }}
           />
         )}
+        {access === 'signin' && <SignInForm onDone={() => checkAccess(envKey)} />}
+        {access === 'choose_code' && me && (
+          <ChooseCodeForm name={me.name} onDone={() => checkAccess(envKey)} />
+        )}
         {access === 'pin' && (
           <UnlockDialog
             key="pin"
@@ -1853,20 +1909,24 @@ export default function HomeKartApp() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <h1 className={`text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
-            <button
-              type="button"
-              onClick={() => handleSwitchEnv(envKey === 'mine' ? 'spouse' : 'mine')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${
-                envKey === 'mine'
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                  : 'bg-violet-500/20 text-violet-200 border-violet-400/50'
-              }`}
-              title="Switch environment (Adam / Amee)"
-            >
-              <span>{ui.name}</span>
-              {envKey === 'mine' && isMineShared && <Users className="w-3 h-3" />}
-              <ChevronsUpDown className="w-3 h-3 opacity-70" />
-            </button>
+            {lists.length > 1 || hasPicker ? (
+              <button
+                type="button"
+                onClick={() => (hasPicker ? setShowLists(true) : handleSwitchEnv(nextList.id))}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${ui.pill}`}
+                title={`Switch list (${lists.map((list) => list.name).join(' / ')})`}
+              >
+                <span className="max-w-[84px] truncate leading-tight">{ui.name}</span>
+                {!me && envKey === 'mine' && isMineShared && <Users className="w-3 h-3" />}
+                <ChevronsUpDown className="w-3 h-3 opacity-70" />
+              </button>
+            ) : (
+              <span
+                className={`max-w-[120px] truncate px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border ${ui.pill}`}
+              >
+                {ui.name}
+              </span>
+            )}
           </div>
           <div className="flex items-center -mr-2 text-slate-300">
             <button
@@ -1875,6 +1935,7 @@ export default function HomeKartApp() {
                 fetchEntries();
                 fetchBudget(false);
                 fetchTrends(monthKey);
+                setHomeRefresh((count) => count + 1);
               }}
               className="w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
               title="Refresh entries"
@@ -1949,7 +2010,8 @@ export default function HomeKartApp() {
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>
-          <div className="text-right shrink-0">
+          {/* Home has its own totals, for everyone. */}
+          <div className={`text-right shrink-0 ${onHome ? 'hidden' : ''}`}>
             <span className="sr-only">Monthly total</span>
             <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
               {totalAmount.toLocaleString()}
@@ -1970,7 +2032,7 @@ export default function HomeKartApp() {
           </div>
         </div>
 
-        {monthlyBudget > 0 && (
+        {monthlyBudget > 0 && !onHome && (
           <div className="mt-2.5 pt-2 border-t border-slate-800">
             <div className="flex justify-between text-[11px] mb-1">
               <span className="text-slate-400">
@@ -2009,7 +2071,20 @@ export default function HomeKartApp() {
           </div>
         )}
 
-        <div className="grid grid-cols-4 gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg">
+        <div
+          className={`grid ${showHomeTab ? 'grid-cols-5' : 'grid-cols-4'} gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg`}
+        >
+          {showHomeTab && (
+            <button
+              onClick={() => setTab('home')}
+              className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
+                onHome ? ui.tabActive : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <House className={tabIcon} />
+              Home
+            </button>
+          )}
           <button
             onClick={() => setTab('log')}
             className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition ${
@@ -2018,7 +2093,7 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <List className="w-3.5 h-3.5" />
+            <List className={tabIcon} />
             Entries
           </button>
           <button
@@ -2029,7 +2104,7 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <ShoppingBasket className="w-3.5 h-3.5" />
+            <ShoppingBasket className={tabIcon} />
             To Buy
           </button>
           <button
@@ -2040,7 +2115,7 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <TrendingUp className="w-3.5 h-3.5" />
+            <TrendingUp className={tabIcon} />
             Trends
           </button>
           <button
@@ -2051,7 +2126,7 @@ export default function HomeKartApp() {
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className={tabIcon} />
             Photo
           </button>
         </div>
@@ -2317,7 +2392,7 @@ entryGroups.map((group) => (
                               editingId === entry.id
                                 ? `${ui.activeBgSoft} py-2.5`
                                 : `${heldId === entry.id ? 'bg-ui-100' : 'bg-ui-0'} py-1.5 select-none sm:select-auto [-webkit-touch-callout:none]`
-                            } ${addedIds.includes(entry.id) ? `heartbeat ${envKey === 'mine' ? '[--beat:16_185_129]' : '[--beat:139_92_246]'}` : ''}`}
+                            } ${addedIds.includes(entry.id) ? `heartbeat ${ui.beat}` : ''}`}
                           >
                           {editingId === entry.id ? (
                             <div className="min-w-0 flex-1 flex flex-col gap-2">
@@ -2423,7 +2498,7 @@ entryGroups.map((group) => (
                                         e.stopPropagation();
                                         setSearchQuery(formattedShortDate);
                                       }}
-                                      className={`px-1.5 py-0.5 rounded bg-ui-100 text-[10px] font-semibold text-ui-500 leading-none transition ${envKey === 'mine' ? 'hover:bg-emerald-100 dark:hover:bg-emerald-900/60 hover:text-emerald-700 dark:hover:text-emerald-200' : 'hover:bg-violet-100 dark:hover:bg-violet-900/60 hover:text-violet-700 dark:hover:text-violet-200'}`}
+                                      className={`px-1.5 py-0.5 rounded bg-ui-100 text-[10px] font-semibold text-ui-500 leading-none transition ${ui.dateHover}`}
                                       title="Tap to filter by this date"
                                     >
                                       {formattedShortDate}
@@ -2470,7 +2545,21 @@ entryGroups.map((group) => (
         </main>
       )}
 
-      {tab === 'shop' && shoppingList(true)}
+      {onHome && (
+        <HomeDashboard
+          monthKey={monthKey}
+          monthLabel={formatMonthLabel(monthKey)}
+          lists={lists}
+          refreshCount={homeRefresh}
+          apiFetch={apiFetch}
+          onOpen={(id) => {
+            handleSwitchEnv(id);
+            setTab('log');
+          }}
+        />
+      )}
+
+      {tab === 'shop' && shoppingList(canAdd)}
 
       {tab === 'trends' && (
         <main className="flex-1 px-3 pt-3 space-y-3">
@@ -2651,7 +2740,7 @@ entryGroups.map((group) => (
                           className={`h-full rounded-full transition-all duration-300 ${
                             isSelected
                               ? ui.bar
-                              : `bg-ui-400 ${envKey === 'mine' ? 'group-hover:bg-emerald-500' : 'group-hover:bg-violet-500'}`
+                              : `bg-ui-400 ${ui.trendHover}`
                           }`}
                           style={{ width: `${widthPct}%` }}
                         />
@@ -2819,7 +2908,7 @@ entryGroups.map((group) => (
         </div>
       )}
 
-      {tab === 'log' && (
+      {tab === 'log' && canAdd && (
         <button
           type="button"
           onClick={openQuickAdd}
@@ -2841,6 +2930,17 @@ entryGroups.map((group) => (
         <SettingsModal
           ui={ui}
           envKey={envKey}
+          me={me}
+          lists={lists}
+          onOpenPeople={() => {
+            setShowSettingsModal(false);
+            setShowPeople(true);
+          }}
+          onChangeCode={() => {
+            setShowSettingsModal(false);
+            setShowChangeCode(true);
+          }}
+          onSignOut={signOut}
           onSwitchEnv={handleSwitchEnv}
           isMineShared={isMineShared}
           setIsMineShared={setIsMineShared}
@@ -2879,6 +2979,58 @@ entryGroups.map((group) => (
           onSubmit={saveBudget}
           onClose={() => setShowSettingsModal(false)}
         />
+      )}
+
+      {showPeople && (
+        <PeopleModal
+          myId={me?.id ?? null}
+          hasPin={hasMinePin}
+          apiFetch={apiFetch}
+          onTurnedOn={() => {
+            setShowPeople(false);
+            checkAccess(envKey);
+          }}
+          onClose={() => {
+            setShowPeople(false);
+            // An admin may have turned something on for themselves.
+            if (me) checkAccess(envKey, true);
+          }}
+        />
+      )}
+
+      {showLists && me && (
+        <ListPicker
+          me={me}
+          lists={lists}
+          envKey={envKey}
+          apiFetch={apiFetch}
+          onOpen={(id) => {
+            setShowLists(false);
+            handleSwitchEnv(id);
+          }}
+          onChanged={async (openId) => {
+            await checkAccess(envKey, true);
+            if (openId) {
+              setShowLists(false);
+              applyEnvSwitch(openId);
+            }
+          }}
+          onClose={() => setShowLists(false)}
+        />
+      )}
+
+      {showChangeCode && me && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+          <ChooseCodeForm
+            name={me.name}
+            askCurrent
+            onDone={() => {
+              setShowChangeCode(false);
+              push.refresh();
+            }}
+            onCancel={() => setShowChangeCode(false)}
+          />
+        </div>
       )}
 
       {showTrashModal && (

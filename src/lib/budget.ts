@@ -1,10 +1,13 @@
-import { notifyMine } from '@/lib/push';
+import { findBudget, readPeople } from '@/lib/people';
+import type { EnvKey } from '@/lib/people-types';
+import { notifyEnv } from '@/lib/push';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
 
-const ALERT_KEY = 'mine:budget_alert';
+const alertKey = (envKey: EnvKey) => `${envKey}:budget_alert`;
 const PAGE_SIZE = 1000; // Supabase returns at most this many rows per request.
 
-export async function getMineMonthTotal(
+export async function getMonthTotal(
+  envKey: EnvKey,
   monthKey: string
 ): Promise<{ total: number; count: number }> {
   let total = 0;
@@ -13,7 +16,7 @@ export async function getMineMonthTotal(
     const { data, error } = await getSupabaseAdmin()
       .from('homekart_entries')
       .select('id, amount')
-      .eq('env_key', 'mine')
+      .eq('env_key', envKey)
       .eq('month_key', monthKey)
       .is('deleted_at', null)
       .order('id', { ascending: true })
@@ -68,27 +71,31 @@ function budgetLevel(total: number, budget: number): number {
   return total >= budget * 0.8 ? 1 : 0;
 }
 
-async function readBudget(): Promise<number> {
+async function readBudget(envKey: EnvKey): Promise<number> {
   const { data, error } = await getSupabaseAdmin()
     .from('homekart_settings')
     .select('value')
-    .eq('key', 'mine:monthly_budget')
+    .eq('key', `${envKey}:monthly_budget`)
     .maybeSingle();
   if (error) throw new Error(error.message);
   return Number(data?.value ?? 0);
 }
 
-/** Tells Adam's devices once per month at 80% and once when over. Never throws. */
-export async function alertIfNearBudget(origin: string): Promise<void> {
+/** Tells a list's owner once per month at 80% and once when over. Never throws. */
+export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise<void> {
   try {
-    const budget = await readBudget();
+    const people = await readPeople();
+    // Without personal sign-ins these are only for Adam.
+    if (envKey !== 'mine' && people.length === 0) return;
+    const separate = findBudget(envKey, people);
+    const budget = await readBudget(envKey);
     if (!(budget > 0)) return;
     const monthKey = getMaldivesMonthKey();
-    const { total } = await getMineMonthTotal(monthKey);
+    const { total } = await getMonthTotal(envKey, monthKey);
     const level = budgetLevel(total, budget);
     if (level === 0) return;
 
-    const isNew = await claimValue(ALERT_KEY, `${monthKey}:${level}`, (current) => {
+    const isNew = await claimValue(alertKey(envKey), `${monthKey}:${level}`, (current) => {
       const [month, sent] = (current ?? '').split(/:/);
       return month !== monthKey || Number(sent) < level;
     });
@@ -96,11 +103,12 @@ export async function alertIfNearBudget(origin: string): Promise<void> {
 
     const spent = `${total.toLocaleString('en-US')} of ${budget.toLocaleString('en-US')} spent`;
     const gap = Math.abs(Math.round((budget - total) * 100) / 100).toLocaleString('en-US');
-    await notifyMine(
+    await notifyEnv(
+      envKey,
       level === 2
-        ? { title: 'Over your monthly budget', body: `${spent}, ${gap} over.` }
+        ? { title: separate ? `Over the ${separate.name} budget` : 'Over your monthly budget', body: `${spent}, ${gap} over.` }
         : {
-            title: `${Math.floor((total / budget) * 100)}% of your budget used`,
+            title: `${Math.floor((total / budget) * 100)}% of ${separate ? `the ${separate.name}` : 'your'} budget used`,
             body: `${spent}, ${gap} left.`,
           },
       origin
@@ -111,12 +119,12 @@ export async function alertIfNearBudget(origin: string): Promise<void> {
 }
 
 /** After a budget change, start again from where spending stands now. */
-export async function resetBudgetAlert(): Promise<void> {
+export async function resetBudgetAlert(envKey: EnvKey): Promise<void> {
   try {
     const monthKey = getMaldivesMonthKey();
-    const { total } = await getMineMonthTotal(monthKey);
-    const level = budgetLevel(total, await readBudget());
-    await claimValue(ALERT_KEY, `${monthKey}:${level}`, () => true);
+    const { total } = await getMonthTotal(envKey, monthKey);
+    const level = budgetLevel(total, await readBudget(envKey));
+    await claimValue(alertKey(envKey), `${monthKey}:${level}`, () => true);
   } catch (err) {
     console.error('Budget alert reset failed', err);
   }

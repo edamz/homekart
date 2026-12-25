@@ -1,10 +1,11 @@
 'use client';
 
 import React from 'react';
-import { X, Lock, Trash2 } from 'lucide-react';
+import { X, Lock, Trash2, Users } from 'lucide-react';
+import AccountSection from '@/components/AccountSection';
 import BackupSection from '@/components/BackupSection';
+import type { EnvKey, Me, OpenList } from '@/lib/people-types';
 
-type EnvKey = 'mine' | 'spouse';
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
 
 interface SettingsModalProps {
@@ -15,6 +16,12 @@ interface SettingsModalProps {
     toggleOn: string;
   };
   envKey: EnvKey;
+  /** Who is signed in, or null while personal sign-ins are off. */
+  me: Me | null;
+  lists: OpenList[];
+  onOpenPeople: () => void;
+  onChangeCode: () => void;
+  onSignOut: () => void;
   onSwitchEnv: (next: EnvKey) => void;
   isMineShared: boolean;
   setIsMineShared: React.Dispatch<React.SetStateAction<boolean>>;
@@ -53,6 +60,11 @@ interface SettingsModalProps {
 export default function SettingsModal({
   ui,
   envKey,
+  me,
+  lists,
+  onOpenPeople,
+  onChangeCode,
+  onSignOut,
   onSwitchEnv,
   isMineShared,
   setIsMineShared,
@@ -99,99 +111,129 @@ export default function SettingsModal({
           </button>
         </div>
 
-        <div className="pb-2 border-b border-ui-100 space-y-2.5">
-          <span className="block text-xs font-bold text-ui-700">
-            Active Environment
-          </span>
-          <div className="grid grid-cols-2 gap-1.5 bg-ui-100 p-1 rounded-xl">
-            <button
-              type="button"
-              onClick={() => onSwitchEnv('mine')}
-              className={`py-1.5 px-3 rounded-lg text-xs font-bold transition ${
-                envKey === 'mine'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-ui-600 hover:text-ui-900'
-              }`}
-            >
-              Adam (Emerald)
-            </button>
-            <button
-              type="button"
-              onClick={() => onSwitchEnv('spouse')}
-              className={`py-1.5 px-3 rounded-lg text-xs font-bold transition ${
-                envKey === 'spouse'
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'text-ui-600 hover:text-ui-900'
-              }`}
-            >
-              Amee (Violet)
-            </button>
-          </div>
-
-          {envKey === 'mine' && (
-            <div className="flex items-center justify-between pt-1">
-              <div>
-                <span className="block text-xs font-bold text-ui-700">
-                  Share &ldquo;Adam&rdquo; Environment
-                </span>
-                <span className="text-[11px] text-ui-500">
-                  Allow Amee to view &amp; edit your list
-                </span>
-              </div>
+        {me ? (
+          <AccountSection
+            me={me}
+            lists={lists}
+            envKey={envKey}
+            onSwitchEnv={onSwitchEnv}
+            apiFetch={apiFetch}
+            onOpenPeople={onOpenPeople}
+            onChangeCode={onChangeCode}
+            onSignOut={onSignOut}
+          />
+        ) : (
+          <div className="pb-2 border-b border-ui-100 space-y-2.5">
+            <span className="block text-xs font-bold text-ui-700">
+              Active Environment
+            </span>
+            <div className="grid grid-cols-2 gap-1.5 bg-ui-100 p-1 rounded-xl">
               <button
                 type="button"
-                onClick={() => setIsMineShared((prev) => !prev)}
-                aria-pressed={isMineShared}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-                  isMineShared ? 'bg-emerald-600' : 'bg-ui-300'
+                onClick={() => onSwitchEnv('mine')}
+                className={`py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                  envKey === 'mine'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-ui-600 hover:text-ui-900'
                 }`}
               >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                    isMineShared ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
+                Adam (Emerald)
+              </button>
+              <button
+                type="button"
+                onClick={() => onSwitchEnv('spouse')}
+                className={`py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                  envKey === 'spouse'
+                    ? 'bg-violet-600 text-white shadow-sm'
+                    : 'text-ui-600 hover:text-ui-900'
+                }`}
+              >
+                Amee (Violet)
               </button>
             </div>
-          )}
 
-          {envKey === 'mine' && (
-            <div className="pt-1">
-              <label className="block text-xs font-bold text-ui-700 mb-1 flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-ui-500" />
-                Adam Environment PIN (Optional)
-              </label>
-              <p className="text-[11px] text-ui-500 mb-1.5">
-                {hasMinePin
-                  ? 'A PIN is set. Type a new one to change it, or leave blank to keep it.'
-                  : 'When set and sharing is off, each device needs this PIN to open Adam.'}
-              </p>
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                value={pinInput}
-                disabled={removePin}
-                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-                placeholder={hasMinePin ? 'New PIN (4–6 digits)' : '4–6 digits (optional)'}
-                className="w-full disabled:opacity-50 border border-ui-300 rounded-xl p-2 text-sm text-ui-900 tracking-widest focus:outline-none focus:border-emerald-600"
-              />
-              {hasMinePin && (
-                <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ui-600">
-                  <input
-                    type="checkbox"
-                    checked={removePin}
-                    onChange={(e) => {
-                      setRemovePin(e.target.checked);
-                      setPinInput('');
-                    }}
+            {envKey === 'mine' && (
+              <div className="flex items-center justify-between pt-1">
+                <div>
+                  <span className="block text-xs font-bold text-ui-700">
+                    Share &ldquo;Adam&rdquo; Environment
+                  </span>
+                  <span className="text-[11px] text-ui-500">
+                    Allow Amee to view &amp; edit your list
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMineShared((prev) => !prev)}
+                  aria-pressed={isMineShared}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                    isMineShared ? 'bg-emerald-600' : 'bg-ui-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                      isMineShared ? 'translate-x-6' : 'translate-x-1'
+                    }`}
                   />
-                  Remove PIN when I save
+                </button>
+              </div>
+            )}
+
+            {envKey === 'mine' && (
+              <div className="pt-1">
+                <label className="block text-xs font-bold text-ui-700 mb-1 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-ui-500" />
+                  Adam Environment PIN (Optional)
                 </label>
-              )}
-            </div>
-          )}
-        </div>
+                <p className="text-[11px] text-ui-500 mb-1.5">
+                  {hasMinePin
+                    ? 'A PIN is set. Type a new one to change it, or leave blank to keep it.'
+                    : 'When set and sharing is off, each device needs this PIN to open Adam.'}
+                </p>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pinInput}
+                  disabled={removePin}
+                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder={hasMinePin ? 'New PIN (4–6 digits)' : '4–6 digits (optional)'}
+                  className="w-full disabled:opacity-50 border border-ui-300 rounded-xl p-2 text-sm text-ui-900 tracking-widest focus:outline-none focus:border-emerald-600"
+                />
+                {hasMinePin && (
+                  <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ui-600">
+                    <input
+                      type="checkbox"
+                      checked={removePin}
+                      onChange={(e) => {
+                        setRemovePin(e.target.checked);
+                        setPinInput('');
+                      }}
+                    />
+                    Remove PIN when I save
+                  </label>
+                )}
+              </div>
+            )}
+
+            {envKey === 'mine' && (
+              <div className="pt-1">
+                <span className="block text-xs font-bold text-ui-700">Personal sign-ins</span>
+                <p className="text-[11px] text-ui-500 mb-1.5">
+                  Give each person their own code and private list, and choose what they can do.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenPeople}
+                  className="w-full py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Set up personal sign-ins
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-bold text-ui-700 mb-1">
@@ -237,7 +279,7 @@ export default function SettingsModal({
               </span>
               <span className="text-[11px] text-ui-500">
                 {push.supported
-                  ? envKey === 'mine'
+                  ? me || envKey === 'mine'
                     ? 'Shortcut entries, budget alerts, shared lists and a summary each month'
                     : 'When Adam adds to a shared list'
                   : 'On iPhone, add HomeKart to your Home Screen and open it from there to use this.'}
@@ -274,7 +316,7 @@ export default function SettingsModal({
           <p className="mt-0.5 text-[11px] leading-snug text-ui-500">
             In Safari, open{' '}
             <strong className="font-semibold text-ui-700 select-all break-all">{buyAddress}</strong>, then
-            tap Share and Add to Home Screen. That icon opens To Buy, and asks for the passcode once.
+            tap Share and Add to Home Screen. That icon opens To Buy, and asks you to sign in once.
           </p>
         </div>
 

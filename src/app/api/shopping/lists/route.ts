@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { partnerOf } from '@/lib/people-types';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   denyShopping,
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
     const target = lists.find((list) => list.id === body.id);
     if (renaming && !target) return NextResponse.json(GONE, { status: 404 });
     const owner = target?.owner ?? envKey;
+    if (body.shared === true && !partnerOf(envKey)) {
+      return NextResponse.json({ error: 'Only Adam and Amee can share lists.' }, { status: 403 });
+    }
     if (typeof body.shared === 'boolean' && (body.id === MAIN_LIST || owner !== envKey)) {
       return NextResponse.json({ error: 'Only the person who made a list can share it.' }, { status: 403 });
     }

@@ -1,7 +1,7 @@
 import { after, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
-import { notifyMine } from '@/lib/push';
-import { denyShortcut, parseEnvKey } from '@/lib/shortcut-auth';
+import { notifyEnv } from '@/lib/push';
+import { resolveShortcut } from '@/lib/shortcut-auth';
 import {
   getMaldivesDateKey,
   getMaldivesMonthKey,
@@ -16,8 +16,9 @@ async function saveEntry(
   monthKeyParam?: string | null,
   env?: string | null
 ) {
-  const denied = denyShortcut(secret);
-  if (denied) return denied;
+  const access = await resolveShortcut(secret, env);
+  if ('denied' in access) return access.denied;
+  const { envKey, name } = access;
 
   if (!rawEntry || typeof rawEntry !== 'string') {
     return NextResponse.json({ error: 'Missing entry text' }, { status: 400 });
@@ -33,7 +34,6 @@ async function saveEntry(
 
   const monthKey = monthKeyParam || getMaldivesMonthKey();
   const today = getMaldivesDateKey();
-  const envKey = parseEnvKey(env);
   const supabase = getSupabaseAdmin();
 
   const { data, error } = await supabase
@@ -55,16 +55,18 @@ async function saveEntry(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  if (envKey === 'mine') {
-    await notifyMine(
+  // Amee's list never sent these, so it stays quiet.
+  if (envKey !== 'spouse') {
+    await notifyEnv(
+      envKey,
       {
-        title: "Added to Adam's list",
+        title: `Added to ${name}'s list`,
         body: `${parsed.items} — ${parsed.amount.toLocaleString('en-US')}`,
       },
       origin
     );
-    after(() => alertIfNearBudget(origin));
   }
+  after(() => alertIfNearBudget(envKey, origin));
 
   return NextResponse.json({
     ok: true,

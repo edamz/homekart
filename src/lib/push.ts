@@ -5,9 +5,13 @@ import {
   credentialTag,
   getAppPasscode,
   getMineAccess,
+  getPeople,
+  getPerson,
   hasMineCookie,
-  type EnvKey,
+  personTag,
 } from '@/lib/access';
+import { canOpen, listName, readPeople } from '@/lib/people';
+import { partnerOf, type EnvKey } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 const VAPID_KEY = 'push:vapid';
@@ -21,6 +25,8 @@ interface StoredSubscription {
   /** Which passcode and PIN the device had entered when it signed up. */
   appTag: string;
   mineTag: string | null;
+  /** With personal sign-ins, who was signed in on the device. */
+  person?: { id: EnvKey; tag: string };
 }
 
 export interface PushMessage {
@@ -85,8 +91,10 @@ export async function saveSubscription(
   subscription: webpush.PushSubscription
 ): Promise<void> {
   const { pin } = await getMineAccess();
+  const person = (await getPeople(req)).length > 0 ? await getPerson(req) : null;
   const stored: StoredSubscription = {
     subscription,
+    ...(person ? { person: { id: person.id, tag: personTag(person, 'push') } } : {}),
     appTag: credentialTag('app', getAppPasscode()),
     mineTag: hasMineCookie(req, pin) ? credentialTag('mine', pin) : null,
   };
@@ -143,6 +151,7 @@ export async function notifyEnv(
     if (error) throw new Error(error.message);
     if (!data?.length) return;
 
+    const people = await readPeople();
     const { pin, shared } = await getMineAccess();
     const appTag = credentialTag('app', getAppPasscode());
     const mineTag = envKey === 'mine' && pin && !shared ? credentialTag('mine', pin) : null;
@@ -151,8 +160,15 @@ export async function notifyEnv(
       data.map(async (row) => {
         try {
           const stored: StoredSubscription = JSON.parse(row.value);
-          // Skip devices that have not entered the current passcode or PIN.
-          if (stored.appTag !== appTag || (mineTag && stored.mineTag !== mineTag)) return;
+          if (people.length > 0) {
+            // Skip devices whose person was signed out or can no longer open the list.
+            const person = people.find((other) => other.id === stored.person?.id);
+            if (!person?.active || personTag(person, 'push') !== stored.person?.tag) return;
+            if (!canOpen(person, envKey, people)) return;
+          } else if (stored.appTag !== appTag || (mineTag && stored.mineTag !== mineTag)) {
+            // Skip devices that have not entered the current passcode or PIN.
+            return;
+          }
           await sendPush(stored.subscription, message, origin);
         } catch (err) {
           const status = err instanceof webpush.WebPushError ? err.statusCode : 0;
@@ -169,22 +185,20 @@ export async function notifyEnv(
   }
 }
 
-export function notifyMine(message: PushMessage, origin: string): Promise<void> {
-  return notifyEnv('mine', message, origin);
-}
-
-/** Tells the other person what was added to a list they share. */
-export function notifySharedList(
+/** Tells the other person what was added to a list they share. Never throws. */
+export async function notifySharedList(
   addedBy: EnvKey,
   list: { id: string; name: string },
   added: string[],
   origin: string
 ): Promise<void> {
-  const other: EnvKey = addedBy === 'mine' ? 'spouse' : 'mine';
-  return notifyEnv(
+  const other = partnerOf(addedBy);
+  if (!other) return;
+  const people = await readPeople().catch(() => []);
+  await notifyEnv(
     other,
     {
-      title: `${addedBy === 'mine' ? 'Adam' : 'Amee'} added to ${list.name}`,
+      title: `${listName(addedBy, people)} added to ${list.name}`,
       body: added.join(', '),
       url: `/?list=${other}&tab=shop&shop=${list.id}`,
     },

@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { notifySharedList } from '@/lib/push';
+import type { EnvKey } from '@/lib/people-types';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   addShoppingItems,
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
 }
 
 /** Ticks or unticks items, given as [id, ticked]. Items already removed are skipped. */
-async function saveTicks(envKey: 'mine' | 'spouse', ticks: unknown[]) {
+async function saveTicks(envKey: EnvKey, ticks: unknown[]) {
   try {
     const { items } = await readShopping(envKey);
     const wanted = new Map(

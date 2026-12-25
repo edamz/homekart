@@ -1,6 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
-import { notifyMine, notifySharedList } from '@/lib/push';
-import { denyShortcut, parseEnvKey } from '@/lib/shortcut-auth';
+import { notifyEnv, notifySharedList } from '@/lib/push';
+import { resolveShortcut } from '@/lib/shortcut-auth';
 import { addShoppingItems, MAIN_LIST, readShopping, shoppingFailed } from '@/lib/shopping';
 
 export const dynamic = 'force-dynamic';
@@ -13,8 +13,9 @@ async function addToBuy(
   env: string | null | undefined,
   listName: unknown
 ) {
-  const denied = denyShortcut(key);
-  if (denied) return denied;
+  const access = await resolveShortcut(key, env);
+  if ('denied' in access) return access.denied;
+  const { envKey } = access;
 
   // Dictated lists arrive as "milk and eggs". A comma inside 1,5 kg is not a break.
   const texts = (typeof entry === 'string' ? entry : '')
@@ -25,7 +26,6 @@ async function addToBuy(
     return NextResponse.json({ error: 'Say or type what to buy.' }, { status: 400 });
   }
 
-  const envKey = parseEnvKey(env);
   try {
     const wanted = typeof listName === 'string' ? listName.trim() : '';
     const { lists } = await readShopping(envKey);
@@ -39,8 +39,8 @@ async function addToBuy(
     const result = await addShoppingItems(envKey, list.id, texts);
     if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 });
     const added = result.added.join(', ');
-    if (added && envKey === 'mine') {
-      await notifyMine({ title: `Added to buy: ${list.name}`, body: added }, req.nextUrl.origin);
+    if (added && envKey !== 'spouse') {
+      await notifyEnv(envKey, { title: `Added to buy: ${list.name}`, body: added }, req.nextUrl.origin);
     }
     if (added && list.shared) {
       after(() => notifySharedList(envKey, list, result.added, req.nextUrl.origin));

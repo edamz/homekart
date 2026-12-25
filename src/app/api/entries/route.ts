@@ -1,7 +1,8 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
 import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesDateKey, getMaldivesMonthKey } from '@/lib/supabase';
-import { denyApp, denyEnv, findEntryEnv } from '@/lib/access';
+import { requireApp, requireList, findEntryEnv } from '@/lib/access';
+import type { EnvKey } from '@/lib/people-types';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
 interface ParsedEntryLine {
@@ -10,9 +11,9 @@ interface ParsedEntryLine {
 }
 
 /** Runs once the reply is sent, so saving stays quick. */
-function checkBudgetAfter(req: NextRequest, envKey: 'mine' | 'spouse') {
+function checkBudgetAfter(req: NextRequest, envKey: EnvKey) {
   const { origin } = req.nextUrl;
-  if (envKey === 'mine') after(() => alertIfNearBudget(origin));
+  after(() => alertIfNearBudget(envKey, origin));
 }
 
 function isRealDate(value: string): boolean {
@@ -39,7 +40,7 @@ function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
 export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const envKey = parseEnvKey(searchParams.get('env'));
-  const denied = denyApp(req) ?? (await denyEnv(req, envKey));
+  const denied = (await requireApp(req)) ?? (await requireList(req, envKey));
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
@@ -75,13 +76,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = denyApp(req, true);
+  const denied = await requireApp(req, true);
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
   const body = await req.json();
   const envKey = parseEnvKey(body.env_key ?? body.env);
-  const envDenied = await denyEnv(req, envKey);
+  const envDenied = await requireList(req, envKey, true);
   if (envDenied) return envDenied;
 
   const monthKey =
@@ -191,7 +192,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const denied = denyApp(req, true);
+  const denied = await requireApp(req, true);
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
@@ -209,7 +210,7 @@ export async function PATCH(req: NextRequest) {
   if (!target.envKey) {
     return NextResponse.json({ error: 'Entry not found.' }, { status: 404 });
   }
-  const envDenied = await denyEnv(req, target.envKey);
+  const envDenied = await requireList(req, target.envKey, true);
   if (envDenied) return envDenied;
 
   if (body.restore === true) {
@@ -261,7 +262,7 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const denied = denyApp(req, true);
+  const denied = await requireApp(req, true);
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
@@ -272,7 +273,7 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get('id');
 
   if (emptyTrash) {
-    const envDenied = await denyEnv(req, envKey);
+    const envDenied = await requireList(req, envKey, true);
     if (envDenied) return envDenied;
 
     const { error } = await supabase
@@ -298,7 +299,7 @@ export async function DELETE(req: NextRequest) {
   }
   // Already gone, e.g. removed from another device.
   if (!target.envKey) return NextResponse.json({ ok: true });
-  const envDenied = await denyEnv(req, target.envKey);
+  const envDenied = await requireList(req, target.envKey, true);
   if (envDenied) return envDenied;
 
   if (permanent) {
