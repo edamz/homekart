@@ -1,6 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
-import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesMonthKey } from '@/lib/supabase';
+import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesDateKey, getMaldivesMonthKey } from '@/lib/supabase';
 import { denyApp, denyEnv, findEntryEnv } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
@@ -60,9 +60,13 @@ export async function GET(req: NextRequest) {
   };
 
   try {
-    const entries = await fetchAllRows((from, to) =>
-      buildQuery().order('id', { ascending: true }).range(from, to)
-    );
+    const entries = await fetchAllRows((from, to) => {
+      const query = buildQuery();
+      // Reading in pages needs a fixed order. A month fits on one page, and older
+      // pasted entries share a time, so there an id order would shuffle them.
+      const ordered = isAll || isTrash ? query.order('id', { ascending: true }) : query;
+      return ordered.range(from, to);
+    });
     return NextResponse.json({ entries });
   } catch (err) {
     console.error('Loading entries failed', err);
@@ -86,18 +90,24 @@ export async function POST(req: NextRequest) {
       : getMaldivesMonthKey();
 
   if (Array.isArray(body.lines)) {
+    // Today, unless pasting into another month, where the day isn't known.
+    const today = getMaldivesDateKey();
+    const entryDate = today.startsWith(monthKey) ? today : null;
+    const now = Date.now();
     const rows = (body.lines as unknown[])
       .map((line: unknown) => normalizeSmartLine(line))
       .filter(
         (parsed: ParsedEntryLine | null): parsed is ParsedEntryLine =>
           parsed !== null
       )
-      .map((parsed: ParsedEntryLine) => ({
+      .map((parsed: ParsedEntryLine, i) => ({
         env_key: envKey,
         month_key: monthKey,
         items: parsed.items,
         amount: parsed.amount,
-        entry_date: null,
+        entry_date: entryDate,
+        // A moment apart, so they stay in the order pasted.
+        created_at: new Date(now + i).toISOString(),
       }));
 
     if (rows.length === 0) {
