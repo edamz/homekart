@@ -106,6 +106,17 @@ const APP_THEMES: Record<
   },
 };
 
+/** To Buy is amber for both people, matching its tab. */
+const SHOP_COLORS = {
+  btnPrimary: 'bg-amber-400 hover:bg-amber-500 text-slate-900',
+  btnIcon: 'bg-amber-400 disabled:bg-ui-300 text-slate-900',
+  chip: 'bg-amber-50 dark:bg-amber-400/10 hover:bg-amber-100 dark:hover:bg-amber-400/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-400/30',
+  focusBorder: 'focus:border-amber-500',
+  activeText: 'text-amber-700 dark:text-amber-300',
+  activeBgSoft: 'bg-amber-50 dark:bg-amber-400/10',
+  activeBorderSoft: 'border-amber-200 dark:border-amber-400/30',
+};
+
 interface TrendMonthData {
   monthKey: string;
   label: string;
@@ -1611,7 +1622,7 @@ export default function HomeKartApp() {
     <ShoppingList
       key={`${envKey}:${shopOpened}`}
       envKey={envKey}
-      ui={ui}
+      ui={{ ...ui, ...SHOP_COLORS }}
       suggestions={frequentStaples}
       canAdd={canAdd}
       apiFetch={apiFetch}
