@@ -2,17 +2,21 @@
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Repeat, Trash2, Users } from 'lucide-react';
 
 export interface ShoppingListInfo {
   id: string;
   name: string;
   /** Unticked when finished, to use again. */
   keep?: boolean;
+  /** Shown to both people. */
+  shared?: boolean;
+  owner?: 'mine' | 'spouse';
 }
 
 interface ShoppingListTabsProps {
   ui: { btnPrimary: string; focusBorder: string };
+  envKey: 'mine' | 'spouse';
   lists: ShoppingListInfo[];
   current: ShoppingListInfo;
   /** The main list is always there, so it can't be deleted. */
@@ -24,11 +28,13 @@ interface ShoppingListTabsProps {
   /** Makes a list, or renames the one given. Resolves to whether it was saved. */
   onSave: (name: string, id?: string) => Promise<boolean>;
   onToggleKeep: () => void;
+  onToggleShared: () => void;
   onDelete: (id: string) => Promise<boolean>;
 }
 
 export default function ShoppingListTabs({
   ui,
+  envKey,
   lists,
   current,
   isMain,
@@ -38,6 +44,7 @@ export default function ShoppingListTabs({
   onSelect,
   onSave,
   onToggleKeep,
+  onToggleShared,
   onDelete,
 }: ShoppingListTabsProps) {
   const [form, setForm] = useState<{ id?: string; name: string } | null>(null);
@@ -78,6 +85,12 @@ export default function ShoppingListTabs({
                 : 'bg-white border-slate-200 text-slate-600'
             }`}
           >
+            {list.shared && (
+              <>
+                <Users className="inline w-3 h-3 mr-1 -mt-0.5" aria-hidden />
+                <span className="sr-only">Shared </span>
+              </>
+            )}
             {list.keep && <Repeat className="inline w-3 h-3 mr-1 -mt-0.5" aria-hidden />}
             {list.name}
             {counts[list.id] > 0 && ` (${counts[list.id]})`}
@@ -135,7 +148,8 @@ export default function ShoppingListTabs({
         <div className="mt-1 flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 rounded-lg">
           <span className="min-w-0 flex-1 break-words text-sm leading-5 text-slate-800">
             Delete {current.name}
-            {count > 0 && ` and its ${count} ${count === 1 ? 'item' : 'items'}`}?
+            {count > 0 && ` and its ${count} ${count === 1 ? 'item' : 'items'}`}
+            {current.shared && ' for both of you'}?
           </span>
           <button
             type="button"
@@ -157,35 +171,59 @@ export default function ShoppingListTabs({
         </div>
       ) : (
         canEdit && (
-          <div className="flex justify-end gap-1 text-xs font-medium text-slate-500">
+          <div className="flex gap-1 text-xs font-medium text-slate-500">
             <button
               type="button"
               aria-pressed={current.keep === true}
               disabled={busy}
               onClick={onToggleKeep}
-              className={`mr-auto px-2 py-1 flex items-center gap-1 rounded ${
+              aria-label={current.keep ? 'Reusing list' : 'Reuse list'}
+              className={`px-2 py-1 flex items-center gap-1 rounded ${
                 current.keep ? 'bg-slate-200 text-slate-800 font-semibold' : ''
               }`}
             >
               <Repeat className="w-3 h-3" />
-              {current.keep ? 'Reusing list' : 'Reuse list'}
+              {current.keep ? 'Reusing' : 'Reuse'}
             </button>
+            {!isMain && current.owner === envKey && (
+              <button
+                type="button"
+                aria-pressed={current.shared === true}
+                disabled={busy}
+                onClick={onToggleShared}
+                aria-label={current.shared ? 'Shared list' : 'Share list'}
+                className={`px-2 py-1 flex items-center gap-1 rounded ${
+                  current.shared ? 'bg-slate-200 text-slate-800 font-semibold' : ''
+                }`}
+              >
+                <Users className="w-3 h-3" />
+                {current.shared ? 'Shared' : 'Share'}
+              </button>
+            )}
+            {current.owner && current.owner !== envKey && (
+              <span className="px-2 py-1 flex items-center gap-1">
+                <Users className="w-3 h-3" />
+                From {current.owner === 'mine' ? 'Adam' : 'Amee'}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => openForm({ id: current.id, name: current.name })}
-              className="px-2 py-1 flex items-center gap-1"
+              aria-label="Rename list"
+              className="ml-auto px-2 py-1 flex items-center gap-1"
             >
               <Pencil className="w-3 h-3" />
-              Rename list
+              Rename
             </button>
             {!isMain && (
               <button
                 type="button"
                 onClick={() => setDeletingId(current.id)}
+                aria-label="Delete list"
                 className="px-2 py-1 flex items-center gap-1"
               >
                 <Trash2 className="w-3 h-3" />
-                Delete list
+                Delete
               </button>
             )}
           </div>

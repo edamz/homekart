@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   denyShopping,
-  itemKeys,
   listKey,
   MAIN_LIST,
   readShopping,
@@ -16,7 +15,7 @@ export const dynamic = 'force-dynamic';
 const MAX_LISTS = 20;
 const GONE = { error: 'That list was already deleted.' };
 
-/** Makes a list, or when given its id, renames it or changes whether it is kept. */
+/** Makes a list, or when given its id, renames it or changes whether it is kept or shared. */
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const envKey = parseEnvKey(body?.env_key);
@@ -29,8 +28,11 @@ export async function POST(req: NextRequest) {
   try {
     const { lists } = await readShopping(envKey);
     const renaming = body.id !== undefined;
-    if (renaming && !lists.some((list) => list.id === body.id)) {
-      return NextResponse.json(GONE, { status: 404 });
+    const target = lists.find((list) => list.id === body.id);
+    if (renaming && !target) return NextResponse.json(GONE, { status: 404 });
+    const owner = target?.owner ?? envKey;
+    if (typeof body.shared === 'boolean' && (body.id === MAIN_LIST || owner !== envKey)) {
+      return NextResponse.json({ error: 'Only the person who made a list can share it.' }, { status: 403 });
     }
     if (lists.some((l) => l.id !== body.id && l.name.toLowerCase() === name.toLowerCase())) {
       return NextResponse.json({ error: `There is already a list called ${name}.` }, { status: 409 });
@@ -42,7 +44,7 @@ export async function POST(req: NextRequest) {
     const supabase = getSupabaseAdmin();
     const now = new Date().toISOString();
     const id: string = renaming ? body.id : crypto.randomUUID();
-    const key = listKey(envKey, id);
+    const key = listKey(owner, id);
     if (renaming) {
       const { data, error } = await supabase
         .from('homekart_settings')
@@ -56,6 +58,7 @@ export async function POST(req: NextRequest) {
         ...(data ? JSON.parse(data.value) : {}),
         name,
         ...(typeof body.keep === 'boolean' ? { keep: body.keep } : {}),
+        ...(typeof body.shared === 'boolean' ? { shared: body.shared } : {}),
       });
       const table = supabase.from('homekart_settings');
       const { error: saveError } = data
@@ -87,16 +90,18 @@ export async function DELETE(req: NextRequest) {
   try {
     const state = await readShopping(envKey);
     const { items } = state;
+    const target = state.lists.find((list) => list.id === body.id);
+    if (!target) return NextResponse.json(state);
     if (body.if_empty === true && items.some((item) => item.list === body.id)) {
       return NextResponse.json(state);
     }
     const keys = items
       .filter((item) => item.list === body.id)
-      .flatMap((item) => itemKeys(envKey, item.id));
+      .map((item) => item.key);
     const { error } = await getSupabaseAdmin()
       .from('homekart_settings')
       .delete()
-      .in('key', [...keys, listKey(envKey, body.id)]);
+      .in('key', [...keys, listKey(target.owner, body.id)]);
     if (error) throw new Error(error.message);
     return NextResponse.json(await readShopping(envKey));
   } catch (err) {

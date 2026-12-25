@@ -133,6 +133,9 @@ export default function ShoppingList({
   const refresh = useCallback(async () => {
     try {
       const removed = load<string>(keys.removed);
+      // Read together with the removals: a list finished after this point still has
+      // items on the server, so it must wait for the next refresh.
+      const finished = load<string>(keys.finished);
       const res =
         removed.length > 0
           ? await send('DELETE', { ids: removed })
@@ -142,7 +145,7 @@ export default function ShoppingList({
       if (removed.length > 0) {
         store(keys.removed, load<string>(keys.removed).filter((id) => !removed.includes(id)));
       }
-      for (const id of load<string>(keys.finished)) {
+      for (const id of finished) {
         // Kept if the other device added something meanwhile.
         const listRes = await send('DELETE', { id, if_empty: true }, '/lists');
         if (!listRes.ok) break;
@@ -315,6 +318,7 @@ export default function ShoppingList({
     <main className="w-full flex-1 px-3 pt-3 text-slate-900">
       <ShoppingListTabs
         ui={ui}
+        envKey={envKey}
         lists={lists}
         current={current}
         isMain={current.id === MAIN.id}
@@ -329,6 +333,14 @@ export default function ShoppingList({
           change(
             'POST',
             { id: current.id, name: current.name, keep: !current.keep },
+            'No connection, so that was not changed.',
+            '/lists'
+          )
+        }
+        onToggleShared={() =>
+          change(
+            'POST',
+            { id: current.id, name: current.name, shared: !current.shared },
             'No connection, so that was not changed.',
             '/lists'
           )
@@ -522,7 +534,7 @@ export default function ShoppingList({
                   ? 'The list is unticked to use again once you add the total, or after 12 hours.'
                   : current.id === MAIN.id
                   ? 'The list is emptied once you add the total, or after 12 hours.'
-                  : 'The list is deleted once you add the total, or after 12 hours.'}
+                  : `The list is deleted${current.shared ? ' for both of you' : ''} once you add the total, or after 12 hours.`}
               </span>
               <button
                 type="button"
