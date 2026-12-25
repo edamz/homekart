@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   claimAttempt,
+  claimPinAttempt,
   clearAttempts,
   clearMineCookie,
   clearPersonCookie,
+  clearPinAttempts,
   getAppPasscode,
   getMineAccess,
   getPeople,
@@ -63,30 +65,25 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
 async function signIn(people: Person[], rawName: string, code: string): Promise<NextResponse> {
   const name = rawName.trim().toLowerCase();
   const person = people.find((other) => other.active && other.name.toLowerCase() === name);
-  const scope = `person-${person?.id ?? 'unknown'}`;
-  if (!(await claimAttempt(scope))) {
-    return NextResponse.json(
-      { error: 'Too many attempts. Try again in 15 minutes.' },
-      { status: 429 }
-    );
-  }
-
-  // The same work and answer for an unknown name, so names can't be found by trying.
-  const hash = hashCode(code, person?.salt ?? 'unknown');
-  let signedIn = person && safeEqual(hash, person.codeHash) ? person : null;
   const recovery = (process.env.HOMEKART_RECOVERY_CODE ?? '').trim();
-  if (
-    !signedIn &&
-    person?.role === 'admin' &&
-    recovery.length >= MIN_RECOVERY_LENGTH &&
-    safeEqual(code, recovery)
-  ) {
+  const isRecovery =
+    person?.role === 'admin' && recovery.length >= MIN_RECOVERY_LENGTH && safeEqual(code, recovery);
+
+  let signedIn: Person | null = null;
+  if (person && isRecovery) {
+    // Too long to guess, so it still works when wrong PINs have locked the admin out.
     signedIn = await updatePerson(person.id, (current) => ({ ...current, mustChange: true }));
+  } else {
+    const locked = await claimPinAttempt(person?.id ?? 'unknown');
+    if (locked) return NextResponse.json({ error: locked }, { status: 429 });
+    // The same work and answer for an unknown name, so names can't be found by trying.
+    const hash = hashCode(code, person?.salt ?? 'unknown');
+    if (person && safeEqual(hash, person.codeHash)) signedIn = person;
   }
   if (!signedIn) {
-    return NextResponse.json({ error: 'That name or code is not right.' }, { status: 400 });
+    return NextResponse.json({ error: 'That name or PIN is not right.' }, { status: 400 });
   }
-  await clearAttempts(scope);
+  await clearPinAttempts(signedIn.id);
   const res = NextResponse.json({ ok: true });
   grantPersonCookie(res, signedIn);
   return res;
@@ -98,21 +95,16 @@ async function changeCode(person: Person, code: string, current: unknown): Promi
 
   if (person.mustChange) {
     if (safeEqual(hashCode(code, person.salt), person.codeHash)) {
-      return NextResponse.json({ error: 'Choose a different code.' }, { status: 400 });
+      return NextResponse.json({ error: 'Choose a different PIN from the one you were given.' }, { status: 400 });
     }
   } else {
-    const scope = `person-${person.id}`;
-    if (!(await claimAttempt(scope))) {
-      return NextResponse.json(
-        { error: 'Too many attempts. Try again in 15 minutes.' },
-        { status: 429 }
-      );
-    }
+    const locked = await claimPinAttempt(person.id);
+    if (locked) return NextResponse.json({ error: locked }, { status: 429 });
     const given = typeof current === 'string' ? current.trim() : '';
     if (!safeEqual(hashCode(given, person.salt), person.codeHash)) {
-      return NextResponse.json({ error: 'Your current code is not right.' }, { status: 400 });
+      return NextResponse.json({ error: 'Your current PIN is not right.' }, { status: 400 });
     }
-    await clearAttempts(scope);
+    await clearPinAttempts(person.id);
   }
 
   const changed = await updatePerson(person.id, (latest) => ({
@@ -172,7 +164,7 @@ export async function POST(req: NextRequest) {
       if (typeof body?.name === 'string' && typeof body?.code === 'string') {
         return await signIn(people, body.name, body.code.trim());
       }
-      return NextResponse.json({ error: 'Sign in with your name and code.' }, { status: 400 });
+      return NextResponse.json({ error: 'Sign in with your name and PIN.' }, { status: 400 });
     }
   } catch (err) {
     console.error('Sign-in failed', err);

@@ -103,6 +103,35 @@ export function clearPersonCookie(res: NextResponse): void {
   res.cookies.set(PERSON_COOKIE, '', { path: '/', maxAge: 0 });
 }
 
+const CHALLENGE_COOKIE = 'homekart_challenge';
+const CHALLENGE_MAX_AGE = 5 * 60; // seconds
+
+/** Remembers what a phone was asked to sign, so an old answer can't be used again. */
+export function grantChallenge(res: NextResponse, use: string, challenge: string): void {
+  const expires = String(Date.now() + CHALLENGE_MAX_AGE * 1000);
+  const signature = sign('app', expires, JSON.stringify(['challenge', use, challenge]));
+  res.cookies.set(CHALLENGE_COOKIE, `${challenge}.${expires}.${signature}`, {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/api/passkey',
+    maxAge: CHALLENGE_MAX_AGE,
+  });
+}
+
+export function readChallenge(req: NextRequest, use: string): string | null {
+  const [challenge, expires, signature] = (
+    req.cookies.get(CHALLENGE_COOKIE)?.value ?? ''
+  ).split('.');
+  if (!challenge || !signature || !(Number(expires) > Date.now())) return null;
+  const expected = sign('app', expires, JSON.stringify(['challenge', use, challenge]));
+  return safeEqual(signature, expected) ? challenge : null;
+}
+
+export function clearChallenge(res: NextResponse): void {
+  res.cookies.set(CHALLENGE_COOKIE, '', { path: '/api/passkey', maxAge: 0 });
+}
+
 /** Who is signed in on this device, or null. */
 export async function getPerson(req: NextRequest): Promise<Person | null> {
   const [id, expires, signature] = (req.cookies.get(PERSON_COOKIE)?.value ?? '').split('.');
@@ -151,7 +180,7 @@ export async function requireApp(req: NextRequest, write = false): Promise<NextR
     const person = await getPerson(req);
     if (person?.mustChange) {
       return NextResponse.json(
-        { error: 'Choose your own code first.', code: 'choose_code' },
+        { error: 'Choose your own PIN first.', code: 'choose_code' },
         { status: 403 }
       );
     }
@@ -234,7 +263,11 @@ export async function findEntryEnv(
  * Counts an unlock attempt before it is checked. The write only succeeds if the
  * stored value is unchanged, so parallel guesses cannot share one slot.
  */
-export async function claimAttempt(scope: string): Promise<boolean> {
+export async function claimAttempt(
+  scope: string,
+  maxAttempts = MAX_ATTEMPTS,
+  windowMs = ATTEMPT_WINDOW_MS
+): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   const key = `auth:attempts:${scope}`;
   const updated_at = new Date().toISOString();
@@ -254,8 +287,8 @@ export async function claimAttempt(scope: string): Promise<boolean> {
   }
 
   const [count, startedAt] = String(data.value).split(':').map(Number);
-  const expired = !(Date.now() - startedAt < ATTEMPT_WINDOW_MS);
-  if (!expired && count >= MAX_ATTEMPTS) return false;
+  const expired = !(Date.now() - startedAt < windowMs);
+  if (!expired && count >= maxAttempts) return false;
 
   const { data: updated, error: updateError } = await supabase
     .from('homekart_settings')
@@ -269,4 +302,25 @@ export async function claimAttempt(scope: string): Promise<boolean> {
 
 export async function clearAttempts(scope: string): Promise<void> {
   await getSupabaseAdmin().from('homekart_settings').delete().eq('key', `auth:attempts:${scope}`);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_DAILY_ATTEMPTS = 15;
+
+/**
+ * Counts a guess at someone's PIN. Four digits need a daily limit too, or trying
+ * a few every 15 minutes would find one within weeks. Returns an error, or null.
+ */
+export async function claimPinAttempt(personId: string): Promise<string | null> {
+  if (!(await claimAttempt(`person-${personId}`))) {
+    return 'Too many attempts. Try again in 15 minutes.';
+  }
+  if (!(await claimAttempt(`person-${personId}-day`, MAX_DAILY_ATTEMPTS, DAY_MS))) {
+    return 'Too many attempts today. Try again tomorrow, or ask the admin for a new PIN.';
+  }
+  return null;
+}
+
+export async function clearPinAttempts(personId: string): Promise<void> {
+  await Promise.all([clearAttempts(`person-${personId}`), clearAttempts(`person-${personId}-day`)]);
 }

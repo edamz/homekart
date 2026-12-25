@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { KeyRound, LogOut, Users } from 'lucide-react';
+import { Fingerprint, KeyRound, LogOut, Users } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
+import { addPasskey, canUsePasskey, removePasskeys } from '@/lib/passkey';
 import { DOTS } from '@/lib/themes';
 import { listLabel } from '@/components/ListPicker';
 import { canSeeHome, type EnvKey, type Me, type OpenList, type PersonColor } from '@/lib/people-types';
@@ -37,6 +38,9 @@ export default function AccountSection({
   const [hasKey, setHasKey] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [confirmKey, setConfirmKey] = useState(false);
+  /** Null until known, or when this phone can't do it. */
+  const [passkeyOn, setPasskeyOn] = useState<boolean | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const current = lists.find((list) => list.id === envKey);
@@ -54,6 +58,7 @@ export default function AccountSection({
         );
         setSharedWith(json.shared_with);
         setHasKey(json.has_shortcut_key);
+        if (await canUsePasskey()) setPasskeyOn(json.has_passkey);
       })
       .catch(() => setError('Could not load your account. Check your connection.'));
   }, [apiFetch, me.id]);
@@ -68,6 +73,15 @@ export default function AccountSection({
         [envKey]: [...(all[envKey] ?? []).filter((other) => other !== id), ...(on ? [id] : [])],
       }));
     }
+  };
+
+  const changePasskey = async (on: boolean) => {
+    setPasskeyBusy(true);
+    setError(null);
+    const message = await (on ? addPasskey(apiFetch) : removePasskeys(apiFetch));
+    if (message) setError(message);
+    else setPasskeyOn(on);
+    setPasskeyBusy(false);
   };
 
   const makeKey = async () => {
@@ -179,6 +193,40 @@ export default function AccountSection({
         )}
       </div>
 
+      {passkeyOn !== null && (
+        <div>
+          <span className="flex items-center gap-1.5 text-xs font-bold text-ui-700">
+            <Fingerprint className="w-3.5 h-3.5" />
+            Fingerprint or Face ID
+          </span>
+          <p className="mt-0.5 text-[11px] text-ui-500">
+            {passkeyOn
+              ? 'On. You can sign in without your PIN, which still works too.'
+              : 'Sign in with your phone instead of typing your PIN.'}
+          </p>
+          <div className="flex gap-4">
+            <button
+              type="button"
+              disabled={passkeyBusy}
+              onClick={() => changePasskey(true)}
+              className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 underline underline-offset-2 disabled:opacity-50"
+            >
+              {passkeyOn ? 'Add this phone' : 'Set up'}
+            </button>
+            {passkeyOn && (
+              <button
+                type="button"
+                disabled={passkeyBusy}
+                onClick={() => changePasskey(false)}
+                className="text-[11px] font-semibold text-ui-600 underline underline-offset-2 disabled:opacity-50"
+              >
+                Turn off on all phones
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {error && (
         <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
           {error}
@@ -194,7 +242,7 @@ export default function AccountSection({
         )}
         <button type="button" onClick={onChangeCode} className={buttonClass}>
           <KeyRound className="w-3.5 h-3.5" />
-          Change code
+          Change PIN
         </button>
         <button type="button" onClick={onSignOut} className={buttonClass}>
           <LogOut className="w-3.5 h-3.5" />

@@ -367,6 +367,7 @@ export default function HomeKartApp() {
   const [isMineShared, setIsMineShared] = useState<boolean>(false);
   const [access, setAccess] = useState<Access>('checking');
   const [hasMinePin, setHasMinePin] = useState<boolean>(false);
+  const [minePinEntered, setMinePinEntered] = useState(false);
   const [removePin, setRemovePin] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>('');
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
@@ -651,6 +652,7 @@ export default function HomeKartApp() {
       if (res.ok && !settingsOpenRef.current) {
         setIsMineShared(json.is_mine_shared === true);
         setHasMinePin(json.has_mine_pin === true);
+        setMinePinEntered(json.mine_pin_entered === true);
         const saved: string[] | null = Array.isArray(json.pinned_staples)
           ? json.pinned_staples
           : null;
@@ -1626,6 +1628,7 @@ export default function HomeKartApp() {
         setPinnedStaples(nextPinned);
         if (removePin || pinInput) {
           setHasMinePin(!removePin);
+          setMinePinEntered(!removePin);
           push.refresh();
         }
         setShowSettingsModal(false);
@@ -3021,7 +3024,7 @@ entryGroups.map((group) => (
       {showPeople && (
         <PeopleModal
           myId={me?.id ?? null}
-          hasPin={hasMinePin}
+          askPin={hasMinePin && !minePinEntered}
           apiFetch={apiFetch}
           onTurnedOn={() => {
             setShowPeople(false);

@@ -2,7 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { resetBudgetAlert } from '@/lib/budget';
 import { readBudget } from '@/lib/home-plan';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
-import { getPeople, requireApp, requireList, grantCookie } from '@/lib/access';
+import { getPeople, requireApp, requireList, grantCookie, hasMineCookie } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
 function cleanStaples(raw: unknown): string[] | null {
@@ -67,6 +67,8 @@ export async function GET(req: NextRequest) {
     pinned_staples: parseStaples(map.get(staplesKey)),
     is_mine_shared: isMineShared,
     has_mine_pin: minePin.length > 0,
+    // This phone has already entered it.
+    mine_pin_entered: hasMineCookie(req, minePin),
   });
 }
 

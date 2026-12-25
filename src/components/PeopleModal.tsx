@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, UserPlus, X } from 'lucide-react';
-import { fieldClass } from '@/components/SignIn';
+import { digitsOnly, fieldClass, pinInput } from '@/components/SignIn';
 import { DOTS } from '@/lib/themes';
 import type { BillsAccess, PersonColor, Role } from '@/lib/people-types';
 
@@ -26,7 +26,7 @@ interface StarterCode {
 }
 
 const ROLE_INFO: Record<Role, { label: string; about: string }> = {
-  admin: { label: 'Admin', about: 'Runs Home and bills. Adds people, sets roles and resets codes.' },
+  admin: { label: 'Admin', about: 'Runs Home and bills. Adds people, sets roles and resets PINs.' },
   manager: { label: 'Manager', about: "Runs Home: collects money and sets everyone's budget." },
   member: { label: 'Member', about: 'Records spending. Their total shows in Home, where their budget is set.' },
   separate: { label: 'Separate', about: 'Only their own list, kept out of Home.' },
@@ -134,7 +134,7 @@ function StarterCodes({ codes, onDone }: { codes: StarterCode[]; onDone: () => v
   return (
     <div className="space-y-3">
       <p className="text-xs text-ui-600">
-        Give each person their starter code. They sign in with their name and this code, then
+        Give each person their starter PIN. They sign in with their name and this PIN, then
         choose their own. <strong className="text-ui-900">You won&apos;t see these again</strong>,
         but you can make a new one any time.
       </p>
@@ -154,11 +154,11 @@ function StarterCodes({ codes, onDone }: { codes: StarterCode[]; onDone: () => v
 }
 
 function SetUp({
-  hasPin,
+  askPin,
   apiFetch,
   onCodes,
 }: {
-  hasPin: boolean;
+  askPin: boolean;
   apiFetch: ApiFetch;
   onCodes: (codes: StarterCode[]) => void;
 }) {
@@ -172,7 +172,7 @@ function SetUp({
     e.preventDefault();
     if (busy) return;
     if (code.trim() !== again.trim()) {
-      setError("The two codes don't match.");
+      setError("The two PINs don't match.");
       return;
     }
     setBusy(true);
@@ -185,45 +185,45 @@ function SetUp({
   return (
     <form onSubmit={submit} className="space-y-3">
       <ul className="text-xs text-ui-600 space-y-1.5 list-disc pl-4">
-        <li>Adam, Amee and Kudey each sign in with their own code, once per phone. You can add more people after.</li>
+        <li>Adam, Amee and Kudey each sign in with their own 4-digit PIN, once per phone. You can add more people after.</li>
         <li>Everyone&apos;s list is private unless they share it.</li>
         <li>This replaces the household passcode and Adam&apos;s PIN.</li>
         <li>Every phone will ask to sign in, so do this when Amee can be reached.</li>
       </ul>
-      {hasPin && (
+      {askPin && (
         <label className="block text-xs font-semibold text-ui-600">
-          Adam&apos;s PIN
+          Adam&apos;s current PIN
           <input
             type="password"
             inputMode="numeric"
             autoComplete="off"
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+            onChange={(e) => setPin(digitsOnly(e.target.value))}
             className={`mt-1 ${fieldClass}`}
           />
         </label>
       )}
       <input type="text" autoComplete="username" value="Adam" readOnly hidden />
       <label className="block text-xs font-semibold text-ui-600">
-        Choose a code for Adam
+        Choose Adam&apos;s new PIN
         <input
-          type="password"
+          {...pinInput}
           autoComplete="new-password"
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => setCode(digitsOnly(e.target.value))}
           className={`mt-1 ${fieldClass}`}
         />
         <span className="mt-1 block font-normal text-[11px] text-ui-500">
-          At least 6 letters or digits.
+          4 digits. It can be the same as now.
         </span>
       </label>
       <label className="block text-xs font-semibold text-ui-600">
-        Adam&apos;s code again
+        Adam&apos;s new PIN again
         <input
-          type="password"
+          {...pinInput}
           autoComplete="new-password"
           value={again}
-          onChange={(e) => setAgain(e.target.value)}
+          onChange={(e) => setAgain(digitsOnly(e.target.value))}
           className={`mt-1 ${fieldClass}`}
         />
       </label>
@@ -242,14 +242,15 @@ function SetUp({
 /** Turns on personal sign-ins, and after that, manages who can use the app. */
 export default function PeopleModal({
   myId,
-  hasPin,
+  askPin,
   apiFetch,
   onTurnedOn,
   onClose,
 }: {
   /** Null until personal sign-ins are on. */
   myId: string | null;
-  hasPin: boolean;
+  /** Ask for Adam's current PIN, because this phone has not entered it. */
+  askPin: boolean;
   apiFetch: ApiFetch;
   onTurnedOn: () => void;
   onClose: () => void;
@@ -305,9 +306,9 @@ export default function PeopleModal({
       >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-ui-900">
-            {codes ? 'Starter codes' : myId ? 'People' : 'Personal sign-ins'}
+            {codes ? 'Starter PINs' : myId ? 'People' : 'Personal sign-ins'}
           </h2>
-          {/* Closing would lose the codes, so they have their own button. */}
+          {/* Closing would lose the PINs, so they have their own button. */}
           {!codes && (
             <button
               type="button"
@@ -323,7 +324,7 @@ export default function PeopleModal({
         {codes ? (
           <StarterCodes codes={codes} onDone={finishCodes} />
         ) : !myId ? (
-          <SetUp hasPin={hasPin} apiFetch={apiFetch} onCodes={setCodes} />
+          <SetUp askPin={askPin} apiFetch={apiFetch} onCodes={setCodes} />
         ) : (
           <>
             {!people && !error && <p className="text-xs text-ui-500">Loading...</p>}
@@ -334,7 +335,7 @@ export default function PeopleModal({
                 const status = !person.active
                   ? 'Turned off'
                   : person.waiting
-                    ? 'Has a starter code'
+                    ? 'Has a starter PIN'
                     : person.can_record
                       ? null
                       : 'Look only';
@@ -416,7 +417,7 @@ export default function PeopleModal({
                         {resetId === person.id ? (
                           <div className="rounded-xl bg-ui-100 p-3 space-y-2">
                             <p className="text-xs text-ui-700">
-                              {person.name}&apos;s old code stops working and their phones are
+                              {person.name}&apos;s old PIN stops working and their phones are
                               signed out. Entries are kept.
                             </p>
                             <div className="flex gap-2">
@@ -429,14 +430,14 @@ export default function PeopleModal({
                                 }}
                                 className="flex-1 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
                               >
-                                Make new code
+                                Make new PIN
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setResetId(null)}
                                 className={`flex-1 ${smallButton}`}
                               >
-                                Keep old code
+                                Keep old PIN
                               </button>
                             </div>
                           </div>
@@ -446,7 +447,7 @@ export default function PeopleModal({
                             onClick={() => setResetId(person.id)}
                             className={`w-full ${smallButton}`}
                           >
-                            New starter code
+                            New starter PIN
                           </button>
                         )}
                       </div>

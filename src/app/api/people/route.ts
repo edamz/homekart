@@ -3,10 +3,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   claimAttempt,
   clearAttempts,
+  clearPinAttempts,
   getMineAccess,
   getPeople,
   getPerson,
   grantPersonCookie,
+  hasMineCookie,
   requireApp,
   requireList,
   safeEqual,
@@ -79,12 +81,14 @@ async function turnOn(req: NextRequest, body: Record<string, unknown>): Promise<
   if (denied) return denied;
 
   const { pin, shared } = await getMineAccess();
-  if (pin) {
-    // While Adam's list is shared it opens without the PIN, so always ask here.
+  // While Adam's list is shared it opens without the PIN, so ask unless this phone has given it.
+  if (pin && !hasMineCookie(req, pin)) {
     if (!(await claimAttempt('mine'))) {
       return fail('Too many attempts. Try again in 15 minutes.', 429);
     }
-    if (!safeEqual(String(body.pin ?? '').trim(), pin)) return fail("Adam's PIN is not right.");
+    if (!safeEqual(String(body.pin ?? '').trim(), pin)) {
+      return fail("That isn't Adam's current PIN. If you forgot it, set a new one in Settings first.");
+    }
     await clearAttempts('mine');
   }
   const code = String(body.code ?? '').trim();
@@ -263,8 +267,14 @@ async function changeOthers(
 
   if (body.action === 'reset_code') {
     const code = starterCode();
-    await updatePerson(target.id, (latest) => ({ ...latest, ...newCode(code), mustChange: true }));
-    await clearAttempts(`person-${target.id}`);
+    await updatePerson(target.id, (latest) => ({
+      ...latest,
+      ...newCode(code),
+      mustChange: true,
+      // A reset may be for a lost phone.
+      passkeys: [],
+    }));
+    await clearPinAttempts(target.id);
     return NextResponse.json({ ok: true, codes: [{ name: target.name, code }] });
   }
   if (body.action === 'update') {
@@ -301,6 +311,7 @@ export async function GET(req: NextRequest) {
         .filter((budget) => budget.removed)
         .map(({ id, name }) => ({ id, name })),
       has_shortcut_key: Boolean(me.shortcutHash),
+      has_passkey: (me.passkeys ?? []).length > 0,
       people: people
         .filter((person) => isAdmin || person.active)
         .map((person) => ({

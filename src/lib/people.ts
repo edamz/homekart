@@ -36,9 +36,11 @@ export interface Person {
   bills?: BillsAccess;
   salt: string;
   codeHash: string;
-  /** Signed in with a starter code, so they must choose their own before anything else. */
+  /** Has a starter PIN, so they must choose their own before anything else. */
   mustChange?: boolean;
   shortcutHash?: string;
+  /** Fingerprint or Face ID sign-ins. Only the public half is here; the phone keeps the rest. */
+  passkeys?: Array<{ id: string; publicKey: string; counter: number }>;
   added: string;
 }
 
@@ -63,19 +65,21 @@ export function newCode(code: string): { salt: string; codeHash: string } {
   return { salt, codeHash: hashCode(code, salt) };
 }
 
-/** A one-time code for someone new, or who forgot theirs. Avoids look-alike letters. */
+const isWeakPin = (pin: string) =>
+  /^(\d)\1*$/.test(pin) || '01234567890'.includes(pin) || '09876543210'.includes(pin);
+
+/** A one-time PIN for someone new, or who forgot theirs. */
 export function starterCode(): string {
-  const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
-  return Array.from({ length: 8 }, () => letters[randomInt(letters.length)]).join('');
+  for (;;) {
+    const pin = String(randomInt(10000)).padStart(4, '0');
+    if (!isWeakPin(pin)) return pin;
+  }
 }
 
-/** What is wrong with a new sign-in code, or null. */
-export function codeProblem(code: string): string | null {
-  if (code.length < 6 || code.length > 64) return 'Codes need at least 6 letters or digits.';
-  if (/^(.)\1*$/.test(code) || '01234567890'.includes(code) || '9876543210'.includes(code)) {
-    return 'That code is too easy to guess.';
-  }
-  return null;
+/** What is wrong with a new PIN, or null. */
+export function codeProblem(pin: string): string | null {
+  if (!/^\d{4}$/.test(pin)) return 'A PIN is 4 digits.';
+  return isWeakPin(pin) ? 'That PIN is too easy to guess. Avoid ones like 1234 or 1111.' : null;
 }
 
 /** A Shortcut key names its owner, so it can only ever add to their list. */
