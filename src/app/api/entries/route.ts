@@ -241,6 +241,9 @@ export async function PATCH(req: NextRequest) {
     }
     updates.entry_date = body.entry_date || null;
   }
+  if (typeof body.month_key === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(body.month_key)) {
+    updates.month_key = body.month_key;
+  }
 
   const { data, error } = await supabase
     .from('homekart_entries')

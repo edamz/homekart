@@ -123,7 +123,7 @@ export async function readShopping(envKey: EnvKey): Promise<ShoppingState> {
  */
 export async function patchItem(
   key: string,
-  change: { text?: string; ticked?: boolean }
+  change: { text?: string; ticked?: boolean; list?: string }
 ): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -146,6 +146,40 @@ export async function patchItem(
     if ((updated ?? []).length > 0) return true;
   }
   throw new Error('The item kept changing');
+}
+
+/** Moves an item to another list, unticked. Resolves to false if the item is gone. */
+export async function moveItem(
+  envKey: EnvKey,
+  item: ShoppingItem,
+  target: ShoppingListRow,
+  text: string
+): Promise<boolean> {
+  const change = { text, ticked: false, list: target.id };
+  // Items are stored with the list's owner, so a shared list can need a new place.
+  const key = itemKeys(target.id === MAIN_LIST ? envKey : target.owner, item.id)[0];
+  if (key === item.key) return patchItem(key, change);
+
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('homekart_settings')
+    .select('value')
+    .eq('key', item.key)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return false;
+  const { error: insertError } = await supabase.from('homekart_settings').insert({
+    key,
+    value: JSON.stringify({ ...JSON.parse(data.value), ...change }),
+    updated_at: new Date().toISOString(),
+  });
+  if (insertError) throw new Error(insertError.message);
+  const { error: deleteError } = await supabase
+    .from('homekart_settings')
+    .delete()
+    .eq('key', item.key);
+  if (deleteError) throw new Error(deleteError.message);
+  return true;
 }
 
 /** Adds items to a list, skipping any already on it. */

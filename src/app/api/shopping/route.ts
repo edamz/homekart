@@ -5,6 +5,7 @@ import {
   addShoppingItems,
   denyShopping,
   MAIN_LIST,
+  moveItem,
   patchItem,
   readShopping,
   shoppingFailed,
@@ -79,23 +80,32 @@ export async function PATCH(req: NextRequest) {
   if (!id || !text) return NextResponse.json({ error: 'Type an item name.' }, { status: 400 });
 
   try {
-    const { items } = await readShopping(envKey);
+    const { items, lists } = await readShopping(envKey);
     const item = items.find((other) => other.id === id);
     if (!item) {
       return NextResponse.json({ error: 'That item was already removed.' }, { status: 404 });
     }
+    const target = lists.find((list) => list.id === (body.move_to ?? item.list));
+    if (!target) return NextResponse.json({ error: 'That list was deleted.' }, { status: 404 });
     if (
       items.some(
         (other) =>
           other.id !== id &&
-          other.list === item.list &&
+          other.list === target.id &&
           other.text.toLowerCase() === text.toLowerCase()
       )
     ) {
-      return NextResponse.json({ error: `${text} is already on the list.` }, { status: 409 });
+      return NextResponse.json({ error: `${text} is already on ${body.move_to ? target.name : 'the list'}.` }, { status: 409 });
     }
-    if (!(await patchItem(item.key, { text }))) {
+    const isMoving = target.id !== item.list;
+    const saved = isMoving
+      ? await moveItem(envKey, item, target, text)
+      : await patchItem(item.key, { text });
+    if (!saved) {
       return NextResponse.json({ error: 'That item was already removed.' }, { status: 404 });
+    }
+    if (isMoving && target.shared) {
+      after(() => notifySharedList(envKey, target, [text], req.nextUrl.origin));
     }
     return NextResponse.json(await readShopping(envKey));
   } catch (err) {
