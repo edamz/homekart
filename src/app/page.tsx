@@ -44,7 +44,7 @@ import ListPicker from '@/components/ListPicker';
 import PeopleModal from '@/components/PeopleModal';
 import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
 import { budgetPacing } from '@/lib/pacing';
-import { canSeeHome, type EnvKey, type Me, type OpenList } from '@/lib/people-types';
+import { canSeeHome, HOME_PUSH, type EnvKey, type Me, type OpenList } from '@/lib/people-types';
 import { THEMES } from '@/lib/themes';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
@@ -322,7 +322,7 @@ function resolveQuickDate(raw: string, monthKey: string): {
 }
 
 interface AppLink {
-  tab: 'shop' | 'export';
+  tab: 'shop' | 'export' | 'home';
   env?: EnvKey;
   month?: string;
   /** Which To Buy list. */
@@ -343,6 +343,7 @@ function readAppLink(search: string): AppLink | null {
       shop: params.get('shop') ?? undefined,
     };
   }
+  if (params.get('tab') === 'home') return { tab: 'home' };
   return env &&
     LIST_ID.test(env) &&
     params.get('tab') === 'export' &&
@@ -557,6 +558,11 @@ export default function HomeKartApp() {
   );
 
   const push = useShortcutPush(envKey, access === 'ready', apiFetch);
+  const homePush = useShortcutPush(
+    HOME_PUSH,
+    access === 'ready' && me?.home_list === true,
+    apiFetch
+  );
 
   useEffect(() => {
     let startEnv: EnvKey = 'mine';
@@ -579,6 +585,8 @@ export default function HomeKartApp() {
         }
         if (link.shop) selectShoppingList(startEnv, link.shop);
         setTab(link.tab);
+        // The only link to Home is from a notification about everyone's list.
+        if (link.tab === 'home') setHomeView('list');
         if (link.month) setMonthKey(link.month);
       }
       const startMonth = link?.month ?? getMaldivesMonthKey();
@@ -590,7 +598,7 @@ export default function HomeKartApp() {
         setShowingSaved(true);
       }
       // The To Buy icon keeps its address, so a reload stays on To Buy.
-      if (link?.env) {
+      if (link?.env || link?.tab === 'home') {
         window.history.replaceState(null, '', '/');
       }
       setAutoHideBinIcon(localStorage.getItem('homekart_autohide_bin') === 'true');
@@ -1807,6 +1815,11 @@ export default function HomeKartApp() {
         setShopOpened((count) => count + 1);
       }
       setTab(link.tab);
+      if (link.tab === 'home') {
+        setHomeView('list');
+        setMonthKey(getMaldivesMonthKey());
+        setHomeRefresh((count) => count + 1);
+      }
       if (link.month) setMonthKey(link.month);
       if (access === 'ready' && link.env) handleSwitchEnv(link.env);
     };
@@ -3087,6 +3100,7 @@ entryGroups.map((group) => (
           exportThemes={EXPORT_THEMES}
           onSelectTheme={handleSelectTheme}
           push={push}
+          homePush={me?.home_list ? homePush : null}
           autoHideBinIcon={autoHideBinIcon}
           onToggleAutoHideBin={toggleAutoHideBin}
           apiFetch={apiFetch}
@@ -3149,6 +3163,7 @@ entryGroups.map((group) => (
             onDone={() => {
               setShowChangeCode(false);
               push.refresh();
+              if (me.home_list) homePush.refresh();
             }}
             onCancel={() => setShowChangeCode(false)}
           />

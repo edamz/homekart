@@ -8,6 +8,43 @@ import type { EnvKey, Me, OpenList } from '@/lib/people-types';
 
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
 
+interface PushSetting {
+  supported: boolean;
+  enabled: boolean;
+  busy: boolean;
+  error: string | null;
+  toggle: () => void;
+}
+
+function PushSwitch({
+  label,
+  push,
+  ui,
+}: {
+  label: string;
+  push: PushSetting;
+  ui: { toggleOn: string };
+}) {
+  return (
+      <button
+        type="button"
+        onClick={push.toggle}
+        disabled={push.busy}
+        aria-pressed={push.enabled}
+        aria-label={label}
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
+          push.enabled ? ui.toggleOn : 'bg-ui-300'
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+            push.enabled ? 'translate-x-6' : 'translate-x-1'
+          }`}
+        />
+      </button>
+  );
+}
+
 interface SettingsModalProps {
   ui: {
     name: string;
@@ -45,13 +82,9 @@ interface SettingsModalProps {
   exportTheme: ExportThemeKey;
   exportThemes: Record<ExportThemeKey, { name: string }>;
   onSelectTheme: (key: ExportThemeKey) => void;
-  push: {
-    supported: boolean;
-    enabled: boolean;
-    busy: boolean;
-    error: string | null;
-    toggle: () => void;
-  };
+  push: PushSetting;
+  /** For the shared Home list. Null while that is off. */
+  homePush: PushSetting | null;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onRestored: () => void;
   savingBudget: boolean;
@@ -91,6 +124,7 @@ export default function SettingsModal({
   exportThemes,
   onSelectTheme,
   push,
+  homePush,
   apiFetch,
   onRestored,
   savingBudget,
@@ -301,29 +335,35 @@ export default function SettingsModal({
                   : 'On iPhone, add HomeKart to your Home Screen and open it from there to use this.'}
               </span>
             </div>
-            {push.supported && (
-              <button
-                type="button"
-                onClick={push.toggle}
-                disabled={push.busy}
-                aria-pressed={push.enabled}
-                aria-label="Notifications"
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
-                  push.enabled ? ui.toggleOn : 'bg-ui-300'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                    push.enabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            )}
+            {push.supported && <PushSwitch label="Notifications" push={push} ui={ui} />}
           </div>
           {push.error && (
             <p role="alert" className="mt-1.5 text-xs font-semibold text-rose-600 dark:text-rose-300">
               {push.error}
             </p>
+          )}
+          {homePush?.supported && (
+            <>
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <div>
+                  <span className="block text-xs font-bold text-ui-700">
+                    When someone buys something
+                  </span>
+                  <span className="text-[11px] text-ui-500">
+                    When anyone else adds to the Home list. Each person chooses for their own phone.
+                  </span>
+                </div>
+                <PushSwitch label="When someone buys something" push={homePush} ui={ui} />
+              </div>
+              {homePush.error && (
+                <p
+                  role="alert"
+                  className="mt-1.5 text-xs font-semibold text-rose-600 dark:text-rose-300"
+                >
+                  {homePush.error}
+                </p>
+              )}
+            </>
           )}
         </div>
 

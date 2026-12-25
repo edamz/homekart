@@ -22,7 +22,7 @@ import { billsAccess } from '@/lib/bills';
 import { readHomeListSince } from '@/lib/home-list';
 import { inHome } from '@/lib/home-plan';
 import { canOpen, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
-import type { OpenList } from '@/lib/people-types';
+import { HOME_PUSH, type OpenList } from '@/lib/people-types';
 import { removeSubscription } from '@/lib/push';
 
 export const dynamic = 'force-dynamic';
@@ -156,7 +156,9 @@ export async function POST(req: NextRequest) {
             id,
             ...budgets.map((budget) => budget.id),
           ]);
-          await Promise.all(lists.map((id) => removeSubscription(id, body.endpoint)));
+          await Promise.all(
+            [...lists, HOME_PUSH].map((id) => removeSubscription(id, body.endpoint))
+          );
         }
         const res = NextResponse.json({ ok: true });
         clearPersonCookie(res);

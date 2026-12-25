@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
-import { notifyEnv } from '@/lib/push';
+import { notifyEnv, notifyHomeEntries } from '@/lib/push';
 import { resolveShortcut } from '@/lib/shortcut-auth';
 import {
   getMaldivesDateKey,
@@ -67,6 +67,16 @@ async function saveEntry(
     );
   }
   after(() => alertIfNearBudget(envKey, origin));
+  after(() =>
+    notifyHomeEntries({
+      by: envKey,
+      envKey,
+      monthKey,
+      entries: [parsed],
+      origin,
+      alreadyTold: envKey !== 'spouse',
+    })
+  );
 
   return NextResponse.json({
     ok: true,

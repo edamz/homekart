@@ -10,9 +10,12 @@ import {
   hasMineCookie,
   personTag,
 } from '@/lib/access';
-import { canOpen, listName, readPeople } from '@/lib/people';
-import { partnerOf, type EnvKey } from '@/lib/people-types';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { billsAccess } from '@/lib/bills';
+import { readHomeListSince } from '@/lib/home-list';
+import { inHome } from '@/lib/home-plan';
+import { canOpen, listName, readPeople, type Person } from '@/lib/people';
+import { HOME_PUSH, partnerOf, type EnvKey } from '@/lib/people-types';
+import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
 
 const VAPID_KEY = 'push:vapid';
 const SEND_TIMEOUT_MS = 5000;
@@ -137,6 +140,50 @@ export async function sendPush(
   });
 }
 
+interface PushRow {
+  key: string;
+  value: string;
+}
+
+async function readRows(envKey: EnvKey): Promise<PushRow[]> {
+  const { data, error } = await getSupabaseAdmin()
+    .from('homekart_settings')
+    .select('key, value')
+    .like('key', `push:${envKey}:%`);
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+/** Who is signed in on a device, unless they were signed out or turned off since. */
+function personOn(stored: StoredSubscription, people: Person[]): Person | null {
+  const person = people.find((other) => other.id === stored.person?.id);
+  return person?.active && personTag(person, 'push') === stored.person?.tag ? person : null;
+}
+
+/** Sends to each device `allow` accepts, and forgets devices that no longer exist. */
+async function sendToRows(
+  rows: PushRow[],
+  message: PushMessage,
+  origin: string,
+  allow: (stored: StoredSubscription, row: PushRow) => boolean
+): Promise<void> {
+  await Promise.all(
+    rows.map(async (row) => {
+      try {
+        const stored: StoredSubscription = JSON.parse(row.value);
+        if (allow(stored, row)) await sendPush(stored.subscription, message, origin);
+      } catch (err) {
+        const status = err instanceof webpush.WebPushError ? err.statusCode : 0;
+        if (status === 404 || status === 410) {
+          await getSupabaseAdmin().from('homekart_settings').delete().eq('key', row.key);
+        } else {
+          console.error('Push failed', status || err);
+        }
+      }
+    })
+  );
+}
+
 /** Notifies devices signed up under a profile. Never throws: the change is already saved. */
 export async function notifyEnv(
   envKey: EnvKey,
@@ -144,44 +191,118 @@ export async function notifyEnv(
   origin: string
 ): Promise<void> {
   try {
-    const { data, error } = await getSupabaseAdmin()
-      .from('homekart_settings')
-      .select('key, value')
-      .like('key', `push:${envKey}:%`);
-    if (error) throw new Error(error.message);
-    if (!data?.length) return;
+    const rows = await readRows(envKey);
+    if (rows.length === 0) return;
 
     const people = await readPeople();
     const { pin, shared } = await getMineAccess();
     const appTag = credentialTag('app', getAppPasscode());
     const mineTag = envKey === 'mine' && pin && !shared ? credentialTag('mine', pin) : null;
 
-    await Promise.all(
-      data.map(async (row) => {
-        try {
-          const stored: StoredSubscription = JSON.parse(row.value);
-          if (people.length > 0) {
-            // Skip devices whose person was signed out or can no longer open the list.
-            const person = people.find((other) => other.id === stored.person?.id);
-            if (!person?.active || personTag(person, 'push') !== stored.person?.tag) return;
-            if (!canOpen(person, envKey, people)) return;
-          } else if (stored.appTag !== appTag || (mineTag && stored.mineTag !== mineTag)) {
-            // Skip devices that have not entered the current passcode or PIN.
-            return;
-          }
-          await sendPush(stored.subscription, message, origin);
-        } catch (err) {
-          const status = err instanceof webpush.WebPushError ? err.statusCode : 0;
-          if (status === 404 || status === 410) {
-            await getSupabaseAdmin().from('homekart_settings').delete().eq('key', row.key);
-          } else {
-            console.error('Push failed', status || err);
-          }
-        }
-      })
-    );
+    await sendToRows(rows, message, origin, (stored) => {
+      if (people.length > 0) {
+        const person = personOn(stored, people);
+        return person !== null && canOpen(person, envKey, people);
+      }
+      // Skip devices that have not entered the current passcode or PIN.
+      return stored.appTag === appTag && (!mineTag || stored.mineTag === mineTag);
+    });
   } catch (err) {
     console.error('Could not send notifications', err);
+  }
+}
+
+const MAX_NAMED = 3;
+
+/** Whether someone may hear about the shared Home list. */
+export async function canHearHome(person: Person | null): Promise<boolean> {
+  return person !== null && inHome(person) && (await readHomeListSince()) !== null;
+}
+
+async function notifyHome(
+  by: EnvKey,
+  origin: string,
+  makeMessage: (people: Person[]) => PushMessage | null,
+  allow: (person: Person, row: PushRow, people: Person[]) => boolean
+): Promise<void> {
+  const [rows, since] = await Promise.all([readRows(HOME_PUSH), readHomeListSince()]);
+  if (rows.length === 0 || !since) return;
+  const people = await readPeople();
+  const message = makeMessage(people);
+  if (!message) return;
+  await sendToRows(rows, { ...message, url: '/?tab=home&view=list' }, origin, (stored, row) => {
+    const person = personOn(stored, people);
+    // Nobody needs to hear about what they recorded themselves.
+    return person !== null && person.id !== by && inHome(person) && allow(person, row, people);
+  });
+}
+
+/** Tells the others in the home budget what someone recorded. Never throws. */
+export async function notifyHomeEntries({
+  by,
+  envKey,
+  monthKey,
+  entries,
+  origin,
+  alreadyTold = false,
+}: {
+  /** Who recorded it, which may not be whose list it is in. */
+  by: EnvKey;
+  envKey: EnvKey;
+  monthKey: string;
+  entries: Array<{ items: string; amount: number }>;
+  origin: string;
+  /** Devices signed up for this list were just told, so don't tell them twice. */
+  alreadyTold?: boolean;
+}): Promise<void> {
+  // Filling in an earlier month isn't news.
+  if (entries.length === 0 || monthKey !== getMaldivesMonthKey()) return;
+  try {
+    const told = new Set(
+      alreadyTold ? (await readRows(envKey)).map((row) => row.key.split(':')[2]) : []
+    );
+    const total = Math.round(entries.reduce((sum, entry) => sum + entry.amount, 0) * 100) / 100;
+    const named = entries.slice(0, MAX_NAMED).map((entry) => entry.items);
+    const more = entries.length - named.length;
+    await notifyHome(
+      by,
+      origin,
+      (people) => {
+        const owner = people.find((person) => person.id === envKey);
+        // Separate budgets stay private.
+        if (!owner || !inHome(owner)) return null;
+        const where = by === envKey ? 'Home' : `${owner.name}'s list`;
+        return {
+          title: `${listName(by, people)} added to ${where}`,
+          body: `${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} — ${total.toLocaleString('en-US')}`,
+        };
+      },
+      (person, row, people) =>
+        !(told.has(row.key.split(':')[2]) && canOpen(person, envKey, people))
+    );
+  } catch (err) {
+    console.error('Could not send Home notifications', err);
+  }
+}
+
+/** Tells the others who may see bills that one was paid. Never throws. */
+export async function notifyBillPaid(
+  by: Person,
+  bill: { name: string; amount: number },
+  origin: string
+): Promise<void> {
+  try {
+    await notifyHome(
+      by.id,
+      origin,
+      () => ({
+        title: `${by.name} paid a bill`,
+        body: `${bill.name} — ${bill.amount.toLocaleString('en-US')}`,
+      }),
+      (person) => billsAccess(person) !== 'none'
+    );
+  } catch (err) {
+    console.error('Could not send Home notifications', err);
   }
 }
 
