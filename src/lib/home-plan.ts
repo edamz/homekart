@@ -1,6 +1,6 @@
 import { changeMonth, monthFor, readMonths, type StoredMonth } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
-import type { EnvKey, HomeShare } from '@/lib/people-types';
+import type { Carry, EnvKey, HomeShare } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 const PLAN_PREFIX = 'home:plan:';
@@ -9,6 +9,8 @@ export interface HomePlan {
   shares: HomeShare[];
   /** What each person may spend that month. */
   gives: Record<EnvKey, number>;
+  /** Only for that month. A new month starts without it. */
+  carry?: Carry;
 }
 
 export const inHome = (person: Person) => person.role !== 'separate';

@@ -349,9 +349,10 @@ function readAppLink(search: string): AppLink | null {
     };
   }
   if (params.get('tab') === 'home') {
+    const view = params.get('view');
     return {
       tab: 'home',
-      view: params.get('view') === 'bills' ? 'bills' : 'list',
+      view: view === 'bills' || view === 'budget' ? view : 'list',
       month: MONTH_KEY.test(month) ? month : undefined,
     };
   }
@@ -1941,6 +1942,9 @@ export default function HomeKartApp() {
   const quickAddSheet = (onOpenPaste?: () => void, panel = false) => (
     <QuickAddSheet
       panel={panel}
+      envKey={envKey}
+      apiFetch={apiFetch}
+      entryCount={entries.length}
       ui={ui}
       quickInput={quickInput}
       setQuickInput={setQuickInput}

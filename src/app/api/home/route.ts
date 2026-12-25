@@ -3,6 +3,7 @@ import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { billCost, isOverdue } from '@/lib/bill-dates';
 import { readBills } from '@/lib/bills';
 import { resetBudgetAlert } from '@/lib/budget';
+import { readLastMonth } from '@/lib/home-month';
 import { changePlan, inHome, readPlan } from '@/lib/home-plan';
 import { canSeeHome, type HomePerson } from '@/lib/people-types';
 import {
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
     const people = (await getPeople(req)).filter(inHome);
     const ids = people.map((person) => person.id);
     const supabase = getSupabaseAdmin();
-    const [rows, plan, { bills }] = await Promise.all([
+    const [rows, plan, { bills }, last] = await Promise.all([
       fetchAllRows((from, to) =>
         supabase
           .from('homekart_entries')
@@ -56,6 +57,7 @@ export async function GET(req: NextRequest) {
       ),
       readPlan(monthKey, people),
       readBills(monthKey),
+      readLastMonth(monthKey, getMaldivesMonthKey(), people),
     ]);
 
     const spent = new Map<string, { total: number; count: number }>();
@@ -85,6 +87,8 @@ export async function GET(req: NextRequest) {
       shares: plan.shares,
       // The month these amounts were last changed, or null before the first change.
       plan_from: plan.from,
+      carry: plan.carry ?? null,
+      last_month: last,
       // Totals only. Which bills they are needs its own permission.
       bills: {
         total: round(bills.reduce((sum, bill) => sum + billCost(bill), 0)),
@@ -126,8 +130,20 @@ export async function POST(req: NextRequest) {
     if (body.action === 'give' && !people.some((person) => person.id === id && inHome(person))) {
       return fail('That person is not in the home budget.', 404);
     }
+    const last =
+      body.action === 'carry' && body.on === true
+        ? await readLastMonth(body.month, getMaldivesMonthKey(), people)
+        : null;
+    if (body.action === 'carry' && body.on === true && !last) {
+      return fail('There is nothing to bring over from the month before.');
+    }
     const problem = await changePlan(body.month, people, (plan) => {
       if (body.action === 'give') return { ...plan, gives: { ...plan.gives, [id]: amount } };
+
+      if (body.action === 'carry') {
+        // Left out of what is stored when undefined.
+        return { ...plan, carry: last ? { from: last.month, amount: last.left } : undefined };
+      }
 
       const current = plan.shares.find((share) => share.id === id);
       if (body.action === 'share') {

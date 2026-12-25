@@ -28,7 +28,7 @@ export function monthBefore(month: string): string {
   return new Date(Date.UTC(year, number - 2, 1)).toISOString().slice(0, 7);
 }
 
-const PAST_PAYMENTS = 3;
+const PAST_PAYMENTS = 12;
 
 /** A month's bills, those still unpaid from the month before, and earlier payments by bill id. */
 export async function readBills(

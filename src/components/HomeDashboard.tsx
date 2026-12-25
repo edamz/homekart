@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react';
 import HomeCollection, { GiveForm, type ChangePlan } from '@/components/HomeCollection';
 import { budgetPacing } from '@/lib/pacing';
 import { DOTS } from '@/lib/themes';
-import type { EnvKey, HomePerson, HomeShare, OpenList } from '@/lib/people-types';
+import type { Carry, EnvKey, HomePerson, HomeShare, LastMonth, OpenList } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -109,6 +109,8 @@ interface HomeData {
   people: HomePerson[];
   shares: HomeShare[];
   plan_from: string | null;
+  carry: Carry | null;
+  last_month: LastMonth | null;
   bills: { total: number; paid: number; overdue: number };
 }
 
@@ -219,6 +221,7 @@ export default function HomeDashboard({
   const total = round(spent + bills.paid);
   const given = round((people ?? []).reduce((sum, p) => sum + p.budget, 0));
   const shares = data?.shares ?? [];
+  const carried = data?.carry?.amount ?? 0;
   const toCollect = round(shares.reduce((sum, share) => sum + share.amount, 0));
   const kpis = [
     {
@@ -291,6 +294,9 @@ export default function HomeDashboard({
               carriedFrom={
                 data.plan_from && data.plan_from !== monthKey ? formatMonth(data.plan_from) : null
               }
+              carry={data.carry}
+              lastMonth={data.last_month}
+              formatMonth={formatMonth}
               canEdit={canEdit}
               busy={busy}
               onChange={change}
@@ -380,7 +386,7 @@ export default function HomeDashboard({
           {renderBills && (
             // Leaves room for the header, which stays at the top.
             <div ref={billsRef} className="scroll-mt-52 pc:scroll-mt-3">
-              {renderBills(toCollect > 0 ? round(toCollect - given) : null)}
+              {renderBills(toCollect > 0 ? round(toCollect + carried - given) : null)}
             </div>
           )}
         </>

@@ -1,13 +1,28 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, X, ClipboardPaste } from 'lucide-react';
 import AddPanel, { AddKeyHint } from '@/components/AddPanel';
-import { parseSmartLine } from '@/lib/supabase';
+import { pricesFor, type LastPrice } from '@/lib/prices';
+import { getMaldivesDateKey, parseSmartLine } from '@/lib/supabase';
+
+/** With the year when it wasn't this year. */
+function formatPriceDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.slice(0, 4) === getMaldivesDateKey().slice(0, 4) ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
+}
 
 interface QuickAddSheetProps {
   /** Always open beside the entries, as on a PC, instead of over them. */
   panel?: boolean;
+  envKey: string;
+  apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
+  /** Changes when something is added, so last prices are looked up again. */
+  entryCount: number;
   ui: {
     name: string;
     btnIcon: string;
@@ -38,6 +53,9 @@ interface QuickAddSheetProps {
 
 export default function QuickAddSheet({
   panel = false,
+  envKey,
+  apiFetch,
+  entryCount,
   ui,
   quickInput,
   setQuickInput,
@@ -53,6 +71,31 @@ export default function QuickAddSheet({
   error,
   saving,
 }: QuickAddSheetProps) {
+  const [found, setFound] = useState<{ envKey: string; prices: Record<string, LastPrice> } | null>(
+    null
+  );
+  useEffect(() => {
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/prices?env=${envKey}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const json = await res.json();
+        if (res.ok && json.prices) setFound({ envKey, prices: json.prices });
+      } catch {
+        // Only a hint, so nothing to report.
+      }
+    })();
+    return () => controller.abort();
+  }, [apiFetch, envKey, entryCount]);
+
+  const typed = resolveQuickDate(quickInput, monthKey).cleaned;
+  const lastPrices =
+    // Never show one list's prices on another.
+    found?.envKey === envKey ? pricesFor(parseSmartLine(typed)?.items ?? typed, found.prices) : [];
+
   const content = (
     <>
       <div className="flex items-center justify-between">
@@ -83,7 +126,7 @@ export default function QuickAddSheet({
         />
         <button
           type="submit"
-          disabled={saving || !parseSmartLine(resolveQuickDate(quickInput, monthKey).cleaned)}
+          disabled={saving || !parseSmartLine(typed)}
           className={`shrink-0 ${ui.btnIcon} px-4 rounded-xl font-semibold flex items-center justify-center shadow-sm active:scale-95 transition`}
           aria-label="Add item"
         >
@@ -122,6 +165,18 @@ export default function QuickAddSheet({
             </>
           )}
         </div>
+      )}
+
+      {lastPrices.length > 0 && (
+        <ul aria-label="Last prices" className="space-y-0.5 text-xs text-ui-600">
+          {lastPrices.map(({ items, amount, date }) => (
+            <li key={items}>
+              Last time: {items}{' '}
+              <strong className="text-ui-900 tabular-nums">{amount.toLocaleString()}</strong>
+              <span className="text-ui-500"> · {formatPriceDate(date)}</span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {frequentStaples.length > 0 && (

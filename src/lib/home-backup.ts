@@ -1,5 +1,5 @@
 import type { Person } from '@/lib/people';
-import type { Bill, HomeShare } from '@/lib/people-types';
+import type { Bill, Carry, HomeShare } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 // Collection, budgets and bills in the backup file, one row for each stored
@@ -23,6 +23,7 @@ interface Row {
 interface Plan {
   shares: HomeShare[];
   gives: Record<string, number>;
+  carry?: Carry;
 }
 
 /** Every list that can have an amount of its own, with its name. */
@@ -58,14 +59,16 @@ const money = (amount: number) => amount.toLocaleString('en-US');
 
 function describe(key: string, value: unknown, names: Record<string, string>): string {
   if (key.startsWith(PLAN)) {
-    const { shares, gives } = value as Plan;
+    const { shares, gives, carry } = value as Plan;
     const paying = shares.map(
       ({ name, amount, paid }) => `${name} ${money(amount)}${paid ? ' (paid)' : ''}`
     );
     const spending = Object.entries(gives).map(
       ([id, amount]) => `${names[id] ?? 'Someone removed'} ${money(amount)}`
     );
-    return `Collected: ${paying.join('; ') || 'nothing'}. Budgets: ${spending.join('; ') || 'none'}`;
+    return `Collected: ${paying.join('; ') || 'nothing'}. Budgets: ${spending.join('; ') || 'none'}${
+      carry ? `. From ${carry.from}: ${money(carry.amount)}` : ''
+    }`;
   }
   if (key.startsWith(BILLS)) {
     const bills = (value as { bills: Bill[] }).bills.map(({ name, amount, paid }) =>
@@ -119,7 +122,11 @@ function parsePlan(value: unknown, idNow: (id: string) => string): Plan | null {
     if (!isAmount(amount)) return null;
     gives[idNow(id)] = amount;
   }
-  return { shares, gives };
+  if (value.carry === undefined) return { shares, gives };
+  const { carry } = value;
+  if (!isObject(carry) || !isText(carry.from, 7) || typeof carry.amount !== 'number') return null;
+  if (!isAmount(Math.abs(carry.amount))) return null;
+  return { shares, gives, carry: { from: carry.from, amount: carry.amount } };
 }
 
 function parseBills(value: unknown): { bills: Bill[] } | null {
