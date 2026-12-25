@@ -8,6 +8,7 @@ import { DOTS } from '@/lib/themes';
 import type { EnvKey, HomePerson, HomeShare, OpenList } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
+const round = (value: number) => Math.round(value * 100) / 100;
 
 /** The same figures and colours as the budget bar on each person's own list. */
 function BudgetLine({
@@ -55,12 +56,60 @@ function BudgetLine({
   );
 }
 
+/** One key figure, with how far it is towards what was planned. */
+function Kpi({
+  label,
+  value,
+  of,
+  alert,
+  onOpen,
+}: {
+  label: string;
+  value: number;
+  of: number;
+  alert?: string;
+  /** Tapping it goes to that part of Home. */
+  onOpen?: () => void;
+}) {
+  const className =
+    'min-w-0 flex flex-col bg-ui-0 rounded-xl border border-ui-200 px-3 py-2.5 shadow-sm text-left tabular-nums';
+  const content = (
+    <>
+      <span className="text-[11px] font-semibold text-ui-500">{label}</span>
+      <span className="text-base font-extrabold text-ui-900 break-words">
+        {value.toLocaleString()}
+      </span>
+      <span className="text-[11px] text-ui-500 break-words">
+        {of > 0 ? `of ${of.toLocaleString()}` : 'Not set up'}
+      </span>
+      <span className="mt-1.5 block w-full h-1 bg-ui-200 rounded-full overflow-hidden">
+        <span
+          className={`block h-full ${label === 'Spending' && value > of ? 'bg-rose-500' : 'bg-emerald-500'}`}
+          style={{ width: `${of > 0 ? Math.min(100, (value / of) * 100) : 0}%` }}
+        />
+      </span>
+      {alert && (
+        <span className="mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+          {alert}
+        </span>
+      )}
+    </>
+  );
+  return onOpen ? (
+    <button type="button" onClick={onOpen} className={className}>
+      {content}
+    </button>
+  ) : (
+    <div className={className}>{content}</div>
+  );
+}
+
 interface HomeData {
   month: string;
   people: HomePerson[];
   shares: HomeShare[];
   plan_from: string | null;
-  bills: { total: number; paid: number };
+  bills: { total: number; paid: number; overdue: number };
 }
 
 interface HomeDashboardProps {
@@ -76,8 +125,8 @@ interface HomeDashboardProps {
   formatMonth: (monthKey: string) => string;
   /** After a change, so the budget bar on the open list is right too. */
   onChanged: () => void;
-  /** The bills, for those allowed to see them. */
-  children?: React.ReactNode;
+  /** The bills, for those allowed to see them. Gets the money left for them, if known. */
+  renderBills?: (leftForBills: number | null) => React.ReactNode;
 }
 
 /** Everyone in the home budget, for admins and managers. */
@@ -91,7 +140,7 @@ export default function HomeDashboard({
   canEdit,
   formatMonth,
   onChanged,
-  children,
+  renderBills,
 }: HomeDashboardProps) {
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +148,7 @@ export default function HomeDashboard({
   const [busy, setBusy] = useState(false);
   /** Whose spending amount is being changed. */
   const [givingTo, setGivingTo] = useState<EnvKey | null>(null);
+  const billsRef = useRef<HTMLDivElement>(null);
   /** Goes up with each change, so an older answer can't bring back old figures. */
   const changesRef = useRef(0);
 
@@ -164,9 +214,29 @@ export default function HomeDashboard({
 
   // Never show one month's figures under another's name.
   const people = data?.month === monthKey ? data.people : null;
-  const bills = data?.bills ?? { total: 0, paid: 0 };
-  const spent = Math.round((people ?? []).reduce((sum, p) => sum + p.total, 0) * 100) / 100;
-  const total = Math.round((spent + bills.paid) * 100) / 100;
+  const bills = data?.bills ?? { total: 0, paid: 0, overdue: 0 };
+  const spent = round((people ?? []).reduce((sum, p) => sum + p.total, 0));
+  const total = round(spent + bills.paid);
+  const given = round((people ?? []).reduce((sum, p) => sum + p.budget, 0));
+  const shares = data?.shares ?? [];
+  const toCollect = round(shares.reduce((sum, share) => sum + share.amount, 0));
+  const kpis = [
+    {
+      label: 'Collected',
+      value: round(shares.reduce((sum, share) => sum + (share.paid ? share.amount : 0), 0)),
+      of: toCollect,
+    },
+    { label: 'Spending', value: spent, of: given },
+    {
+      label: 'Bill Pay',
+      value: bills.paid,
+      of: bills.total,
+      alert: bills.overdue > 0 ? `${bills.overdue} overdue` : undefined,
+      onOpen: renderBills
+        ? () => billsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        : undefined,
+    },
+  ];
   const withoutBudget = (people ?? []).filter((person) => person.budget <= 0);
   const budget =
     withoutBudget.length === 0
@@ -193,11 +263,6 @@ export default function HomeDashboard({
                 {total.toLocaleString()}
               </span>
             </div>
-            {bills.total > 0 && (
-              <p className="text-[11px] text-ui-500 tabular-nums">
-                {spent.toLocaleString()} by people, {bills.paid.toLocaleString()} on bills
-              </p>
-            )}
             {budget > 0 && (
               <BudgetLine monthKey={monthKey} total={total} budget={budget} bar="bg-emerald-500" />
             )}
@@ -209,11 +274,17 @@ export default function HomeDashboard({
             )}
           </section>
 
+          <div role="group" aria-label="Key figures" className="grid grid-cols-3 gap-2">
+            {kpis.map((kpi) => (
+              <Kpi key={kpi.label} {...kpi} />
+            ))}
+          </div>
+
           {data && (
             <HomeCollection
               key={monthKey}
               shares={data.shares}
-              given={Math.round(people.reduce((sum, p) => sum + p.budget, 0) * 100) / 100}
+              given={given}
               billsTotal={bills.total}
               carriedFrom={
                 data.plan_from && data.plan_from !== monthKey ? formatMonth(data.plan_from) : null
@@ -223,8 +294,6 @@ export default function HomeDashboard({
               onChange={change}
             />
           )}
-
-          {children}
 
           <ul className="space-y-2">
             {people.map((person) => {
@@ -304,6 +373,13 @@ export default function HomeDashboard({
               );
             })}
           </ul>
+
+          {renderBills && (
+            // Leaves room for the header, which stays at the top.
+            <div ref={billsRef} className="scroll-mt-52">
+              {renderBills(toCollect > 0 ? round(toCollect - given) : null)}
+            </div>
+          )}
         </>
       )}
     </main>

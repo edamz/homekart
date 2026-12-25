@@ -1,10 +1,16 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
-import { billCost, readBills } from '@/lib/bills';
+import { billCost, isOverdue } from '@/lib/bill-dates';
+import { readBills } from '@/lib/bills';
 import { resetBudgetAlert } from '@/lib/budget';
 import { changePlan, inHome, readPlan } from '@/lib/home-plan';
 import { canSeeHome, type HomePerson } from '@/lib/people-types';
-import { fetchAllRows, getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
+import {
+  fetchAllRows,
+  getMaldivesDateKey,
+  getMaldivesMonthKey,
+  getSupabaseAdmin,
+} from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,6 +78,7 @@ export async function GET(req: NextRequest) {
       }))
       // Someone turned off still counts in months they spent in.
       .filter((person) => person.active || person.count > 0);
+    const today = getMaldivesDateKey();
     return NextResponse.json({
       month: monthKey,
       people: result,
@@ -82,6 +89,7 @@ export async function GET(req: NextRequest) {
       bills: {
         total: round(bills.reduce((sum, bill) => sum + billCost(bill), 0)),
         paid: round(bills.reduce((sum, bill) => sum + (bill.paid?.amount ?? 0), 0)),
+        overdue: bills.filter((bill) => isOverdue(monthKey, bill, today)).length,
       },
     });
   } catch (err) {

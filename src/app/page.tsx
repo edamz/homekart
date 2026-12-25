@@ -1811,11 +1811,12 @@ export default function HomeKartApp() {
     }
   };
 
-  const homeBills = seesBills && (
+  const renderBills = (leftForBills: number | null) => (
     <HomeBills
       key={monthKey}
       monthKey={monthKey}
       refreshCount={homeRefresh}
+      leftForBills={leftForBills}
       apiFetch={apiFetch}
       onChanged={() => setHomeRefresh((count) => count + 1)}
     />
@@ -2114,7 +2115,7 @@ export default function HomeKartApp() {
               }`}
             >
               {seesHome ? <House className={tabIcon} /> : <ReceiptText className={tabIcon} />}
-              {seesHome ? 'Home' : 'Bills'}
+              {seesHome ? 'Home' : 'Bill Pay'}
             </button>
           )}
           <button
@@ -2577,7 +2578,7 @@ entryGroups.map((group) => (
         </main>
       )}
 
-      {onHome && !seesHome && <main className="flex-1 px-3 pt-3">{homeBills}</main>}
+      {onHome && !seesHome && <main className="flex-1 px-3 pt-3">{renderBills(null)}</main>}
       {onHome && seesHome && (
         <HomeDashboard
           monthKey={monthKey}
@@ -2592,9 +2593,8 @@ entryGroups.map((group) => (
             handleSwitchEnv(id);
             setTab('log');
           }}
-        >
-          {homeBills}
-        </HomeDashboard>
+          renderBills={seesBills ? renderBills : undefined}
+        />
       )}
 
       {tab === 'shop' && shoppingList(canAdd)}
@@ -3064,6 +3064,7 @@ entryGroups.map((group) => (
           <ChooseCodeForm
             name={me.name}
             askCurrent
+            hasPin={me.has_pin}
             onDone={() => {
               setShowChangeCode(false);
               push.refresh();

@@ -388,11 +388,11 @@ export default function PeopleModal({
                         {person.role !== 'admin' && (
                           <div>
                             <span className="block text-xs font-semibold text-ui-700 mb-1">
-                              Bills
+                              Bill Pay
                             </span>
                             <Picker
                               options={BILLS_INFO}
-                              label={`Bills for ${person.name}`}
+                              label={`Bill Pay for ${person.name}`}
                               value={person.bills}
                               onChange={(bills) =>
                                 change({ action: 'update', id: person.id, bills })

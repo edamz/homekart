@@ -1,13 +1,16 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Plus } from 'lucide-react';
+import { Circle, CircleAlert, CircleCheck, Plus } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
+import { billCost, dueDate, isOverdue } from '@/lib/bill-dates';
 import { getMaldivesDateKey } from '@/lib/supabase';
-import type { Bill, BillsAccess } from '@/lib/people-types';
+import type { Bill, BillsAccess, PaidMonth } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
-const round = (value: number) => Math.round(value * 100) / 100;
+/** The tab for a bill being added. */
+const NEW = 'new';
+const iconClass = 'shrink-0 w-4 h-4';
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const mainButton =
@@ -21,16 +24,30 @@ function shortDay(dateKey: string): string {
   });
 }
 
-/** The due date in a month. A bill due on the 31st falls on the last day of a short one. */
-function dueDate(month: string, day: number): string {
-  const [year, number] = month.split('-').map(Number);
-  const lastDay = new Date(Date.UTC(year, number, 0)).getUTCDate();
-  return `${month}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+function shortMonth(monthKey: string): string {
+  return new Date(`${monthKey}-01T00:00:00Z`).toLocaleDateString('en-GB', {
+    month: 'short',
+    timeZone: 'UTC',
+  });
 }
+
+const round = (value: number) => Math.round(value * 100) / 100;
+const COMMON_NAMES = [
+  'Rent',
+  'Electricity',
+  'Water',
+  'Internet',
+  'Phone',
+  'Gas',
+  'TV',
+  'Insurance',
+];
 
 interface HomeBillsProps {
   monthKey: string;
   refreshCount: number;
+  /** What is collected less what is given out. Null for those who can't open Home. */
+  leftForBills: number | null;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   /** After a change, so the home total is right too. */
   onChanged: () => void;
@@ -41,12 +58,14 @@ interface BillsData {
   access: BillsAccess;
   bills: Bill[];
   unpaid_before: string[];
+  past: PaidMonth[];
 }
 
-/** Bills paid from the home budget. */
+/** Bills that repeat each month and are paid from the home budget, one tab each. */
 export default function HomeBills({
   monthKey,
   refreshCount,
+  leftForBills,
   apiFetch,
   onChanged,
 }: HomeBillsProps) {
@@ -54,12 +73,12 @@ export default function HomeBills({
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** The bill being paid, changed or added. */
-  const [open, setOpen] = useState<{ id: string; mode: 'pay' | 'edit' } | null>(null);
+  /** The open tab. Until one is tapped, the first bill still to pay. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [dueDay, setDueDay] = useState('');
-  const [once, setOnce] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   /** Goes up with each change, so an older answer can't bring back old figures. */
   const changesRef = useRef(0);
@@ -99,12 +118,12 @@ export default function HomeBills({
     };
   }, [load, refreshCount]);
 
-  const show = (next: { id: string; mode: 'pay' | 'edit' } | null, bill?: Bill) => {
-    setOpen(next);
+  const pick = (id: string | null, edit = false, bill?: Bill) => {
+    setPicked(id);
+    setEditing(edit);
     setName(bill?.name ?? '');
-    setAmount(bill ? String(bill.amount) : '');
-    setDueDay(bill ? String(bill.due_day) : '');
-    setOnce(bill?.once ?? false);
+    setAmount(String(bill?.amount ?? ''));
+    setDueDay(String(bill?.due_day ?? ''));
     setConfirmRemove(false);
     setSaveError(null);
   };
@@ -115,6 +134,8 @@ export default function HomeBills({
     setSaveError(null);
     changesRef.current += 1;
     let problem: string | null = null;
+    // Stay on the bill just paid or changed, or open the one just added.
+    let next = typeof body.id === 'string' && body.action !== 'remove' ? body.id : null;
     try {
       const res = await apiFetch('/api/bills', {
         method: 'POST',
@@ -123,6 +144,7 @@ export default function HomeBills({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) problem = json?.error || 'Could not save. Try again.';
+      else if (json?.id) next = json.id;
     } catch {
       problem = 'Could not save. Check your connection.';
     }
@@ -131,7 +153,7 @@ export default function HomeBills({
     setBusy(false);
     if (problem) setSaveError(problem);
     else {
-      show(null);
+      pick(next);
       onChanged();
     }
   };
@@ -141,9 +163,19 @@ export default function HomeBills({
   const bills = current?.bills ?? [];
   const canPay = current?.access === 'pay' || current?.access === 'manage';
   const canManage = current?.access === 'manage';
-  const paid = round(bills.reduce((sum, bill) => sum + (bill.paid?.amount ?? 0), 0));
-  const expected = round(bills.reduce((sum, bill) => sum + (bill.paid?.amount ?? bill.amount), 0));
   const today = getMaldivesDateKey();
+  const isLate = (bill: Bill) => isOverdue(monthKey, bill, today);
+  const paidCount = bills.filter((bill) => bill.paid).length;
+  const total = round(bills.reduce((sum, other) => sum + billCost(other), 0));
+  const uncounted = bills.filter((other) => !other.paid && other.amount === null);
+  const lateCount = bills.filter(isLate).length;
+  const adding = canManage && editing && picked === NEW;
+  const bill = adding
+    ? undefined
+    : (bills.find((other) => other.id === picked) ??
+      bills.find((other) => !other.paid) ??
+      bills[0]);
+  const changing = canManage && editing && bill !== undefined && bill.id === picked;
 
   const errorText = saveError && (
     <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
@@ -151,262 +183,428 @@ export default function HomeBills({
     </p>
   );
 
-  const editForm = (id?: string) => (
-    <form
-      className="py-2 space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        change({
-          action: 'save',
-          ...(id ? { id } : {}),
-          name,
-          amount,
-          due_day: dueDay,
-          once,
-        });
-      }}
-    >
-      <input
-        type="text"
-        aria-label="Bill name"
-        placeholder="e.g. Electricity"
-        maxLength={40}
-        autoComplete="off"
-        autoFocus={!id}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        className={fieldClass}
-      />
-      <div className="flex gap-2">
-        <label className="flex-1 min-w-0 text-xs font-semibold text-ui-600">
-          Amount
+  const tabClass = (on: boolean) =>
+    `w-full flex items-center gap-1.5 pl-2 pr-2 py-3 border-l-[3px] text-left text-xs font-semibold ${
+      on
+        ? 'border-emerald-600 bg-ui-0 text-ui-900'
+        : 'border-transparent text-ui-600 hover:text-ui-900'
+    }`;
+
+  /** What would be left if the form were saved. */
+  const leftAfterSaving = (id?: string): number | null => {
+    if (leftForBills === null || !(Number(amount) > 0)) return null;
+    const old = bills.find((other) => other.id === id);
+    if (old?.paid) return null;
+    return round(leftForBills - total + (old ? billCost(old) : 0) - Number(amount));
+  };
+
+  const editForm = (id?: string) => {
+    const left = leftAfterSaving(id);
+    const names = COMMON_NAMES.filter(
+      (common) => !bills.some((other) => other.name.toLowerCase() === common.toLowerCase())
+    ).slice(0, 5);
+    return (
+      <form
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          change({ action: 'save', ...(id ? { id } : {}), name, amount, due_day: dueDay });
+        }}
+      >
+        <label className="block text-xs font-semibold text-ui-600">
+          Bill name
+          <input
+            type="text"
+            placeholder="e.g. Electricity"
+            maxLength={40}
+            autoComplete="off"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={`mt-1 ${fieldClass}`}
+          />
+        </label>
+        {!id && names.length > 0 && (
+          <div role="group" aria-label="Common bills" className="flex flex-wrap gap-1.5">
+            {names.map((common) => (
+              <button
+                key={common}
+                type="button"
+                aria-pressed={name === common}
+                onClick={() => setName(common)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold text-ui-700 ${
+                  name === common
+                    ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-400/10'
+                    : 'border-ui-300'
+                }`}
+              >
+                {common}
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="block text-xs font-semibold text-ui-600">
+          Amount <span className="font-normal">(optional)</span>
           <input
             type="number"
             inputMode="decimal"
             min="0"
             step="any"
+            placeholder="Varies"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             className={`mt-1 ${fieldClass}`}
           />
         </label>
-        <label className="flex-1 min-w-0 text-xs font-semibold text-ui-600">
-          Due day (1–31)
+        <label className="block text-xs font-semibold text-ui-600">
+          Due day <span className="font-normal">(optional)</span>
           <input
             type="number"
             inputMode="numeric"
             min="1"
             max="31"
+            placeholder="1 to 31"
             value={dueDay}
             onChange={(e) => setDueDay(e.target.value)}
             className={`mt-1 ${fieldClass}`}
           />
         </label>
-      </div>
-      <label className="flex items-center gap-2 text-xs text-ui-700">
-        <input type="checkbox" checked={!once} onChange={(e) => setOnce(!e.target.checked)} />
-        Repeats every month
-      </label>
-      {confirmRemove && (
-        <p className="text-xs text-ui-700">
-          Remove this bill from this month on? Earlier months keep it.
+        <p className="text-[11px] text-ui-500">
+          {confirmRemove
+            ? 'Remove this bill from this month on? Earlier months keep it.'
+            : 'Repeats every month until you remove it. Leave the amount and due day empty if they change.'}
         </p>
-      )}
-      {errorText}
-      <div className="flex gap-2">
-        {confirmRemove ? (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => change({ action: 'remove', id })}
-              className="flex-1 py-2 rounded-xl bg-rose-600 disabled:opacity-50 text-white text-xs font-semibold"
-            >
-              Remove
-            </button>
-            <button type="button" onClick={() => setConfirmRemove(false)} className={smallButton}>
-              Keep
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="submit"
-              disabled={busy || !name.trim() || !amount || !dueDay}
-              className={mainButton}
-            >
-              Save bill
-            </button>
-            {id && (
-              <button type="button" onClick={() => setConfirmRemove(true)} className={smallButton}>
+        {left !== null && !confirmRemove && (
+          <p
+            className={`text-xs font-bold tabular-nums ${
+              left < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-ui-800'
+            }`}
+          >
+            {left < 0
+              ? `You will be short by ${Math.abs(left).toLocaleString()}.`
+              : `After bills will be ${left.toLocaleString()}.`}
+          </p>
+        )}
+        {errorText}
+        <div className="flex flex-wrap gap-2">
+          {confirmRemove ? (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => change({ action: 'remove', id })}
+                className="flex-1 py-2 rounded-xl bg-rose-600 disabled:opacity-50 text-white text-xs font-semibold"
+              >
                 Remove
               </button>
+              <button type="button" onClick={() => setConfirmRemove(false)} className={smallButton}>
+                Keep
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="submit" disabled={busy || !name.trim()} className={mainButton}>
+                Save bill
+              </button>
+              {id && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemove(true)}
+                  className={smallButton}
+                >
+                  Remove
+                </button>
+              )}
+              <button type="button" onClick={() => pick(id ?? null)} className={smallButton}>
+                Cancel
+              </button>
+            </>
+          )}
+        </div>
+      </form>
+    );
+  };
+
+  const details = (shown: Bill) => {
+    const due = dueDate(monthKey, shown);
+    const cost = shown.paid?.amount ?? shown.amount;
+    const late = isLate(shown);
+    const past = (current?.past ?? []).filter((month) => month.paid[shown.id] !== undefined);
+    return (
+      <div className="space-y-3">
+        <div className="flex items-start gap-2">
+          <div className="flex-1 min-w-0">
+            <h3 className="text-xs font-semibold text-ui-500 break-words">{shown.name}</h3>
+            {cost === null ? (
+              <p className="py-1 text-lg font-bold text-ui-500">No amount yet</p>
+            ) : (
+              <p className="text-3xl font-extrabold text-ui-900 tabular-nums">
+                {cost.toLocaleString()}
+              </p>
             )}
-            <button type="button" onClick={() => show(null)} className={smallButton}>
-              Cancel
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              aria-label={`Edit ${shown.name}`}
+              disabled={busy}
+              onClick={() => pick(shown.id, true, shown)}
+              className="shrink-0 -m-1.5 p-2.5 text-xs font-semibold text-ui-600 underline underline-offset-2"
+            >
+              Edit
             </button>
-          </>
+          )}
+        </div>
+
+        <p>
+          <span
+            className={`inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              shown.paid
+                ? 'bg-emerald-100 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-300'
+                : late
+                  ? 'bg-rose-100 dark:bg-rose-400/15 text-rose-700 dark:text-rose-300'
+                  : 'bg-ui-100 text-ui-700'
+            }`}
+          >
+            {shown.paid
+              ? 'Paid'
+              : due === null
+                ? 'No due date'
+                : late
+                  ? `Overdue since ${shortDay(due)}`
+                  : due === today
+                    ? 'Due today'
+                    : `Due ${shortDay(due)}`}
+          </span>
+        </p>
+        {shown.once && <p className="text-[11px] text-ui-500">This month only.</p>}
+        {shown.paid ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ui-600">
+            <span>
+              Paid by {shown.paid.by}, {shortDay(shown.paid.on)}
+            </span>
+            {canPay && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => change({ action: 'unpay', id: shown.id })}
+                className="shrink-0 py-1 font-semibold underline underline-offset-2 disabled:opacity-50"
+              >
+                Mark as not paid
+              </button>
+            )}
+          </div>
+        ) : (
+          canPay && (
+            <PayForm
+              key={`${shown.id}-${shown.amount}`}
+              bill={shown}
+              busy={busy}
+              onPay={(paid) => change({ action: 'pay', id: shown.id, amount: paid })}
+            />
+          )
+        )}
+        {errorText}
+
+        {past.length > 0 && (
+          <div className="pt-2.5 border-t border-ui-100">
+            <h4 className="text-[11px] font-semibold text-ui-500">Paid before</h4>
+            <dl className="mt-1 grid grid-cols-3 gap-2">
+              {past.map((month) => (
+                <div key={month.month}>
+                  <dt className="text-[11px] text-ui-500">{shortMonth(month.month)}</dt>
+                  <dd className="text-sm font-bold text-ui-800 tabular-nums">
+                    {month.paid[shown.id].toLocaleString()}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
       </div>
-    </form>
-  );
-
-  const payForm = (bill: Bill) => (
-    <form
-      className="pb-3 space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        change(bill.paid ? { action: 'unpay', id: bill.id } : { action: 'pay', id: bill.id, amount });
-      }}
-    >
-      {!bill.paid && (
-        <label className="block text-xs font-semibold text-ui-600">
-          Amount paid
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className={`mt-1 ${fieldClass}`}
-          />
-        </label>
-      )}
-      {errorText}
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={busy || (!bill.paid && !amount)}
-          className={bill.paid ? smallButton : mainButton}
-        >
-          {bill.paid ? 'Mark as not paid' : 'Mark as paid'}
-        </button>
-        <button type="button" onClick={() => show(null)} className={smallButton}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
+    );
+  };
 
   return (
-    <section
-      aria-label="Bills"
-      className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-bold text-ui-700">Bills paid</h2>
+    <section aria-label="Bill Pay" className="bg-ui-0 rounded-xl border border-ui-200 shadow-sm">
+      <div className="px-4 pt-4 flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-bold text-ui-700">Bill Pay</h2>
         {bills.length > 0 && (
-          <span className="text-sm text-ui-500 tabular-nums">
-            <strong className="text-lg font-extrabold text-ui-900">{paid.toLocaleString()}</strong>{' '}
-            of {expected.toLocaleString()}
+          <span className="text-xs text-ui-500 tabular-nums">
+            {paidCount} of {bills.length} paid
+            {lateCount > 0 && (
+              <strong className="font-semibold text-rose-600 dark:text-rose-400">
+                {' '}
+                · {lateCount} overdue
+              </strong>
+            )}
           </span>
         )}
       </div>
       {error && (
-        <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
+        <p
+          role="alert"
+          className="px-4 pt-1 text-xs font-semibold text-rose-600 dark:text-rose-300"
+        >
           {error}
         </p>
       )}
-      {!current && !error && <p className="py-2 text-xs text-ui-500">Loading...</p>}
       {current && current.unpaid_before.length > 0 && (
-        <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+        <p className="px-4 pt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
           Not marked paid last month: {current.unpaid_before.join(', ')}
         </p>
       )}
-      {current && bills.length === 0 && (
-        <p className="py-2 text-xs text-ui-500">No bills this month.</p>
+      {!current && !error && <p className="p-4 text-xs text-ui-500">Loading...</p>}
+
+      {current && leftForBills !== null && <Money left={leftForBills} total={total} />}
+      {uncounted.length > 0 && leftForBills !== null && (
+        <p className="px-4 pt-1.5 text-[11px] text-ui-500">
+          Not counted, as there is no amount yet: {uncounted.map((other) => other.name).join(', ')}
+        </p>
       )}
 
-      <ul className="mt-1 divide-y divide-ui-100">
-        {bills.map((bill) => {
-          const due = dueDate(monthKey, bill.due_day);
-          const late = !bill.paid && due < today;
-          const status = bill.paid
-            ? `Paid by ${bill.paid.by}, ${shortDay(bill.paid.on)}`
-            : late
-              ? `Overdue since ${shortDay(due)}`
-              : due === today
-                ? 'Due today'
-                : `Due ${shortDay(due)}`;
-          return (
-            <li key={bill.id}>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label={`${bill.name}, ${status}`}
-                  disabled={!canPay || busy}
-                  onClick={() =>
-                    open?.id === bill.id && open.mode === 'pay'
-                      ? show(null)
-                      : show({ id: bill.id, mode: 'pay' }, bill)
-                  }
-                  className="flex-1 min-w-0 flex items-center gap-2.5 py-2.5 text-left"
-                >
-                  <span
-                    className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                      bill.paid ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-ui-300'
-                    }`}
-                  >
-                    {bill.paid && <Check className="w-3 h-3" strokeWidth={3} />}
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block truncate text-sm text-ui-800">{bill.name}</span>
-                    <span
-                      className={`block text-[11px] ${
-                        late
-                          ? 'font-semibold text-rose-600 dark:text-rose-400'
-                          : bill.paid
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-ui-500'
-                      }`}
-                    >
-                      {status}
-                      {bill.once && ' · one time'}
-                    </span>
-                  </span>
-                  <span className="text-sm font-bold text-ui-900 tabular-nums">
-                    {(bill.paid?.amount ?? bill.amount).toLocaleString()}
-                  </span>
-                </button>
-                {canManage && (
+      {current && bills.length === 0 && !canManage && (
+        <p className="px-4 pt-2 pb-4 text-xs text-ui-500">No bills yet.</p>
+      )}
+      {current && (bills.length > 0 || canManage) && (
+        <div className="mt-3 flex border-t border-ui-200">
+          <div className="w-28 min-[360px]:w-32 shrink-0 bg-ui-100 rounded-bl-xl">
+            <div role="tablist" aria-label="Bills" aria-orientation="vertical">
+              {bills.map((other) => {
+                const late = isLate(other);
+                return (
                   <button
+                    key={other.id}
                     type="button"
-                    aria-label={`Change ${bill.name}`}
+                    role="tab"
+                    aria-selected={other.id === bill?.id}
+                    aria-label={`${other.name}, ${other.paid ? 'paid' : late ? 'overdue' : 'not paid'}`}
                     disabled={busy}
-                    onClick={() =>
-                      open?.id === bill.id && open.mode === 'edit'
-                        ? show(null)
-                        : show({ id: bill.id, mode: 'edit' }, bill)
-                    }
-                    className="shrink-0 -mr-2 p-2.5 text-ui-400 hover:text-ui-600"
+                    onClick={() => pick(other.id)}
+                    className={tabClass(other.id === bill?.id)}
                   >
-                    <Pencil className="w-4 h-4" />
+                    {other.paid ? (
+                      <CircleCheck
+                        className={`${iconClass} text-emerald-600 dark:text-emerald-400`}
+                      />
+                    ) : late ? (
+                      <CircleAlert className={`${iconClass} text-rose-600 dark:text-rose-400`} />
+                    ) : (
+                      <Circle className={`${iconClass} text-ui-400`} />
+                    )}
+                    <span className="min-w-0 break-words">{other.name}</span>
                   </button>
-                )}
-              </div>
-              {open?.id === bill.id && (open.mode === 'pay' ? payForm(bill) : editForm(bill.id))}
-            </li>
-          );
-        })}
-      </ul>
-
-      {open?.id !== 'new' && !bills.some((bill) => bill.id === open?.id) && errorText}
-
-      {canManage &&
-        (open?.id === 'new' ? (
-          editForm()
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => show({ id: 'new', mode: 'edit' })}
-            className="mt-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
+                );
+              })}
+            </div>
+            {canManage && (
+              <button
+                type="button"
+                aria-pressed={adding}
+                disabled={busy}
+                onClick={() => pick(NEW, true)}
+                className={`${tabClass(adding)} !text-emerald-700 dark:!text-emerald-300`}
+              >
+                <Plus className={iconClass} />
+                Add bill
+              </button>
+            )}
+          </div>
+          <div
+            className="flex-1 min-w-0 p-3 min-[360px]:p-4"
+            {...(bill ? { role: 'tabpanel', 'aria-label': bill.name } : {})}
           >
-            <Plus className="w-3.5 h-3.5" />
-            Add a bill
-          </button>
-        ))}
+            {adding ? (
+              editForm()
+            ) : changing ? (
+              editForm(bill.id)
+            ) : bill ? (
+              details(bill)
+            ) : (
+              <p className="text-xs text-ui-500">
+                Add the bills that come every month, like rent or electricity.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </section>
+  );
+}
+
+/** What the home budget has for bills, against what they cost. */
+function Money({ left, total }: { left: number; total: number }) {
+  const after = round(left - total);
+  const short = after < 0;
+  const figures = [
+    { label: 'Left for bills', value: left },
+    { label: 'Bills this month', value: total },
+    { label: short ? 'Short by' : 'After bills', value: Math.abs(after) },
+  ];
+  return (
+    <dl
+      className={`mx-4 mt-2 px-3 py-2 rounded-lg flex justify-between gap-2 ${
+        short ? 'bg-rose-50 dark:bg-rose-400/10' : 'bg-ui-100'
+      }`}
+    >
+      {figures.map(({ label, value }, index) => (
+        <div key={label}>
+          <dt className="text-[11px] text-ui-500">{label}</dt>
+          <dd
+            className={`text-sm font-bold tabular-nums ${
+              index < 2
+                ? 'text-ui-900'
+                : short
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-700 dark:text-emerald-400'
+            }`}
+          >
+            {value.toLocaleString()}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Starts at the usual amount, for bills that change each month. */
+function PayForm({
+  bill,
+  busy,
+  onPay,
+}: {
+  bill: Bill;
+  busy: boolean;
+  onPay: (amount: string) => void;
+}) {
+  const [amount, setAmount] = useState(String(bill.amount ?? ''));
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onPay(amount);
+      }}
+    >
+      <label className="block text-xs font-semibold text-ui-600">
+        Amount paid
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="any"
+          placeholder="Enter amount"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          className={`mt-1 ${fieldClass}`}
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={busy || !amount}
+        className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold"
+      >
+        Mark as paid
+      </button>
+    </form>
   );
 }
