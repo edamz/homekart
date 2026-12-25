@@ -7,6 +7,9 @@ export type EnvKey = string;
 /** Devices sign up for notifications under this, like a list, to hear about the Home list. */
 export const HOME_PUSH = 'home';
 
+/** The To Buy list everyone in the home budget shares, and the owner it is stored under. */
+export const HOME_TO_BUY = 'home';
+
 export const ROLES = ['admin', 'manager', 'member', 'separate'] as const;
 export type Role = (typeof ROLES)[number];
 

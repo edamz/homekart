@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPeople, requireApp, requireList, safeEqual } from '@/lib/access';
+import { getPeople, getPerson, requireApp, requireList, safeEqual } from '@/lib/access';
+import { homeBackupRows } from '@/lib/home-backup';
 import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
@@ -17,7 +18,7 @@ function csvCell(value: unknown): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** Everything in one list, or in all of them for the scheduled backup, as CSV. */
+/** Every entry in one list, or in all of them for the scheduled backup, as CSV. */
 export async function GET(req: NextRequest) {
   const givenKey = req.headers.get('x-backup-key');
   const envKey = givenKey === null ? parseEnvKey(req.nextUrl.searchParams.get('env')) : null;
@@ -40,6 +41,7 @@ export async function GET(req: NextRequest) {
 
   const lines = [COLUMNS.join(',')];
   let name = '';
+  let entryCount = 0;
   try {
     const people = await getPeople(req);
     if (envKey) name = `${backupNames(envKey, people)[0].toLowerCase().replace(/[^a-z0-9]+/g, '-')}-`;
@@ -55,6 +57,7 @@ export async function GET(req: NextRequest) {
 
       const { data, error } = await query;
       if (error) throw new Error(error.message);
+      entryCount += (data ?? []).length;
       for (const row of data ?? []) {
         lines.push(
           [
@@ -73,6 +76,11 @@ export async function GET(req: NextRequest) {
       }
       if ((data ?? []).length < PAGE_SIZE) break;
     }
+    // The home budget goes with the scheduled backup, and with an admin's own.
+    const person = envKey ? await getPerson(req) : null;
+    if (!envKey || (person?.role === 'admin' && person.id === envKey)) {
+      for (const row of await homeBackupRows(people)) lines.push(row.map(csvCell).join(','));
+    }
   } catch (err) {
     console.error('Backup failed', err);
     return NextResponse.json({ error: 'Could not create the backup.' }, { status: 500 });
@@ -84,7 +92,7 @@ export async function GET(req: NextRequest) {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="homekart-${name}${getMaldivesDateKey()}.csv"`,
       'Cache-Control': 'no-store',
-      'X-Entry-Count': String(lines.length - 1),
+      'X-Entry-Count': String(entryCount),
     },
   });
 }

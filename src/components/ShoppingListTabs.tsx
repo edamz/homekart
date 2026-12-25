@@ -3,7 +3,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Pencil, Plus, Repeat, Trash2, Users } from 'lucide-react';
-import { partnerOf } from '@/lib/people-types';
+import { HOME_TO_BUY, partnerOf } from '@/lib/people-types';
 
 export interface ShoppingListInfo {
   id: string;
@@ -170,6 +170,10 @@ export default function ShoppingListTabs({
             Delete
           </button>
         </div>
+      ) : current.id === HOME_TO_BUY ? (
+        <p className="px-2 py-1 text-xs text-ui-500">
+          Everyone in the home budget sees this list.
+        </p>
       ) : (
         canEdit && (
           <div className="flex gap-1 text-xs font-medium text-ui-500">

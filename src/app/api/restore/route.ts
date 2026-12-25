@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPeople, requireApp, requireList } from '@/lib/access';
+import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
+import { HOME_BACKUP_LIST, restoreHome } from '@/lib/home-backup';
 import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -65,7 +66,10 @@ function toEntry(cells: string[]) {
     : null;
 }
 
-/** Adds entries that are in a backup but no longer in the list. Changes nothing else. */
+/**
+ * Adds entries that are in a backup but no longer in the list, and for an admin,
+ * missing months of the home budget. Changes nothing else.
+ */
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const envKey = parseEnvKey(body?.env_key);
@@ -78,12 +82,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "This isn't a HomeKart backup file." }, { status: 400 });
   }
 
-  const names = backupNames(envKey, await getPeople(req));
+  const people = await getPeople(req);
+  const names = backupNames(envKey, people);
   const mine = lines.filter((cells) => names.includes(cells[0]));
   const entries = mine.map(toEntry).filter((entry) => entry !== null);
   const unreadable = mine.length - entries.length;
 
   try {
+    const person = await getPerson(req);
+    const homeRows =
+      person?.role === 'admin' && person.id === envKey
+        ? lines.filter((cells) => cells[0] === HOME_BACKUP_LIST)
+        : [];
     const supabase = getSupabaseAdmin();
     let missing = 0;
     for (let i = 0; i < entries.length; i += BATCH) {
@@ -107,7 +117,14 @@ export async function POST(req: NextRequest) {
         missing += batch.length - (data ?? []).length;
       }
     }
-    return NextResponse.json({ in_file: mine.length, missing, unreadable });
+    const home = await restoreHome(homeRows, people, body.confirm === true);
+    return NextResponse.json({
+      in_file: mine.length,
+      missing,
+      unreadable: unreadable + home.unreadable,
+      home_in_file: homeRows.length,
+      home_missing: home.missing,
+    });
   } catch (err) {
     console.error('Restore failed', err);
     return NextResponse.json(

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { partnerOf } from '@/lib/people-types';
+import { HOME_TO_BUY, partnerOf } from '@/lib/people-types';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   denyShopping,
+  getHomeShopper,
   listKey,
   MAIN_LIST,
   readShopping,
@@ -23,11 +24,15 @@ export async function POST(req: NextRequest) {
   const denied = await denyShopping(req, envKey, true);
   if (denied) return denied;
 
+  if (body?.id === HOME_TO_BUY) {
+    return NextResponse.json({ error: 'The Home list stays as it is.' }, { status: 403 });
+  }
   const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 30) : '';
   if (!name) return NextResponse.json({ error: 'Type a list name.' }, { status: 400 });
 
   try {
-    const { lists } = await readShopping(envKey);
+    const home = await getHomeShopper(req, envKey);
+    const { lists } = await readShopping(envKey, home);
     const renaming = body.id !== undefined;
     const target = lists.find((list) => list.id === body.id);
     if (renaming && !target) return NextResponse.json(GONE, { status: 404 });
@@ -75,7 +80,7 @@ export async function POST(req: NextRequest) {
         .insert({ key, value: JSON.stringify({ name, added: now }), updated_at: now });
       if (error) throw new Error(error.message);
     }
-    return NextResponse.json({ ...(await readShopping(envKey)), saved_id: id });
+    return NextResponse.json({ ...(await readShopping(envKey, home)), saved_id: id });
   } catch (err) {
     return shoppingFailed(err);
   }
@@ -92,7 +97,8 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const state = await readShopping(envKey);
+    const home = await getHomeShopper(req, envKey);
+    const state = await readShopping(envKey, home);
     const { items } = state;
     const target = state.lists.find((list) => list.id === body.id);
     if (!target) return NextResponse.json(state);
@@ -107,7 +113,7 @@ export async function DELETE(req: NextRequest) {
       .delete()
       .in('key', [...keys, listKey(target.owner, body.id)]);
     if (error) throw new Error(error.message);
-    return NextResponse.json(await readShopping(envKey));
+    return NextResponse.json(await readShopping(envKey, home));
   } catch (err) {
     return shoppingFailed(err);
   }

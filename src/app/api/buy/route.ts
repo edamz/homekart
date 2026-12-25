@@ -1,7 +1,15 @@
 import { after, NextRequest, NextResponse } from 'next/server';
-import { notifyEnv, notifySharedList } from '@/lib/push';
+import { readPeople } from '@/lib/people';
+import { notifyEnv } from '@/lib/push';
 import { resolveShortcut } from '@/lib/shortcut-auth';
-import { addShoppingItems, MAIN_LIST, readShopping, shoppingFailed } from '@/lib/shopping';
+import {
+  addShoppingItems,
+  homeShopper,
+  MAIN_LIST,
+  notifyList,
+  readShopping,
+  shoppingFailed,
+} from '@/lib/shopping';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,22 +36,27 @@ async function addToBuy(
 
   try {
     const wanted = typeof listName === 'string' ? listName.trim() : '';
-    const { lists } = await readShopping(envKey);
+    const people = await readPeople();
+    const owner = people.find((person) => person.id === envKey) ?? null;
+    const home = homeShopper(owner, envKey, people);
+    const { lists } = await readShopping(envKey, home);
+    const named = lists.filter((other) => other.name.toLowerCase() === wanted.toLowerCase());
     const list = wanted
-      ? lists.find((other) => other.name.toLowerCase() === wanted.toLowerCase())
+      ? // Their own list called Home comes before the shared one.
+        (named.find((other) => other.owner === envKey) ?? named[0])
       : lists.find((other) => other.id === MAIN_LIST);
     if (!list) {
       return NextResponse.json({ error: `There is no list called ${wanted}.` }, { status: 404 });
     }
 
-    const result = await addShoppingItems(envKey, list.id, texts);
+    const result = await addShoppingItems(envKey, list.id, texts, home);
     if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 });
     const added = result.added.join(', ');
     if (added && envKey !== 'spouse') {
       await notifyEnv(envKey, { title: `Added to buy: ${list.name}`, body: added }, req.nextUrl.origin);
     }
     if (added && list.shared) {
-      after(() => notifySharedList(envKey, list, result.added, req.nextUrl.origin));
+      after(() => notifyList(envKey, list, result.added, home, req.nextUrl.origin));
     }
     return NextResponse.json({
       ok: true,

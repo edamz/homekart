@@ -14,7 +14,7 @@ import { billsAccess } from '@/lib/bills';
 import { readHomeListSince } from '@/lib/home-list';
 import { inHome } from '@/lib/home-plan';
 import { canOpen, listName, readPeople, type Person } from '@/lib/people';
-import { HOME_PUSH, partnerOf, type EnvKey } from '@/lib/people-types';
+import { HOME_PUSH, HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
 
 const VAPID_KEY = 'push:vapid';
@@ -213,6 +213,50 @@ export async function notifyEnv(
 }
 
 const MAX_NAMED = 3;
+
+/** Notifies people on the devices where they turned on Notifications. Never throws. */
+export async function notifyPeople(
+  ids: EnvKey[],
+  message: PushMessage | ((id: EnvKey) => PushMessage),
+  origin: string
+): Promise<void> {
+  try {
+    const people = await readPeople();
+    await Promise.all(
+      ids.map(async (id) =>
+        sendToRows(
+          await readRows(id),
+          typeof message === 'function' ? message(id) : message,
+          origin,
+          // Others who can open this person's list hear for themselves.
+          (stored) => personOn(stored, people)?.id === id
+        )
+      )
+    );
+  } catch (err) {
+    console.error('Could not send notifications', err);
+  }
+}
+
+/** Tells everyone else in the home budget what was added to the Home To Buy list. */
+export async function notifyHomeToBuy(
+  by: EnvKey,
+  added: string[],
+  people: Person[],
+  origin: string
+): Promise<void> {
+  await notifyPeople(
+    people
+      .filter((person) => person.active && inHome(person) && person.id !== by)
+      .map((person) => person.id),
+    (id) => ({
+      title: `${listName(by, people)} added to the Home To Buy list`,
+      body: added.join(', '),
+      url: `/?list=${id}&tab=shop&shop=${HOME_TO_BUY}`,
+    }),
+    origin
+  );
+}
 
 /** Whether someone may hear about the shared Home list. */
 export async function canHearHome(person: Person | null): Promise<boolean> {

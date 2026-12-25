@@ -327,11 +327,14 @@ interface AppLink {
   tab: 'shop' | 'export' | 'home';
   env?: EnvKey;
   month?: string;
+  /** Which part of Home. */
+  view?: HomeView;
   /** Which To Buy list. */
   shop?: string;
 }
 
 const LIST_ID = /^[a-z0-9]{1,32}$/;
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** Reads a link from a notification or the To Buy icon. */
 function readAppLink(search: string): AppLink | null {
@@ -345,11 +348,17 @@ function readAppLink(search: string): AppLink | null {
       shop: params.get('shop') ?? undefined,
     };
   }
-  if (params.get('tab') === 'home') return { tab: 'home' };
+  if (params.get('tab') === 'home') {
+    return {
+      tab: 'home',
+      view: params.get('view') === 'bills' ? 'bills' : 'list',
+      month: MONTH_KEY.test(month) ? month : undefined,
+    };
+  }
   return env &&
     LIST_ID.test(env) &&
     params.get('tab') === 'export' &&
-    /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+    MONTH_KEY.test(month)
     ? { tab: 'export', env, month }
     : null;
 }
@@ -588,8 +597,8 @@ export default function HomeKartApp() {
         }
         if (link.shop) selectShoppingList(startEnv, link.shop);
         setTab(link.tab);
-        // The only link to Home is from a notification about everyone's list.
-        if (link.tab === 'home') setHomeView('list');
+        // Bills are part of the budget view for those who see that.
+        if (link.view) setHomeView(link.view);
         if (link.month) setMonthKey(link.month);
       }
       const startMonth = link?.month ?? getMaldivesMonthKey();
@@ -1840,8 +1849,8 @@ export default function HomeKartApp() {
       }
       setTab(link.tab);
       if (link.tab === 'home') {
-        setHomeView('list');
-        setMonthKey(getMaldivesMonthKey());
+        setHomeView(link.view ?? 'list');
+        setMonthKey(link.month ?? getMaldivesMonthKey());
         setHomeRefresh((count) => count + 1);
       }
       if (link.month) setMonthKey(link.month);
