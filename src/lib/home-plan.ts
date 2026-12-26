@@ -59,7 +59,7 @@ export async function readBudget(
 /** A new month repeats the one before until it is changed, with nothing sent yet. */
 const nextPlan = ({ estimate, shares, gives }: HomePlan): HomePlan => ({
   ...(estimate === undefined ? {} : { estimate }),
-  shares: shares.map((share) => ({ ...share, paid: false })),
+  shares: shares.map(({ extra: _, ...share }) => ({ ...share, paid: false })),
   gives,
 });
 
@@ -91,6 +91,12 @@ export async function readPlan(month: string, people: Person[]) {
     readOwnBudgets(people.map((person) => person.id)),
   ]);
   return resolvePlan(plans, month, people, ownBudgets);
+}
+
+/** The plans for several months, in the same order. */
+export async function readPlansFor(months: string[], people: Person[]) {
+  const plans = await readPlans();
+  return months.map((month) => resolvePlan(plans, month, people, {}));
 }
 
 export function changePlan(

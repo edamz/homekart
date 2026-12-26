@@ -1,5 +1,5 @@
 import type { Person } from '@/lib/people';
-import type { Bill, Carry, HomeShare } from '@/lib/people-types';
+import type { Bill, Carry, HomeShare, SettleHow } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 // Collection, budgets and bills in the backup file, one row for each stored
@@ -56,20 +56,26 @@ async function readRows(names: Record<string, string>): Promise<Row[]> {
     .sort((a, b) => a.key.localeCompare(b.key));
 }
 
+const SETTLED: Record<SettleHow, string> = {
+  pay: 'paid back',
+  forward: 'forwarded',
+  short: 'made up',
+};
 const money = (amount: number) => amount.toLocaleString('en-US');
 
 function describe(key: string, value: unknown, names: Record<string, string>): string {
   if (key.startsWith(PLAN)) {
     const { estimate, shares, gives, carry } = value as Plan;
     const paying = shares.map(
-      ({ name, amount, paid }) => `${name} ${money(amount)}${paid ? ' (paid)' : ''}`
+      ({ name, amount, paid, extra }) =>
+        `${name} ${money(amount)}${extra ? ` and ${money(Math.abs(extra))} ${extra > 0 ? 'extra' : 'forwarded'}` : ''}${paid ? ' (paid)' : ''}`
     );
     const spending = Object.entries(gives).map(
       ([id, amount]) => `${names[id] ?? 'Someone removed'} ${money(amount)}`
     );
     const expected = estimate === undefined ? '' : `Estimated budget: ${money(estimate)}. `;
     return `${expected}Collected: ${paying.join('; ') || 'nothing'}. Budgets: ${spending.join('; ') || 'none'}${
-      carry ? `. From ${carry.from}: ${money(carry.amount)}` : ''
+      carry ? `. ${carry.from} settled, ${SETTLED[carry.how]}: ${money(carry.left)}` : ''
     }`;
   }
   if (key.startsWith(BILLS)) {
@@ -110,14 +116,44 @@ const isText = (value: unknown, max: number): value is string =>
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const isSigned = (value: unknown): value is number =>
+  typeof value === 'number' && isAmount(Math.abs(value));
+
+function parseCarry(carry: unknown, idNow: (id: string) => string): Carry | null {
+  if (!isObject(carry) || !isText(carry.from, 7) || !isSigned(carry.amount)) return null;
+  const { from, amount, left, how, back, moves } = carry;
+  if (how !== 'pay' && how !== 'forward' && how !== 'short') return null;
+  if (!isSigned(left) || !isObject(back) || !Array.isArray(moves)) return null;
+  const parts: Record<string, number> = {};
+  for (const [id, part] of Object.entries(back)) {
+    if (!isAmount(part)) return null;
+    parts[idNow(id)] = part;
+  }
+  const settled: Carry = { from, amount, how, left, back: parts, moves: [] };
+  for (const move of moves) {
+    if (!isObject(move) || !isText(move.id, 64) || !isText(move.name, 60)) return null;
+    if (!isSigned(move.amount)) return null;
+    const { name, amount: moved, done } = move;
+    settled.moves.push({ id: idNow(move.id), name, amount: moved, done: done === true });
+  }
+  return settled;
+}
+
 function parsePlan(value: unknown, idNow: (id: string) => string): Plan | null {
   if (!isObject(value) || !Array.isArray(value.shares) || !isObject(value.gives)) return null;
   const shares: HomeShare[] = [];
   for (const share of value.shares) {
     if (!isObject(share) || !isText(share.id, 64) || !isText(share.name, 60)) return null;
     if (!isAmount(share.amount)) return null;
-    const { name, amount } = share;
-    shares.push({ id: idNow(share.id), name, amount, paid: share.paid === true });
+    const { name, amount, extra } = share;
+    if (extra !== undefined && !isSigned(extra)) return null;
+    shares.push({
+      id: idNow(share.id),
+      name,
+      amount,
+      paid: share.paid === true,
+      ...(extra ? { extra } : {}),
+    });
   }
   const gives: Record<string, number> = {};
   for (const [id, amount] of Object.entries(value.gives)) {
@@ -128,9 +164,8 @@ function parsePlan(value: unknown, idNow: (id: string) => string): Plan | null {
   if (estimate !== undefined && !isAmount(estimate)) return null;
   const plan = { ...(estimate === undefined ? {} : { estimate }), shares, gives };
   if (carry === undefined) return plan;
-  if (!isObject(carry) || !isText(carry.from, 7) || typeof carry.amount !== 'number') return null;
-  if (!isAmount(Math.abs(carry.amount))) return null;
-  return { ...plan, carry: { from: carry.from, amount: carry.amount } };
+  const settled = parseCarry(carry, idNow);
+  return settled && { ...plan, carry: settled };
 }
 
 function parseBills(value: unknown): { bills: Bill[] } | null {

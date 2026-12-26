@@ -6,7 +6,7 @@ import HomeCollection, { type ChangePlan } from '@/components/HomeCollection';
 import { homeMoney } from '@/lib/home-money';
 import { budgetPacing } from '@/lib/pacing';
 import { DOTS } from '@/lib/themes';
-import type { Carry, EnvKey, HomePerson, HomeShare, LastMonth, OpenList } from '@/lib/people-types';
+import type { EnvKey, HomeData, OpenList } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -103,21 +103,6 @@ function Kpi({
   ) : (
     <div className={className}>{content}</div>
   );
-}
-
-interface HomeData {
-  month: string;
-  people: HomePerson[];
-  /** The first month of the home budget, when this one is before it. */
-  starts: string | null;
-  estimate: number | null;
-  shares: HomeShare[];
-  gives: Record<EnvKey, number>;
-  plan_from: string | null;
-  holder: EnvKey | null;
-  carry: Carry | null;
-  last_month: LastMonth | null;
-  bills: { total: number; paid: number; overdue: number };
 }
 
 interface HomeDashboardProps {
@@ -234,7 +219,7 @@ export default function HomeDashboard({
     spent: Object.fromEntries((people ?? []).map((person) => [person.id, person.total])),
     billsPaid: bills.paid,
   });
-  const isPlanned = money.contributed > 0;
+  const isPlanned = money.contributed > 0 || money.extra !== 0;
   const kpis = [
     { label: 'Sent', value: money.sent, of: money.toSend },
     {
@@ -324,6 +309,7 @@ export default function HomeDashboard({
               carry={data.carry}
               lastMonth={data.last_month}
               formatMonth={formatMonth}
+              onOpenMonth={onOpenMonth}
               canEdit={canEdit}
               busy={busy}
               onChange={change}

@@ -65,6 +65,17 @@ export async function readBills(
   };
 }
 
+/** What was paid for bills in each month that has any stored. */
+export async function readBillsPaid(): Promise<Record<string, number>> {
+  const stored = await readMonths<BillsMonth>(BILLS_PREFIX);
+  return Object.fromEntries(
+    stored.map(({ month, value }) => [
+      month,
+      value.bills.reduce((sum, bill) => sum + (bill.paid?.amount ?? 0), 0),
+    ])
+  );
+}
+
 export function changeBills(
   month: string,
   change: (bills: Bill[]) => Bill[] | string

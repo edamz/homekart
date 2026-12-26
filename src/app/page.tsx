@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import { toPng } from 'html-to-image';
+import { reportAsCsv, reportAsText } from '@/lib/home-report';
+import { useHomeReport } from '@/lib/use-home-report';
 import {
   Plus,
   Trash2,
@@ -45,6 +47,8 @@ import HomeBills from '@/components/HomeBills';
 import HomeList from '@/components/HomeList';
 import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
+import HomeReportTable from '@/components/HomeReportTable';
+import HomeYear from '@/components/HomeYear';
 import PeopleModal from '@/components/PeopleModal';
 import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
 import { budgetPacing } from '@/lib/pacing';
@@ -438,6 +442,8 @@ export default function HomeKartApp() {
   /** Showing the saved copy while access is checked. */
   const [showingSaved, setShowingSaved] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  /** The report shows the whole home budget instead of the open list. */
+  const [reportsHome, setReportsHome] = useState(false);
   const [exportTheme, setExportTheme] = useState<ExportThemeKey>('emerald');
   const [showExportIndex, setShowExportIndex] = useState<boolean>(true);
   const [showExportDates, setShowExportDates] = useState<boolean>(false);
@@ -916,9 +922,25 @@ export default function HomeKartApp() {
     );
   };
 
+  const showsHomeReport = reportsHome && me !== null && canSeeHome(me.role);
+  const { report: homeReport, failed: homeReportFailed } = useHomeReport({
+    open: showsHomeReport && tab === 'export',
+    monthKey,
+    withBills: me !== null && me.bills !== 'none',
+    refreshCount: homeRefresh,
+    apiFetch,
+    formatMonth: formatMonthLabel,
+  });
+  const canExport = showsHomeReport ? homeReport !== null : entries.length > 0;
+
   const handleCopyExport = async (format: 'text' | 'csv') => {
+    if (showsHomeReport && !homeReport) return;
     const content =
-      format === 'csv'
+      showsHomeReport && homeReport
+        ? format === 'csv'
+          ? reportAsCsv(homeReport, monthKey)
+          : reportAsText(homeReport, formatMonthLabel(monthKey))
+        : format === 'csv'
         ? [
             'Index,Items,Amount,Month',
             ...entries.map(
@@ -1741,13 +1763,14 @@ export default function HomeKartApp() {
 
       const res = await fetch(dataUrl);
       const blob = await res.blob();
-      const fileName = `HomeKart-${ui.name}-${monthKey}.png`;
+      const reportName = showsHomeReport ? 'Home' : ui.name;
+      const fileName = `HomeKart-${reportName}-${monthKey}.png`;
       const file = new File([blob], fileName, { type: 'image/png' });
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: `HomeKart (${ui.name}) — ${formatMonthLabel(monthKey)}`,
+          title: `HomeKart (${reportName}) — ${formatMonthLabel(monthKey)}`,
         });
       } else {
         const link = document.createElement('a');
@@ -2775,6 +2798,19 @@ entryGroups.map((group) => (
       {tab === 'trends' && (
         <main className="flex-1 px-3 pt-3 space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
           <div className="space-y-3">
+          {seesHome && (
+            <HomeYear
+              year={monthKey.slice(0, 4)}
+              refreshCount={homeRefresh}
+              apiFetch={apiFetch}
+              formatMonth={formatMonthLabel}
+              onOpenMonth={(month) => {
+                setMonthKey(month);
+                setHomeView('budget');
+                setTab('home');
+              }}
+            />
+          )}
           {envKey === 'mine' && spouseTotal !== null && (
             <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
               <div className="flex items-baseline justify-between gap-2">
@@ -2971,6 +3007,27 @@ entryGroups.map((group) => (
       {tab === 'export' && (
         <main className="flex-1 px-2.5 sm:px-3 pt-3 pc:grid pc:grid-cols-[22rem_minmax(0,1fr)] pc:items-start pc:gap-6">
           <div>
+          {seesHome && (
+            <div
+              role="group"
+              aria-label="Report on"
+              className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-ui-200 p-1"
+            >
+              {[false, true].map((home) => (
+                <button
+                  key={String(home)}
+                  type="button"
+                  aria-pressed={home === reportsHome}
+                  onClick={() => setReportsHome(home)}
+                  className={`truncate rounded-lg px-2 py-1.5 text-xs font-semibold ${
+                    home === reportsHome ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
+                  }`}
+                >
+                  {home ? 'Whole home' : `${ui.name}’s list`}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-4 gap-1.5 bg-ui-200/80 p-1 rounded-xl mb-3">
             {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
               const item = EXPORT_THEMES[key];
@@ -2993,7 +3050,9 @@ entryGroups.map((group) => (
             })}
           </div>
 
-          <div className="grid grid-cols-4 gap-1.5 mb-2.5">
+          <div className={`grid ${showsHomeReport ? 'grid-cols-2' : 'grid-cols-4'} gap-1.5 mb-2.5`}>
+            {!showsHomeReport && (
+            <>
             <button
               type="button"
               onClick={() => setShowExportIndex((prev) => !prev)}
@@ -3016,10 +3075,12 @@ entryGroups.map((group) => (
             >
               Dates {showExportDates ? 'On' : 'Off'}
             </button>
+            </>
+            )}
             <button
               type="button"
               onClick={() => handleCopyExport('text')}
-              disabled={entries.length === 0}
+              disabled={!canExport}
               className="py-2 px-1 rounded-lg bg-ui-0 border border-ui-300 disabled:opacity-40 text-[11px] whitespace-nowrap font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1"
             >
               <Copy className="shrink-0 w-3 h-3" />
@@ -3028,7 +3089,7 @@ entryGroups.map((group) => (
             <button
               type="button"
               onClick={() => handleCopyExport('csv')}
-              disabled={entries.length === 0}
+              disabled={!canExport}
               className="py-2 px-1 rounded-lg bg-ui-0 border border-ui-300 disabled:opacity-40 text-[11px] whitespace-nowrap font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1"
             >
               <Copy className="shrink-0 w-3 h-3" />
@@ -3038,7 +3099,7 @@ entryGroups.map((group) => (
 
           <button
             onClick={handleShareOrDownloadImage}
-            disabled={isExporting || entries.length === 0}
+            disabled={isExporting || !canExport}
             className={`w-full mb-3.5 ${ui.btnPrimary} disabled:bg-ui-300 font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition`}
           >
             <Share className="w-4 h-4" />
@@ -3047,7 +3108,15 @@ entryGroups.map((group) => (
 
           </div>
 
-          {/* Kept narrow on a PC, so the picture still reads well on a phone. */}
+          {showsHomeReport && !homeReport ? (
+            <p
+              role={homeReportFailed ? 'alert' : undefined}
+              className="py-8 text-center text-xs text-ui-500"
+            >
+              {homeReportFailed ? 'Could not load the report. Check your connection.' : 'Loading...'}
+            </p>
+          ) : (
+          /* Kept narrow on a PC, so the picture still reads well on a phone. */
           <div
             ref={exportCardRef}
             className={`w-full pc:max-w-md rounded-2xl overflow-hidden ${t.outerCanvas}`}
@@ -3056,10 +3125,14 @@ entryGroups.map((group) => (
               <div className={t.banner}>
                 <div className={t.brand}>HOMEKART</div>
                 <div className={`${t.month} uppercase tracking-wide`}>
+                  {showsHomeReport && 'Home, '}
                   {formatMonthLabel(monthKey)}
                 </div>
               </div>
 
+              {showsHomeReport && homeReport ? (
+                <HomeReportTable report={homeReport} theme={t} />
+              ) : (
               <table className="w-full border-collapse text-xs">
                 <thead>
                   <tr className={t.theadRow}>
@@ -3103,8 +3176,10 @@ entryGroups.map((group) => (
                   </tr>
                 </tfoot>
               </table>
+              )}
             </div>
           </div>
+          )}
         </main>
       )}
 
