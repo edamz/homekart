@@ -296,6 +296,7 @@ export default function HomeDashboard({
             <HomeCollection
               key={monthKey}
               people={people}
+              separate={data.separate ?? []}
               estimate={data.estimate}
               shares={shares}
               gives={data.gives}
