@@ -11,7 +11,7 @@ import type {
   PersonColor,
   Role,
   SettleHow,
-  YearMonth,
+  YearData,
 } from '@/lib/people-types';
 
 // How the home budget works, without where it is stored. The app uses it with
@@ -99,6 +99,11 @@ export function resolveBills(stored: StoredMonth<BillsMonth>[], month: string): 
 export function monthBefore(month: string): string {
   const [year, number] = month.split('-').map(Number);
   return new Date(Date.UTC(year, number - 2, 1)).toISOString().slice(0, 7);
+}
+
+export function monthAfter(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7);
 }
 
 const PAST_PAYMENTS = 12;
@@ -219,16 +224,47 @@ export function lastMonthFrom(
   };
 }
 
-export function yearMonth(
-  month: string,
-  plan: HomePlan,
-  groceries: number,
-  bills: number
-): YearMonth {
+/** Adds up the months of a year, by month, person and bill. */
+export function yearTotals(
+  months: Array<{
+    month: string;
+    plan: HomePlan;
+    bills: Bill[];
+    /** Groceries by person. */
+    spent: Record<EnvKey, number>;
+  }>,
+  people: HomeMember[]
+): Pick<YearData, 'months' | 'people' | 'bills'> {
+  const members = people.filter(inHome);
+  const totals = new Map<string, YearData['people'][number]>(
+    members.map(({ id, name, color }) => [id, { id, name, color, contributed: 0, groceries: 0 }])
+  );
+  const billTotals = new Map<string, { name: string; amount: number }>();
+  for (const { plan, bills, spent } of months) {
+    for (const { id, name, amount, extra } of plan.shares) {
+      const old = totals.get(id) ?? { id, name, color: null, contributed: 0, groceries: 0 };
+      // Money forwarded was contributed the month before.
+      const contributed = round(old.contributed + amount + Math.max(0, extra ?? 0));
+      totals.set(id, { ...old, contributed });
+    }
+    for (const { id } of members) {
+      const old = totals.get(id);
+      if (old) totals.set(id, { ...old, groceries: round(old.groceries + (spent[id] ?? 0)) });
+    }
+    for (const { id, name, paid } of bills) {
+      if (!paid) continue;
+      billTotals.set(id, { name, amount: round((billTotals.get(id)?.amount ?? 0) + paid.amount) });
+    }
+  }
   return {
-    month,
-    estimate: plan.estimate ?? round(plan.shares.reduce((sum, share) => sum + share.amount, 0)),
-    spent: round(groceries + bills),
+    months: months.map(({ month, plan, bills, spent }) => ({
+      month,
+      estimate: plan.estimate ?? round(plan.shares.reduce((sum, share) => sum + share.amount, 0)),
+      spent: round(Object.values(spent).reduce((sum, amount) => sum + amount, totalPaid(bills))),
+      bills: totalPaid(bills),
+    })),
+    people: [...totals.values()],
+    bills: [...billTotals.values()].sort((a, b) => b.amount - a.amount),
   };
 }
 

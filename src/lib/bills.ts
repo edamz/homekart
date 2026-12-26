@@ -1,4 +1,4 @@
-import { billsFor, resolveBills, totalPaid, type BillsMonth } from '@/lib/home-rules';
+import { billsFor, resolveBills, type BillsMonth } from '@/lib/home-rules';
 import { changeMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { Bill, BillsAccess } from '@/lib/people-types';
@@ -16,10 +16,10 @@ export async function readBills(month: string) {
   return billsFor(await readMonths<BillsMonth>(BILLS_PREFIX), month, homeBudgetStart());
 }
 
-/** What was paid for bills in each month that has any stored. */
-export async function readBillsPaid(): Promise<Record<string, number>> {
+/** The bills of each of these months. */
+export async function readBillsFor(months: string[]): Promise<Bill[][]> {
   const stored = await readMonths<BillsMonth>(BILLS_PREFIX);
-  return Object.fromEntries(stored.map(({ month, value }) => [month, totalPaid(value.bills)]));
+  return months.map((month) => resolveBills(stored, month));
 }
 
 export function changeBills(

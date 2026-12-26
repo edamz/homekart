@@ -2,16 +2,14 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { flushSync } from 'react-dom';
-import { toPng } from 'html-to-image';
-import { reportAsCsv, reportAsText } from '@/lib/home-report';
-import { useHomeReport } from '@/lib/use-home-report';
+import ReportTab from '@/components/ReportTab';
+import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import {
   Plus,
   Trash2,
   Edit3,
   Check,
   X,
-  Share,
   ClipboardPaste,
   FileSpreadsheet,
   List,
@@ -25,7 +23,6 @@ import {
   RotateCcw,
   TrendingUp,
   Settings,
-  Copy,
   AlertTriangle,
   Users,
   ChevronsUpDown,
@@ -47,7 +44,6 @@ import HomeBills from '@/components/HomeBills';
 import HomeList from '@/components/HomeList';
 import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
-import HomeReportTable from '@/components/HomeReportTable';
 import HomeYear from '@/components/HomeYear';
 import PeopleModal from '@/components/PeopleModal';
 import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
@@ -71,7 +67,6 @@ interface Entry {
   created_at?: string;
 }
 
-type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
 type Tab = 'home' | 'log' | 'shop' | 'trends' | 'export';
 type HomeView = 'budget' | 'bills' | 'list';
 /** What supports the entries and the budget, shown smaller beside them. */
@@ -120,143 +115,6 @@ interface TrendMonthData {
   total: number;
   count: number;
 }
-
-const EXPORT_THEMES: Record<
-  ExportThemeKey,
-  {
-    name: string;
-    dot: string;
-    outerCanvas: string;
-    card: string;
-    banner: string;
-    brand: string;
-    month: string;
-    theadRow: string;
-    thIndex: string;
-    thItems: string;
-    thAmount: string;
-    trEven: string;
-    trOdd: string;
-    tdIndex: string;
-    tdItems: string;
-    tdAmount: string;
-    tfootRow: string;
-    tfootLabel: string;
-    tfootAmount: string;
-  }
-> = {
-  emerald: {
-    name: 'Emerald',
-    dot: 'bg-emerald-500',
-    outerCanvas: 'bg-slate-200 p-2.5 sm:p-3',
-    card: 'w-full bg-white rounded-xl border-2 border-slate-900 shadow-md overflow-hidden',
-    banner:
-      'bg-slate-900 text-white px-4 py-2 flex items-center justify-between border-b-2 border-emerald-500',
-    brand: 'text-base font-black tracking-widest text-emerald-400',
-    month: 'text-xs font-semibold text-slate-200 text-right',
-    theadRow:
-      'bg-emerald-700 text-white font-bold uppercase tracking-wider text-[11px]',
-    thIndex: 'border-b border-r border-emerald-600 py-2 px-2 text-center w-9',
-    thItems: 'border-b border-r border-emerald-600 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-emerald-600 py-2 px-3 text-center whitespace-nowrap w-20',
-    trEven: 'bg-white',
-    trOdd: 'bg-slate-50',
-    tdIndex:
-      'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-600 tabular-nums',
-    tdItems:
-      'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug break-words',
-    tdAmount:
-      'border-b border-r border-slate-300 py-1.5 px-3 text-center font-semibold text-slate-900 tabular-nums',
-    tfootRow: 'bg-slate-900 text-white font-extrabold text-sm',
-    tfootLabel:
-      'py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400',
-    tfootAmount: 'py-2.5 px-3 text-center tabular-nums text-white',
-  },
-  classic: {
-    name: 'Classic',
-    dot: 'bg-slate-800',
-    outerCanvas: 'bg-slate-200 p-2.5 sm:p-3',
-    card: 'w-full bg-white rounded-xl border-2 border-slate-900 shadow-md overflow-hidden',
-    banner:
-      'bg-white text-slate-900 px-4 py-2 flex items-center justify-between border-b-2 border-slate-900',
-    brand: 'text-base font-black tracking-widest text-slate-900',
-    month: 'text-xs font-bold text-slate-600 text-right',
-    theadRow:
-      'bg-slate-100 text-slate-900 font-bold uppercase tracking-wider text-[11px]',
-    thIndex: 'border-b border-r border-slate-400 py-2 px-2 text-center w-9',
-    thItems: 'border-b border-r border-slate-400 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-r border-slate-400 py-2 px-3 text-center whitespace-nowrap w-20',
-    trEven: 'bg-white',
-    trOdd: 'bg-slate-50/70',
-    tdIndex:
-      'border-b border-r border-slate-300 py-1.5 px-2 text-center font-semibold text-slate-500 tabular-nums',
-    tdItems:
-      'border-b border-r border-slate-300 py-1.5 px-2.5 text-slate-900 font-medium leading-snug break-words',
-    tdAmount:
-      'border-b border-r border-slate-300 py-1.5 px-3 text-center font-semibold text-slate-900 tabular-nums',
-    tfootRow: 'bg-slate-100 text-slate-900 font-extrabold text-sm border-t-2 border-slate-900',
-    tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-slate-900',
-    tfootAmount: 'py-2.5 px-3 text-center tabular-nums text-slate-900',
-  },
-  midnight: {
-    name: 'Midnight',
-    dot: 'bg-indigo-500',
-    outerCanvas: 'bg-slate-900 p-2.5 sm:p-3',
-    card: 'w-full bg-slate-950 rounded-xl border border-slate-700 shadow-xl overflow-hidden',
-    banner:
-      'bg-slate-950 text-white px-4 py-2 flex items-center justify-between border-b border-emerald-500/60',
-    brand: 'text-base font-black tracking-widest text-emerald-400',
-    month: 'text-xs font-semibold text-slate-300 text-right',
-    theadRow:
-      'bg-slate-900 text-emerald-400 font-bold uppercase tracking-wider text-[11px]',
-    thIndex: 'border-b border-r border-slate-800 py-2 px-2 text-center w-9',
-    thItems: 'border-b border-r border-slate-800 py-2 px-2.5 text-left',
-    thAmount: 'border-b border-r border-slate-800 py-2 px-3 text-center whitespace-nowrap w-20',
-    trEven: 'bg-slate-950',
-    trOdd: 'bg-slate-900/50',
-    tdIndex:
-      'border-b border-r border-slate-800 py-1.5 px-2 text-center font-semibold text-slate-500 tabular-nums',
-    tdItems:
-      'border-b border-r border-slate-800 py-1.5 px-2.5 text-slate-100 font-medium leading-snug break-words',
-    tdAmount:
-      'border-b border-r border-slate-800 py-1.5 px-3 text-center font-semibold text-white tabular-nums',
-    tfootRow:
-      'bg-slate-900 text-white font-extrabold text-sm border-t border-emerald-500/60',
-    tfootLabel:
-      'py-2.5 px-3 text-left tracking-wide uppercase text-emerald-400',
-    tfootAmount: 'py-2.5 px-3 text-center tabular-nums text-emerald-400',
-  },
-  receipt: {
-    name: 'Receipt',
-    dot: 'bg-amber-600',
-    outerCanvas: 'bg-[#e7e0d2] p-2.5 sm:p-3',
-    card: 'w-full bg-[#faf6ee] rounded-xl border border-stone-400 shadow-md overflow-hidden font-mono',
-    banner:
-      'bg-[#f3ece0] text-stone-900 px-4 py-2 flex items-center justify-between border-b border-dashed border-stone-400',
-    brand: 'text-base font-black tracking-widest text-stone-900',
-    month: 'text-xs font-bold text-stone-600 text-right',
-    theadRow:
-      'bg-[#f3ece0] text-stone-700 font-bold uppercase tracking-wider text-[11px]',
-    thIndex:
-      'border-b border-r border-dashed border-stone-400 py-2 px-2 text-center w-9',
-    thItems:
-      'border-b border-r border-dashed border-stone-400 py-2 px-2.5 text-left',
-    thAmount:
-      'border-b border-dashed border-stone-400 py-2 px-3 text-center whitespace-nowrap w-20',
-    trEven: 'bg-[#faf6ee]',
-    trOdd: 'bg-[#f5efe4]',
-    tdIndex:
-      'border-b border-r border-dashed border-stone-300 py-1.5 px-2 text-center font-semibold text-stone-500 tabular-nums',
-    tdItems:
-      'border-b border-r border-dashed border-stone-300 py-1.5 px-2.5 text-stone-900 font-medium leading-snug break-words',
-    tdAmount:
-      'border-b border-r border-dashed border-stone-300 py-1.5 px-3 text-center font-semibold text-stone-900 tabular-nums',
-    tfootRow:
-      'bg-[#f3ece0] text-stone-900 font-extrabold text-sm border-t border-dashed border-stone-500',
-    tfootLabel: 'py-2.5 px-3 text-left tracking-wide uppercase text-stone-800',
-    tfootAmount: 'py-2.5 px-3 text-center tabular-nums text-stone-900',
-  },
-};
 
 function formatMonthLabel(monthKey: string) {
   const [year, month] = monthKey.split('-').map(Number);
@@ -450,12 +308,9 @@ export default function HomeKartApp() {
   const [autoHideBinIcon, setAutoHideBinIcon] = useState(false);
   /** Showing the saved copy while access is checked. */
   const [showingSaved, setShowingSaved] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
   /** The report shows the whole home budget instead of the open list. */
-  const [reportsHome, setReportsHome] = useState(false);
-  const [exportTheme, setExportTheme] = useState<ExportThemeKey>('emerald');
-  const [showExportIndex, setShowExportIndex] = useState<boolean>(true);
-  const [showExportDates, setShowExportDates] = useState<boolean>(false);
+  const [reportsHome, setReportsHome] = useState(true);
+  const [exportTheme, setExportTheme] = useState<ReportThemeKey>('emerald');
 
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
   /** The home budget decides it, so Settings leaves it out. */
@@ -478,7 +333,6 @@ export default function HomeKartApp() {
 
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [copiedFormat, setCopiedFormat] = useState<'text' | 'csv' | null>(null);
 
   const [trendMonths, setTrendMonths] = useState<TrendMonthData[]>([]);
   /** Amee's total for the month shown, or null when it isn't known. */
@@ -513,7 +367,6 @@ export default function HomeKartApp() {
     setEntries(next);
   };
   const lastBudgetRef = useRef<number>(0);
-  const exportCardRef = useRef<HTMLDivElement>(null);
   const budgetInputRef = useRef<HTMLInputElement>(null);
   const pasteTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -632,6 +485,8 @@ export default function HomeKartApp() {
         }
         if (link.shop) selectShoppingList(startEnv, link.shop);
         setTab(link.tab);
+        // A link to a report is for that list.
+        if (link.tab === 'export') setReportsHome(false);
         // Bills are part of the budget view for those who see that.
         if (link.view) setHomeView(link.view);
         if (link.month) setMonthKey(link.month);
@@ -651,8 +506,8 @@ export default function HomeKartApp() {
       setAutoHideBinIcon(localStorage.getItem('homekart_autohide_bin') === 'true');
       const kept = JSON.parse(localStorage.getItem('homekart_kept_in_month') ?? '[]');
       if (Array.isArray(kept)) setKeptInMonth(kept);
-      const savedTheme = localStorage.getItem('homekart_export_theme') as ExportThemeKey | null;
-      if (savedTheme && EXPORT_THEMES[savedTheme]) {
+      const savedTheme = localStorage.getItem('homekart_export_theme') as ReportThemeKey | null;
+      if (savedTheme && REPORT_THEMES[savedTheme]) {
         setExportTheme(savedTheme);
       }
     } catch {
@@ -691,7 +546,7 @@ export default function HomeKartApp() {
     return () => window.removeEventListener('online', retry);
   }, [access, envKey, checkAccess]);
 
-  const handleSelectTheme = (themeKey: ExportThemeKey) => {
+  const handleSelectTheme = (themeKey: ReportThemeKey) => {
     setExportTheme(themeKey);
     try {
       localStorage.setItem('homekart_export_theme', themeKey);
@@ -936,47 +791,6 @@ export default function HomeKartApp() {
     return entries.find(
       (e) => normalizeItemText(e.items) === normItems && Number(e.amount) === Number(amount)
     );
-  };
-
-  const showsHomeReport = reportsHome && me !== null && canSeeHome(me.role);
-  const { report: homeReport, failed: homeReportFailed } = useHomeReport({
-    open: showsHomeReport && tab === 'export',
-    monthKey,
-    withBills: me !== null && me.bills !== 'none',
-    refreshCount: homeRefresh,
-    apiFetch,
-    formatMonth: formatMonthLabel,
-  });
-  const canExport = showsHomeReport ? homeReport !== null : entries.length > 0;
-
-  const handleCopyExport = async (format: 'text' | 'csv') => {
-    if (showsHomeReport && !homeReport) return;
-    const content =
-      showsHomeReport && homeReport
-        ? format === 'csv'
-          ? reportAsCsv(homeReport, monthKey)
-          : reportAsText(homeReport, formatMonthLabel(monthKey))
-        : format === 'csv'
-        ? [
-            'Index,Items,Amount,Month',
-            ...entries.map(
-              (e, idx) =>
-                `${idx + 1},"${e.items.replace(/"/g, '""')}",${Number(e.amount)},${e.month_key}`
-            ),
-          ].join('\n')
-        : [
-            `HOMEKART — ${formatMonthLabel(monthKey)}`,
-            ...entries.map((e, idx) => `${idx + 1}. ${e.items} — ${e.amount.toLocaleString()}`),
-            `Total: ${totalAmount.toLocaleString()}`,
-          ].join('\n');
-
-    try {
-      await navigator.clipboard.writeText(content);
-      setCopiedFormat(format);
-      setTimeout(() => setCopiedFormat(null), 2000);
-    } catch {
-      setErrorBanner('Could not copy to clipboard.');
-    }
   };
 
   const fetchEntries = useCallback(async () => {
@@ -1768,40 +1582,6 @@ export default function HomeKartApp() {
     }
   };
 
-  const handleShareOrDownloadImage = async () => {
-    if (!exportCardRef.current) return;
-    setIsExporting(true);
-
-    try {
-      const dataUrl = await toPng(exportCardRef.current, {
-        pixelRatio: 3,
-      });
-
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
-      const reportName = showsHomeReport ? 'Home' : ui.name;
-      const fileName = `HomeKart-${reportName}-${monthKey}.png`;
-      const file = new File([blob], fileName, { type: 'image/png' });
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: `HomeKart (${reportName}) — ${formatMonthLabel(monthKey)}`,
-        });
-      } else {
-        const link = document.createElement('a');
-        link.download = fileName;
-        link.href = dataUrl;
-        link.click();
-      }
-    } catch (err) {
-      console.error('Export failed:', err);
-      setErrorBanner('Could not generate export image.');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
   const budgetPercent =
     monthlyBudget > 0
       ? Math.min(100, Math.round((totalAmount / monthlyBudget) * 100))
@@ -1826,7 +1606,6 @@ export default function HomeKartApp() {
   const avgPerTrip =
     entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
 
-  const t = EXPORT_THEMES[exportTheme];
   const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
   const ui = { name: currentList.name, ...THEMES[currentList.color] };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
@@ -1941,6 +1720,7 @@ export default function HomeKartApp() {
         setShopOpened((count) => count + 1);
       }
       setTab(link.tab);
+      if (link.tab === 'export') setReportsHome(false);
       if (link.tab === 'home') {
         setHomeView(link.view ?? 'list');
         setMonthKey(link.month ?? getMaldivesMonthKey());
@@ -2126,7 +1906,7 @@ export default function HomeKartApp() {
     return (
       <PracticeMode
         who={me.name}
-        theme={t}
+        themeKey={exportTheme}
         formatMonth={formatMonthLabel}
         apiFetch={apiFetch}
         onClose={() => setPracticing(false)}
@@ -3051,182 +2831,29 @@ entryGroups.map((group) => (
       )}
 
       {tab === 'export' && (
-        <main className="flex-1 px-2.5 sm:px-3 pt-3 pc:grid pc:grid-cols-[22rem_minmax(0,1fr)] pc:items-start pc:gap-6">
-          <div>
-          {seesHome && (
-            <div
-              role="group"
-              aria-label="Report on"
-              className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-ui-200 p-1"
-            >
-              {[false, true].map((home) => (
-                <button
-                  key={String(home)}
-                  type="button"
-                  aria-pressed={home === reportsHome}
-                  onClick={() => setReportsHome(home)}
-                  className={`truncate rounded-lg px-2 py-1.5 text-xs font-semibold ${
-                    home === reportsHome ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
-                  }`}
-                >
-                  {home ? 'Whole Home' : `${ui.name}’s List`}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="grid grid-cols-4 gap-1.5 bg-ui-200/80 p-1 rounded-xl mb-3">
-            {(Object.keys(EXPORT_THEMES) as ExportThemeKey[]).map((key) => {
-              const item = EXPORT_THEMES[key];
-              const active = exportTheme === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => handleSelectTheme(key)}
-                  className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition ${
-                    active
-                      ? 'bg-ui-0 text-ui-900 shadow-sm'
-                      : 'text-ui-600 hover:text-ui-900'
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
-                  <span className="truncate">{item.name}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className={`grid ${showsHomeReport ? 'grid-cols-2' : 'grid-cols-4'} gap-1.5 mb-2.5`}>
-            {!showsHomeReport && (
-            <>
-            <button
-              type="button"
-              onClick={() => setShowExportIndex((prev) => !prev)}
-              className={`py-2 px-1 rounded-lg text-[11px] whitespace-nowrap font-semibold border transition ${
-                showExportIndex
-                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-600 dark:border-slate-600'
-                  : 'bg-ui-0 text-ui-600 border-ui-300 hover:bg-ui-50'
-              }`}
-            >
-              Row # {showExportIndex ? 'On' : 'Off'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowExportDates((prev) => !prev)}
-              className={`py-2 px-1 rounded-lg text-[11px] whitespace-nowrap font-semibold border transition ${
-                showExportDates
-                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-600 dark:border-slate-600'
-                  : 'bg-ui-0 text-ui-600 border-ui-300 hover:bg-ui-50'
-              }`}
-            >
-              Dates {showExportDates ? 'On' : 'Off'}
-            </button>
-            </>
-            )}
-            <button
-              type="button"
-              onClick={() => handleCopyExport('text')}
-              disabled={!canExport}
-              className="py-2 px-1 rounded-lg bg-ui-0 border border-ui-300 disabled:opacity-40 text-[11px] whitespace-nowrap font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1"
-            >
-              <Copy className="shrink-0 w-3 h-3" />
-              {copiedFormat === 'text' ? 'Copied' : 'Copy Text'}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleCopyExport('csv')}
-              disabled={!canExport}
-              className="py-2 px-1 rounded-lg bg-ui-0 border border-ui-300 disabled:opacity-40 text-[11px] whitespace-nowrap font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1"
-            >
-              <Copy className="shrink-0 w-3 h-3" />
-              {copiedFormat === 'csv' ? 'Copied' : 'Copy CSV'}
-            </button>
-          </div>
-
-          <button
-            onClick={handleShareOrDownloadImage}
-            disabled={isExporting || !canExport}
-            className={`w-full mb-3.5 ${ui.btnPrimary} disabled:bg-ui-300 font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition`}
-          >
-            <Share className="w-4 h-4" />
-            {isExporting ? 'Generating Image...' : wide ? 'Save Image' : 'Save to iPhone Photos / Share'}
-          </button>
-
-          </div>
-
-          {showsHomeReport && !homeReport ? (
-            <p
-              role={homeReportFailed ? 'alert' : undefined}
-              className="py-8 text-center text-xs text-ui-500"
-            >
-              {homeReportFailed ? 'Could not load the report. Check your connection.' : 'Loading...'}
-            </p>
-          ) : (
-          /* Kept narrow on a PC, so the picture still reads well on a phone. */
-          <div
-            ref={exportCardRef}
-            className={`w-full pc:max-w-md rounded-2xl overflow-hidden ${t.outerCanvas}`}
-          >
-            <div className={t.card}>
-              <div className={t.banner}>
-                <div className={t.brand}>HOMEKART</div>
-                <div className={`${t.month} uppercase tracking-wide`}>
-                  {showsHomeReport && 'Home, '}
-                  {formatMonthLabel(monthKey)}
-                </div>
-              </div>
-
-              {showsHomeReport && homeReport ? (
-                <HomeReportTable report={homeReport} theme={t} />
-              ) : (
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className={t.theadRow}>
-                    {showExportIndex && <th className={t.thIndex}>#</th>}
-                    <th className={t.thItems}>Items</th>
-                    <th className={t.thAmount}>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map((entry, index) => {
-                    const shortDt = showExportDates ? formatEntryDate(entry.entry_date) : null;
-                    return (
-                      <tr
-                        key={entry.id}
-                        className={index % 2 === 0 ? t.trEven : t.trOdd}
-                      >
-                        {showExportIndex && <td className={t.tdIndex}>{index + 1}</td>}
-                        <td className={t.tdItems}>
-                          {entry.items}
-                          {shortDt && (
-                            <span className="ml-1.5 text-[10px] font-normal opacity-60">
-                              {shortDt}
-                            </span>
-                          )}
-                        </td>
-                        <td className={`${t.tdAmount} whitespace-nowrap`}>
-                          {entry.amount.toLocaleString()}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className={t.tfootRow}>
-                    <td colSpan={showExportIndex ? 2 : 1} className={t.tfootLabel}>
-                      Total
-                    </td>
-                    <td className={`${t.tfootAmount} whitespace-nowrap`}>
-                      {totalAmount.toLocaleString()}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-              )}
-            </div>
-          </div>
-          )}
-        </main>
+        <ReportTab
+          home={reportsHome}
+          onPickHome={setReportsHome}
+          seesHome={seesHome}
+          seesBills={seesBills}
+          listName={ui.name}
+          listLabel={me?.id === envKey ? 'My List' : `${ui.name}’s List`}
+          envKey={envKey}
+          monthKey={monthKey}
+          currentMonth={getMaldivesMonthKey()}
+          entries={entries}
+          budget={monthlyBudget}
+          forGroceries={budgetManaged}
+          refreshCount={homeRefresh}
+          apiFetch={apiFetch}
+          formatMonth={formatMonthLabel}
+          formatDate={formatEntryDate}
+          themeKey={exportTheme}
+          onSelectTheme={handleSelectTheme}
+          ui={ui}
+          wide={wide}
+          onError={setErrorBanner}
+        />
       )}
 
       </div>
@@ -3302,7 +2929,7 @@ entryGroups.map((group) => (
             setShowTrashModal(true);
           }}
           exportTheme={exportTheme}
-          exportThemes={EXPORT_THEMES}
+          exportThemes={REPORT_THEMES}
           onSelectTheme={handleSelectTheme}
           push={push}
           homePush={me?.home_list ? homePush : null}

@@ -1,14 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import type { YearMonth } from '@/lib/people-types';
-
-interface YearData {
-  year: string;
-  current: string;
-  starts: string;
-  months: YearMonth[];
-}
+import type { YearData } from '@/lib/people-types';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const sum = (values: number[]) => round(values.reduce((total, value) => total + value, 0));

@@ -1,4 +1,4 @@
-import { inHome, settledWith } from '@/lib/home-rules';
+import { inHome, monthAfter, settledWith } from '@/lib/home-rules';
 import { claimValue } from '@/lib/budget';
 import { findHolder } from '@/lib/home-money';
 import { readMonthResult } from '@/lib/home-month';
@@ -13,10 +13,6 @@ const REMIND_UNTIL_DAY = 9;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const money = (amount: number) => amount.toLocaleString('en-US');
-const monthAfter = (month: string) => {
-  const [year, number] = month.split('-').map(Number);
-  return new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7);
-};
 const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 

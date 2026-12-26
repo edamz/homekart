@@ -9,8 +9,7 @@ import {
   resolveBills,
   resolvePlan,
   settleHow,
-  totalPaid,
-  yearMonth,
+  yearTotals,
   type BillsMonth,
   type HomeMember,
   type HomePlan,
@@ -165,13 +164,14 @@ export function startPractice(
         year: START.slice(0, 4),
         current,
         starts: START,
-        months: PRACTICE_MONTHS.filter((key) => key <= current).map((key) =>
-          yearMonth(
-            key,
-            planFor(key),
-            Object.values(spent[key] ?? {}).reduce((sum, amount) => sum + amount, 0),
-            totalPaid(resolveBills(bills, key))
-          )
+        ...yearTotals(
+          PRACTICE_MONTHS.filter((key) => key <= current).map((key) => ({
+            month: key,
+            plan: planFor(key),
+            bills: resolveBills(bills, key),
+            spent: spent[key] ?? {},
+          })),
+          people
         ),
       };
     }

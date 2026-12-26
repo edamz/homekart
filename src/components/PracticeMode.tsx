@@ -4,8 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import HomeBills from '@/components/HomeBills';
 import HomeDashboard from '@/components/HomeDashboard';
-import HomeReportTable, { type ReportTheme } from '@/components/HomeReportTable';
 import HomeYear from '@/components/HomeYear';
+import ReportCard from '@/components/ReportCard';
 import { fieldClass } from '@/components/SignIn';
 import type { HomeMember } from '@/lib/home-rules';
 import {
@@ -16,11 +16,14 @@ import {
   type Practice,
   type PracticeExample,
 } from '@/lib/practice';
+import type { ReportOptions } from '@/lib/report';
+import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import { NAME_PILLS } from '@/lib/themes';
 import { useHomeReport } from '@/lib/use-home-report';
 
 const VIEWS = { budget: 'Budget', report: 'Report', year: 'Year' } as const;
 type View = keyof typeof VIEWS;
+const REPORT_OPTIONS: ReportOptions = { dates: true, numbers: false, bills: true };
 const EXAMPLES = Object.keys(PRACTICE_EXAMPLES) as PracticeExample[];
 
 function Choices<T extends string>({
@@ -63,13 +66,14 @@ function Choices<T extends string>({
  */
 export default function PracticeMode({
   who,
-  theme,
+  themeKey,
   formatMonth,
   apiFetch,
   onClose,
 }: {
   who: string;
-  theme: ReportTheme & { card: string; outerCanvas: string };
+  /** The style reports are shown in. */
+  themeKey: ReportThemeKey;
   formatMonth: (monthKey: string) => string;
   /** Only to read who is in the home budget. */
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
@@ -132,8 +136,10 @@ export default function PracticeMode({
   );
   const { report } = useHomeReport({
     open: practice !== null && view === 'report',
+    period: 'month',
     monthKey: month,
     withBills: true,
+    options: REPORT_OPTIONS,
     refreshCount: refresh,
     apiFetch: practiceFetch,
     formatMonth,
@@ -302,11 +308,9 @@ export default function PracticeMode({
             <main className="px-3 pt-3">
               {report ? (
                 <div
-                  className={`w-full overflow-hidden rounded-2xl pc:max-w-md ${theme.outerCanvas}`}
+                  className={`w-full overflow-hidden rounded-2xl pc:max-w-md ${REPORT_THEMES[themeKey].outerCanvas}`}
                 >
-                  <div className={theme.card}>
-                    <HomeReportTable report={report} theme={theme} />
-                  </div>
+                  <ReportCard report={report} theme={REPORT_THEMES[themeKey]} />
                 </div>
               ) : (
                 <p className="py-8 text-center text-xs text-ui-500">Loading...</p>
