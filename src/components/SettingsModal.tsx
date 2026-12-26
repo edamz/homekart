@@ -6,7 +6,7 @@ import AccountSection from '@/components/AccountSection';
 import BackupSection from '@/components/BackupSection';
 import ThemePicker from '@/components/ThemePicker';
 import type { ReportThemeKey } from '@/lib/report-themes';
-import type { EnvKey, Me, OpenList, PersonColor } from '@/lib/people-types';
+import type { AppTheme, EnvKey, Me, OpenList } from '@/lib/people-types';
 
 interface PushSetting {
   supported: boolean;
@@ -56,7 +56,7 @@ interface SettingsModalProps {
   /** Who is signed in, or null while personal sign-ins are off. */
   me: Me | null;
   lists: OpenList[];
-  onSelectAppTheme: (theme: PersonColor) => void;
+  onSelectAppTheme: (theme: AppTheme | null) => void;
   onOpenPeople: () => void;
   /** For admins, to try the home budget with made-up figures. */
   onPractice: () => void;
