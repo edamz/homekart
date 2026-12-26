@@ -45,6 +45,7 @@ import HomeList from '@/components/HomeList';
 import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
 import HomeYear from '@/components/HomeYear';
+import SeparateBudget from '@/components/SeparateBudget';
 import PeopleModal from '@/components/PeopleModal';
 import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
 import { budgetPacing } from '@/lib/pacing';
@@ -318,6 +319,7 @@ export default function HomeKartApp() {
   const [loading, setLoading] = useState(true);
   /** Whose entries, and for which month, are in `entries`. */
   const [loadedFor, setLoadedFor] = useState('');
+  const [budgetLoadedFor, setBudgetLoadedFor] = useState('');
   const [autoHideBinIcon, setAutoHideBinIcon] = useState(false);
   /** Showing the saved copy while access is checked. */
   const [showingSaved, setShowingSaved] = useState(false);
@@ -496,9 +498,18 @@ export default function HomeKartApp() {
         window.location.pathname === '/buy' ? '?tab=shop' : window.location.search
       );
       if (link) {
-        if (link.env) {
-          startEnv = link.env;
-          setEnvKey(link.env);
+        // A link to the home budget leaves any separate budget that was open.
+        const isSeparate = (id: string) =>
+          Array.isArray(savedLists) &&
+          savedLists.some((list: OpenList) => list.id === id && list.budget_of);
+        const own: OpenList | undefined =
+          link.tab === 'home' && isSeparate(startEnv)
+            ? savedLists.find((list: OpenList) => list.own && !list.budget_of)
+            : undefined;
+        const target = link.env ?? own?.id;
+        if (target) {
+          startEnv = target;
+          setEnvKey(target);
         }
         if (link.shop) selectShoppingList(startEnv, link.shop);
         setTab(link.tab);
@@ -617,6 +628,7 @@ export default function HomeKartApp() {
       }
       if (res.ok) {
         setBudgetManaged(json.budget_managed === true);
+        setBudgetLoadedFor(`${envKey}:${monthKey}`);
         setWaitingMonth(json.budget_waiting === true ? monthKey : null);
       }
       if (res.ok && typeof json.monthly_budget === 'number') {
@@ -1639,10 +1651,30 @@ export default function HomeKartApp() {
       // Ignore storage errors
     }
   };
+  const saveSeparateBudget = async (amount: number): Promise<string | null> => {
+    try {
+      const res = await apiFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ env_key: envKey, monthly_budget: amount }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => null);
+        return json?.error || 'Could not save the budget.';
+      }
+      lastBudgetRef.current = amount;
+      setMonthlyBudget(amount);
+      return null;
+    } catch {
+      return 'Could not save the budget. Check your connection.';
+    }
+  };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
-  const seesHome = me !== null && canSeeHome(me.role);
-  const seesBills = me !== null && me.bills !== 'none';
-  const seesList = me?.home_list === true;
+  /** A separate budget is open. Nothing about the home budget belongs with it. */
+  const inSeparate = me !== null && currentList.budget_of !== undefined;
+  const seesHome = me !== null && canSeeHome(me.role) && !inSeparate;
+  const seesBills = me !== null && me.bills !== 'none' && !inSeparate;
+  const seesList = me?.home_list === true && !inSeparate;
   const homeViews: HomeView[] = [
     ...(seesHome ? (['budget'] as const) : seesBills ? (['bills'] as const) : []),
     ...(seesList ? (['list'] as const) : []),
@@ -1650,10 +1682,10 @@ export default function HomeKartApp() {
   const shownView = homeViews.find((view) => view === homeView) ?? homeViews[0];
   // Someone allowed only the bills gets a tab with just those.
   const onlyBills = seesBills && !seesHome && !seesList;
-  const showHomeTab = homeViews.length > 0;
+  const showHomeTab = homeViews.length > 0 || inSeparate;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
-  const homeTabName = showHomeTab ? (seesHome ? 'Budget' : onlyBills ? 'Bill Pay' : 'Home') : null;
+  const homeTabName = showHomeTab ? (seesHome || inSeparate ? 'Budget' : onlyBills ? 'Bill Pay' : 'Home') : null;
   /** Until the sign-in is checked, the tab this phone had last time keeps its place. */
   const homeTabShown = access === 'checking' && me === null ? savedHomeTab : homeTabName;
   const homeOpening = access === 'checking' && tab === 'home' && !showHomeTab;
@@ -1758,7 +1790,8 @@ export default function HomeKartApp() {
         setHomeRefresh((count) => count + 1);
       }
       if (link.month) setMonthKey(link.month);
-      if (access === 'ready' && link.env) handleSwitchEnv(link.env);
+      const target = link.env ?? (link.tab === 'home' && inSeparate ? me?.id : undefined);
+      if (access === 'ready' && target) handleSwitchEnv(target);
     };
   });
   useEffect(() => {
@@ -2600,6 +2633,25 @@ entryGroups.map((group) => (
       {homeOpening && (
         <main className="flex-1 px-3 pt-3">
           <p className="py-8 text-center text-sm text-ui-500">Loading...</p>
+        </main>
+      )}
+      {onHome && inSeparate && (
+        <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">
+          <SeparateBudget
+            key={envKey}
+            name={currentList.name}
+            owner={currentList.own ? null : (currentList.budget_of ?? null)}
+            monthLabel={formatMonthLabel(monthKey)}
+            budget={monthlyBudget}
+            spent={totalAmount}
+            pacing={pacing}
+            loading={
+              loadedFor !== `${envKey}:${monthKey}` || budgetLoadedFor !== `${envKey}:${monthKey}`
+            }
+            canEdit={canAdd}
+            ui={ui}
+            onSave={saveSeparateBudget}
+          />
         </main>
       )}
       {onHome && homeViews.length > 1 && (
