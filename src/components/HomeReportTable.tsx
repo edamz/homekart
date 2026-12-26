@@ -2,7 +2,7 @@ import React from 'react';
 import type { HomeReport } from '@/lib/home-report';
 
 /** The classes of the report's colour theme, shared with the list report. */
-type ReportTheme = Record<
+export type ReportTheme = Record<
   | 'theadRow'
   | 'thItems'
   | 'thAmount'

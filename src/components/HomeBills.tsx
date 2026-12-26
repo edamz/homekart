@@ -60,6 +60,8 @@ interface HomeBillsProps {
   /** What is collected less what is given out. Null for those who can't open Home. */
   leftForBills: number | null;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
+  /** Only practice mode sets this. */
+  today?: string;
   /** After a change, so the home total is right too. */
   onChanged: () => void;
 }
@@ -80,6 +82,7 @@ export default function HomeBills({
   leftForBills,
   apiFetch,
   onChanged,
+  today = getMaldivesDateKey(),
 }: HomeBillsProps) {
   const [data, setData] = useState<BillsData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -179,7 +182,6 @@ export default function HomeBills({
   const bills = current?.bills ?? [];
   const canPay = current?.access === 'pay' || current?.access === 'manage';
   const canManage = current?.access === 'manage';
-  const today = getMaldivesDateKey();
   const isLate = (bill: Bill) => isOverdue(monthKey, bill, today);
   const paidCount = bills.filter((bill) => bill.paid).length;
   const total = round(bills.reduce((sum, other) => sum + billCost(other), 0));

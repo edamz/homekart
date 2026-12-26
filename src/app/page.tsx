@@ -56,6 +56,7 @@ import { canSeeHome, HOME_PUSH, type EnvKey, type Me, type OpenList } from '@/li
 import { THEMES } from '@/lib/themes';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
+import PracticeMode from '@/components/PracticeMode';
 import SettingsModal from '@/components/SettingsModal';
 import TrashModal from '@/components/TrashModal';
 import PasteModal from '@/components/PasteModal';
@@ -452,6 +453,7 @@ export default function HomeKartApp() {
   /** The home plan decides it, so Settings only shows it. */
   const [budgetManaged, setBudgetManaged] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [practicing, setPracticing] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -2098,6 +2100,18 @@ export default function HomeKartApp() {
     );
   }
 
+  if (practicing && access === 'ready' && me?.role === 'admin') {
+    return (
+      <PracticeMode
+        who={me.name}
+        theme={t}
+        formatMonth={formatMonthLabel}
+        apiFetch={apiFetch}
+        onClose={() => setPracticing(false)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-ui-50 pb-24 shadow-xl pc:max-w-none pc:grid pc:grid-cols-[20rem_minmax(0,1fr)] pc:items-start pc:pb-0 pc:shadow-none">
       {/* Across the top on a phone, down the side on a PC. */}
@@ -3223,6 +3237,10 @@ entryGroups.map((group) => (
           onOpenPeople={() => {
             setShowSettingsModal(false);
             setShowPeople(true);
+          }}
+          onPractice={() => {
+            setShowSettingsModal(false);
+            setPracticing(true);
           }}
           onChangeCode={() => {
             setShowSettingsModal(false);

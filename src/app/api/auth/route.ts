@@ -1,3 +1,4 @@
+import { inHome } from '@/lib/home-rules';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   claimAttempt,
@@ -20,7 +21,6 @@ import {
 } from '@/lib/access';
 import { billsAccess } from '@/lib/bills';
 import { readHomeListSince } from '@/lib/home-list';
-import { inHome } from '@/lib/home-plan';
 import { canOpen, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
 import { HOME_PUSH, type OpenList } from '@/lib/people-types';
 import { removeSubscription } from '@/lib/push';
