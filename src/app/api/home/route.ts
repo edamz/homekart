@@ -39,7 +39,8 @@ export async function GET(req: NextRequest) {
         { status: 403 }
       );
     }
-    const people = (await getPeople(req)).filter(inHome);
+    const everyone = await getPeople(req);
+    const people = everyone.filter(inHome);
     const ids = people.map((person) => person.id);
     const supabase = getSupabaseAdmin();
     const [rows, plan, { bills }, last] = await Promise.all([
@@ -76,7 +77,10 @@ export async function GET(req: NextRequest) {
       bills,
       last,
     });
-    return NextResponse.json(data);
+    const separate = everyone
+      .filter((person) => person.active && !inHome(person))
+      .map((person) => person.name);
+    return NextResponse.json({ ...data, separate });
   } catch (err) {
     console.error('Loading Home failed', err);
     return NextResponse.json({ error: 'Could not load Home.' }, { status: 500 });

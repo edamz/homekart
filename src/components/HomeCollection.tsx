@@ -31,6 +31,8 @@ interface DraftProps {
 export interface HomeCollectionProps {
   /** Each person in the home budget. A person's own share has their id. */
   people: Array<{ id: EnvKey; name: string; color: PersonColor; active: boolean }>;
+  /** Names of the people in the app who are kept out of the home budget. */
+  separate: string[];
   /** What the month is expected to cost, once that is entered. */
   estimate: number | null;
   shares: HomeShare[];
@@ -248,6 +250,7 @@ function Estimate({
 /** What each person contributes, keeps for groceries and sends on. */
 function Contributions({
   people,
+  separate,
   estimate,
   shares,
   gives,
@@ -260,7 +263,7 @@ function Contributions({
   onChange,
   onDraft,
 }: HomeCollectionProps & DraftProps) {
-  /** Who is being changed or added, by id, or 'new' for someone not in the app. */
+  /** Who is being changed or added, by id, 'pick' to choose who, or 'new' for someone not in the app. */
   const [form, setForm] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -305,6 +308,15 @@ function Contributions({
   const unlisted = people.filter(
     (person) => person.active && !rows.some((row) => row.id === person.id)
   );
+  /** Everyone in the home budget, with why someone can't be added. */
+  const choices = people.map((person) => ({
+    person,
+    state: rows.some((row) => row.id === person.id)
+      ? 'Added'
+      : person.active
+        ? 'add'
+        : 'Turned Off',
+  }));
   const adding = unlisted.find((person) => person.id === form);
   const gap = estimate === null ? 0 : round(estimate - money.contributed);
 
@@ -324,7 +336,8 @@ function Contributions({
     if (form && isPerson(form)) return save({ action: 'member', id: form, amount, keep });
     return save({ action: 'share', ...(form && form !== 'new' ? { id: form } : {}), name, amount });
   };
-  const hasDraft = form !== null && (form !== 'new' || Boolean(name.trim() || amount));
+  const hasDraft =
+    form !== null && form !== 'pick' && (form !== 'new' || Boolean(name.trim() || amount));
   useEffect(() => onDraft('contribution', hasDraft ? saveForm : null));
 
   /** Someone who isn't in the app has no groceries to keep money for. */
@@ -350,7 +363,7 @@ function Contributions({
                 type="text"
                 maxLength={30}
                 autoComplete="off"
-                autoFocus={!id && unlisted.length === 0}
+                autoFocus={!id}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className={`mt-1 ${fieldClass}`}
@@ -565,25 +578,73 @@ function Contributions({
       </ul>
       {canEdit && (
         <div className="px-4 pb-3">
-          {form === 'new' ? (
-            <>
-              {unlisted.length > 0 && (
-                <div className="pb-1 flex flex-wrap items-center gap-2">
-                  {unlisted.map((person) => (
-                    <button
-                      key={person.id}
-                      type="button"
-                      aria-label={`Add ${person.name}`}
-                      onClick={() => openForm(person)}
-                      className={`h-8 max-w-full rounded-full px-3 text-[13px] font-semibold flex items-center gap-1 ${NAME_PILLS[person.color]}`}
+          {form === 'pick' ? (
+            <div className="pt-1 pb-1" role="group" aria-label="Add Someone">
+              <p className="text-xs font-semibold text-ui-700">People in the App</p>
+              <ul className="mt-1 divide-y divide-ui-100">
+                {choices.map(({ person, state }) => {
+                  const pill = (
+                    <span
+                      className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${NAME_PILLS[person.color]}`}
                     >
-                      <Plus className="shrink-0 w-3.5 h-3.5" />
-                      <span className="truncate">{person.name}</span>
-                    </button>
-                  ))}
-                  <span className="text-xs text-ui-500">or someone not in the app:</span>
-                </div>
+                      {person.name}
+                    </span>
+                  );
+                  return (
+                    <li key={person.id}>
+                      {state === 'add' ? (
+                        <button
+                          type="button"
+                          aria-label={`Add ${person.name}`}
+                          onClick={() => openForm(person)}
+                          className="w-full min-h-11 flex items-center justify-between gap-2"
+                        >
+                          {pill}
+                          <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                            <Plus className="w-3.5 h-3.5" />
+                            Add
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="min-h-11 flex items-center justify-between gap-2">
+                          {pill}
+                          <span className="shrink-0 text-xs text-ui-500">{state}</span>
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+                {separate.map((name) => (
+                  <li key={name} className="min-h-11 flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold bg-ui-100 text-ui-700">
+                      {name}
+                    </span>
+                    <span className="shrink-0 text-xs text-ui-500">Separate</span>
+                  </li>
+                ))}
+              </ul>
+              {separate.length > 0 && (
+                <p className="mb-2 text-[11px] text-ui-500">
+                  Separate means kept out of the home budget. An admin can change it to Member in
+                  Settings, under People.
+                </p>
               )}
+              <div className="mt-1 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => openForm(null)}
+                  className={`${smallButton} whitespace-nowrap`}
+                >
+                  Someone Not in the App
+                </button>
+                <button type="button" onClick={() => setForm(null)} className={smallButton}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : form === 'new' ? (
+            <>
+              <p className="pb-1 text-xs font-semibold text-ui-700">Someone Not in the App</p>
               {editForm(null)}
             </>
           ) : adding ? (
@@ -596,7 +657,7 @@ function Contributions({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => openForm(null)}
+                onClick={() => setForm('pick')}
                 className="py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />

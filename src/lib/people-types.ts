@@ -126,6 +126,8 @@ export interface HomeData {
   shares: HomeShare[];
   gives: Record<EnvKey, number>;
   plan_from: string | null;
+  /** People in the app who are kept out of the home budget, by name. */
+  separate?: string[];
   holder: EnvKey | null;
   carry: Carry | null;
   last_month: LastMonth | null;
