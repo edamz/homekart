@@ -7,7 +7,7 @@ import { findHolder } from '@/lib/home-money';
 import { readLastMonth } from '@/lib/home-month';
 import { changePlan, inHome, readPlan } from '@/lib/home-plan';
 import { homeBudgetStart } from '@/lib/month-store';
-import { canSeeHome, type HomePerson } from '@/lib/people-types';
+import { canSeeHome, type HomePerson, type HomeShare } from '@/lib/people-types';
 import {
   fetchAllRows,
   getMaldivesDateKey,
@@ -131,7 +131,10 @@ export async function POST(req: NextRequest) {
     if (body.month < homeBudgetStart()) return fail('The home budget had not started yet.');
     const people = await getPeople(req);
     const { id } = body;
-    const name = String(body.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    const name = String(body.name ?? '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, 30);
     const amount = parseAmount(body.amount);
     if (amount === null) return fail('Enter a valid amount.');
     const newId = crypto.randomUUID();
@@ -143,12 +146,24 @@ export async function POST(req: NextRequest) {
     if (isMember && !member) {
       return fail('That person is not in the home budget.', 404);
     }
+    const isBalance = body.action === 'balance';
+    const extras: Record<string, number> = {};
+    if (isBalance) {
+      for (const [key, raw] of Object.entries(body.extras ?? {})) {
+        const extra = parseAmount(raw);
+        if (extra === null) return fail('Enter a valid amount.');
+        extras[key] = extra;
+      }
+    }
     const last =
-      body.action === 'carry' && body.on === true
+      isBalance || (body.action === 'carry' && body.on === true)
         ? await readLastMonth(body.month, getMaldivesMonthKey(), people)
         : null;
     if (body.action === 'carry' && body.on === true && !last) {
       return fail('There is nothing to bring over from the month before.');
+    }
+    if (isBalance && (!last || last.left >= 0)) {
+      return fail('The month before is not short any more.');
     }
     const problem = await changePlan(body.month, people, (plan) => {
       if (body.action === 'estimate') return { ...plan, estimate: amount > 0 ? amount : undefined };
@@ -158,7 +173,8 @@ export async function POST(req: NextRequest) {
           id: member.id,
           name: member.name,
           amount,
-          paid: (old?.paid ?? false) && amount > (keep ?? 0),
+          paid: (old?.paid ?? false) && amount + (old?.extra ?? 0) > (keep ?? 0),
+          ...(old?.extra ? { extra: old.extra } : {}),
         };
         return {
           ...plan,
@@ -171,8 +187,28 @@ export async function POST(req: NextRequest) {
       if (body.action === 'give') return { ...plan, gives: { ...plan.gives, [id]: amount } };
 
       if (body.action === 'carry') {
-        // Left out of what is stored when undefined.
-        return { ...plan, carry: last ? { from: last.month, amount: last.left } : undefined };
+        if (last) return { ...plan, carry: { from: last.month, amount: last.left } };
+        // Nothing is left to make up, so nobody sends extra. Left out of what is stored when undefined.
+        return {
+          ...plan,
+          carry: undefined,
+          shares: plan.shares.map((share) => ({ ...share, extra: undefined })),
+        };
+      }
+      if (isBalance && last) {
+        const added = people
+          .filter((person) => inHome(person) && extras[person.id] > 0)
+          .filter((person) => !plan.shares.some((share) => share.id === person.id))
+          .map((person) => ({ id: person.id, name: person.name, amount: 0, paid: false }));
+        return {
+          ...plan,
+          carry: { from: last.month, amount: last.left },
+          shares: [...plan.shares, ...added].map((share: HomeShare) => {
+            const extra = extras[share.id] || undefined;
+            // Money marked sent before more was asked for isn't all of it.
+            return { ...share, extra, paid: share.paid && (extra ?? 0) <= (share.extra ?? 0) };
+          }),
+        };
       }
 
       const current = plan.shares.find((share) => share.id === id);
@@ -193,8 +229,8 @@ export async function POST(req: NextRequest) {
       if (body.action !== 'share' && body.action !== 'paid') return 'Nothing to change.';
       const next =
         body.action === 'share'
-          ? { ...current, name, amount, paid: current.paid && amount > 0 }
-          : { ...current, paid: body.paid === true && current.amount > 0 };
+          ? { ...current, name, amount, paid: current.paid && amount + (current.extra ?? 0) > 0 }
+          : { ...current, paid: body.paid === true && current.amount + (current.extra ?? 0) > 0 };
       return { ...plan, shares: plan.shares.map((share) => (share.id === id ? next : share)) };
     });
     if (problem) return fail(problem);

@@ -62,7 +62,8 @@ function describe(key: string, value: unknown, names: Record<string, string>): s
   if (key.startsWith(PLAN)) {
     const { estimate, shares, gives, carry } = value as Plan;
     const paying = shares.map(
-      ({ name, amount, paid }) => `${name} ${money(amount)}${paid ? ' (paid)' : ''}`
+      ({ name, amount, paid, extra }) =>
+        `${name} ${money(amount)}${extra ? ` and ${money(extra)} extra` : ''}${paid ? ' (paid)' : ''}`
     );
     const spending = Object.entries(gives).map(
       ([id, amount]) => `${names[id] ?? 'Someone removed'} ${money(amount)}`
@@ -116,8 +117,15 @@ function parsePlan(value: unknown, idNow: (id: string) => string): Plan | null {
   for (const share of value.shares) {
     if (!isObject(share) || !isText(share.id, 64) || !isText(share.name, 60)) return null;
     if (!isAmount(share.amount)) return null;
-    const { name, amount } = share;
-    shares.push({ id: idNow(share.id), name, amount, paid: share.paid === true });
+    const { name, amount, extra } = share;
+    if (extra !== undefined && !isAmount(extra)) return null;
+    shares.push({
+      id: idNow(share.id),
+      name,
+      amount,
+      paid: share.paid === true,
+      ...(extra ? { extra } : {}),
+    });
   }
   const gives: Record<string, number> = {};
   for (const [id, amount] of Object.entries(value.gives)) {

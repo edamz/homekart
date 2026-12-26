@@ -56,6 +56,8 @@ export interface HomeShare {
   amount: number;
   /** Sent on, less what they keep for groceries. */
   paid: boolean;
+  /** Sent on top, only that month, to make up what the month before was short. */
+  extra?: number;
 }
 
 /** Money left over, or overspent when below 0, added from the month before. */
@@ -70,10 +72,35 @@ export interface LastMonth {
   month: string;
   /** Of the bills and other money. Below 0 when overspent. */
   left: number;
+  /** That month isn't over, so this can still change. */
+  so_far: boolean;
   /** Never marked sent, so not part of `left`. */
   not_sent: number;
   /** What each person had left of their grocery budget. */
   groceries: Record<EnvKey, number>;
+}
+
+/** What a month was expected to cost, and what was spent on entries and bills. */
+export interface YearMonth {
+  month: string;
+  estimate: number;
+  spent: number;
+}
+
+/** Everything the Home dashboard shows for a month. */
+export interface HomeData {
+  month: string;
+  people: HomePerson[];
+  /** The first month of the home budget, when this one is before it. */
+  starts: string | null;
+  estimate: number | null;
+  shares: HomeShare[];
+  gives: Record<EnvKey, number>;
+  plan_from: string | null;
+  holder: EnvKey | null;
+  carry: Carry | null;
+  last_month: LastMonth | null;
+  bills: { total: number; paid: number; overdue: number };
 }
 
 /** A bill paid from the home budget. */

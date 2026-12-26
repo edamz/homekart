@@ -5,6 +5,8 @@ const round = (value: number) => Math.round(value * 100) / 100;
 export interface HomeMoney {
   /** Everything people contribute this month. */
   contributed: number;
+  /** Sent on top to make up what the month before was short. */
+  extra: number;
   /** What people keep of it for groceries. */
   groceries: number;
   /** What is to be sent for bills and other things, and how much has been. */
@@ -42,20 +44,21 @@ export function homeMoney({
   const parts = shares.map((share) => ({
     ...share,
     // Below 0 for someone who keeps more than they contribute, so they get the rest.
-    sends: round(share.amount - (gives[share.id] ?? 0)),
+    sends: round(share.amount + (share.extra ?? 0) - (gives[share.id] ?? 0)),
   }));
-  const extra = Object.keys(gives)
+  const others = Object.keys(gives)
     .filter((id) => !shares.some((share) => share.id === id))
     .map((id) => gives[id]);
   const senders = parts.filter((part) => part.sends > 0);
   const isSent = (part: HomeShare) => part.paid || part.id === holder;
   const toSend = sum(senders.map((part) => part.sends));
   const sent = sum(senders.filter(isSent).map((part) => part.sends));
-  const taken = sum([...parts.map((part) => Math.max(0, -part.sends)), ...extra]);
+  const taken = sum([...parts.map((part) => Math.max(0, -part.sends)), ...others]);
   const spentFromPot = sum(Object.keys(spent).map((id) => ((gives[id] ?? 0) > 0 ? 0 : spent[id])));
   const other = round((carry?.amount ?? 0) - taken - spentFromPot);
   return {
     contributed: sum(shares.map((share) => share.amount)),
+    extra: sum(shares.map((share) => share.extra ?? 0)),
     groceries: sum(Object.values(gives)),
     toSend,
     sent,
