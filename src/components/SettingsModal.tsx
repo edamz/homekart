@@ -4,8 +4,9 @@ import React from 'react';
 import { FlaskConical, X, Lock, Trash2, Users } from 'lucide-react';
 import AccountSection from '@/components/AccountSection';
 import BackupSection from '@/components/BackupSection';
+import ThemePicker from '@/components/ThemePicker';
 import type { ReportThemeKey } from '@/lib/report-themes';
-import type { EnvKey, Me, OpenList } from '@/lib/people-types';
+import type { EnvKey, Me, OpenList, PersonColor } from '@/lib/people-types';
 
 interface PushSetting {
   supported: boolean;
@@ -55,6 +56,7 @@ interface SettingsModalProps {
   /** Who is signed in, or null while personal sign-ins are off. */
   me: Me | null;
   lists: OpenList[];
+  onSelectAppTheme: (theme: PersonColor) => void;
   onOpenPeople: () => void;
   /** For admins, to try the home budget with made-up figures. */
   onPractice: () => void;
@@ -98,6 +100,7 @@ export default function SettingsModal({
   envKey,
   me,
   lists,
+  onSelectAppTheme,
   onOpenPeople,
   onPractice,
   onChangeCode,
@@ -151,16 +154,19 @@ export default function SettingsModal({
         </div>
 
         {me ? (
-          <AccountSection
-            me={me}
-            lists={lists}
-            envKey={envKey}
-            onSwitchEnv={onSwitchEnv}
-            apiFetch={apiFetch}
-            onOpenPeople={onOpenPeople}
-            onChangeCode={onChangeCode}
-            onSignOut={onSignOut}
-          />
+          <>
+            <AccountSection
+              me={me}
+              lists={lists}
+              envKey={envKey}
+              onSwitchEnv={onSwitchEnv}
+              apiFetch={apiFetch}
+              onOpenPeople={onOpenPeople}
+              onChangeCode={onChangeCode}
+              onSignOut={onSignOut}
+            />
+            <ThemePicker value={me.theme} onChange={onSelectAppTheme} apiFetch={apiFetch} />
+          </>
         ) : (
           <div className="pb-2 border-b border-ui-100 space-y-2.5">
             <span className="block text-xs font-bold text-ui-700">

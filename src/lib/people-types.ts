@@ -32,6 +32,8 @@ export interface OpenList {
 }
 
 export interface Me extends OpenList {
+  /** The colours the app has for them. Their name keeps its own. */
+  theme: PersonColor;
   role: Role;
   can_record: boolean;
   /** Beta: may make separate budgets. */

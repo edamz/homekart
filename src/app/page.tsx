@@ -48,7 +48,15 @@ import HomeYear from '@/components/HomeYear';
 import PeopleModal from '@/components/PeopleModal';
 import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
 import { budgetPacing } from '@/lib/pacing';
-import { canSeeHome, HOME_PUSH, type EnvKey, type Me, type OpenList } from '@/lib/people-types';
+import {
+  canSeeHome,
+  COLORS,
+  HOME_PUSH,
+  type EnvKey,
+  type Me,
+  type OpenList,
+  type PersonColor,
+} from '@/lib/people-types';
 import { THEMES } from '@/lib/themes';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
@@ -91,6 +99,8 @@ const HOUSEHOLD_LISTS: OpenList[] = [
 const LISTS_KEY = 'homekart_open_lists';
 /** The name of the tab beside Entries, so it has its place before the sign-in is checked. */
 const HOME_TAB_KEY = 'homekart_open_lists_tab';
+/** The app's colours for whoever was last signed in, so they don't change while opening. */
+const THEME_KEY = 'homekart_open_lists_theme';
 const HOME_TAB_ICONS: Record<string, LucideIcon> = {
   Budget: Wallet,
   'Bill Pay': ReceiptText,
@@ -260,6 +270,7 @@ export default function HomeKartApp() {
   /** Who is signed in, or null while personal sign-ins are off. */
   const [me, setMe] = useState<Me | null>(null);
   const [lists, setLists] = useState<OpenList[]>(HOUSEHOLD_LISTS);
+  const [savedTheme, setSavedTheme] = useState<PersonColor | null>(null);
   const [showPeople, setShowPeople] = useState(false);
   const [showLists, setShowLists] = useState(false);
   const [showChangeCode, setShowChangeCode] = useState(false);
@@ -414,6 +425,7 @@ export default function HomeKartApp() {
           setLists(open);
           try {
             localStorage.setItem(LISTS_KEY, JSON.stringify(open));
+            localStorage.setItem(THEME_KEY, json.me.theme);
           } catch {
             // Ignore storage errors
           }
@@ -427,6 +439,7 @@ export default function HomeKartApp() {
         }
 
         setMe(null);
+        setSavedTheme(null);
         setLists(HOUSEHOLD_LISTS);
         if (!HOUSEHOLD_LISTS.some((list) => list.id === env)) applyEnvSwitch('spouse');
         if (json.app_locked) setAccess('passcode');
@@ -469,6 +482,8 @@ export default function HomeKartApp() {
       const savedLists = JSON.parse(localStorage.getItem(LISTS_KEY) ?? 'null');
       if (Array.isArray(savedLists) && savedLists.length > 0) setLists(savedLists);
       setSavedHomeTab(localStorage.getItem(HOME_TAB_KEY));
+      const theme = localStorage.getItem(THEME_KEY);
+      setSavedTheme(COLORS.find((color) => color === theme) ?? null);
       const savedEnv = localStorage.getItem('homekart_env_key');
       if (savedEnv && LIST_ID.test(savedEnv)) {
         startEnv = savedEnv;
@@ -1607,7 +1622,20 @@ export default function HomeKartApp() {
     entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
 
   const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
-  const ui = { name: currentList.name, ...THEMES[currentList.color] };
+  const ui = {
+    name: currentList.name,
+    ...THEMES[me?.theme ?? savedTheme ?? currentList.color],
+    // Whose list it is keeps their colour, whatever the app's theme.
+    pill: THEMES[currentList.color].pill,
+  };
+  const selectAppTheme = (theme: PersonColor) => {
+    setMe((current) => current && { ...current, theme });
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
   const seesHome = me !== null && canSeeHome(me.role);
   const seesBills = me !== null && me.bills !== 'none';
@@ -2893,6 +2921,7 @@ entryGroups.map((group) => (
           envKey={envKey}
           me={me}
           lists={lists}
+          onSelectAppTheme={selectAppTheme}
           onOpenPeople={() => {
             setShowSettingsModal(false);
             setShowPeople(true);

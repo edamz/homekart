@@ -221,6 +221,12 @@ async function changeSelf(
     );
     return NextResponse.json({ ok: true });
   }
+  if (body.action === 'theme') {
+    const theme = COLORS.find((option) => option === body.theme);
+    if (!theme) return fail('Choose one of the themes.');
+    await updatePerson(me.id, (latest) => ({ ...latest, theme }));
+    return NextResponse.json({ ok: true });
+  }
   if (body.action === 'create_budget' || body.action === 'update_budget') {
     return changeBudget(me, people, body);
   }

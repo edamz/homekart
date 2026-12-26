@@ -22,6 +22,8 @@ export interface Person {
   id: EnvKey;
   name: string;
   color: PersonColor;
+  /** The colours they chose for the app. Without one it is their own colour. */
+  theme?: PersonColor;
   role: Role;
   /** Off means they can look but not change anything. */
   canRecord: boolean;

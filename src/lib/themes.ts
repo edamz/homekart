@@ -118,6 +118,15 @@ export const THEMES = {
   },
 } satisfies Record<PersonColor, Record<string, string>>;
 
+export const THEME_NAMES: Record<PersonColor, string> = {
+  emerald: 'Green',
+  violet: 'Violet',
+  pink: 'Pink',
+  cyan: 'Cyan',
+  orange: 'Orange',
+  blue: 'Blue',
+};
+
 export const DOTS: Record<PersonColor, string> = {
   emerald: 'bg-emerald-500',
   violet: 'bg-violet-500',
