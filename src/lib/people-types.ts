@@ -20,6 +20,19 @@ export type BillsAccess = (typeof BILLS_ACCESS)[number];
 export const COLORS = ['emerald', 'violet', 'pink', 'cyan', 'orange', 'blue'] as const;
 export type PersonColor = (typeof COLORS)[number];
 
+/** What people can choose for how the app looks to them. */
+export const APP_THEMES = [
+  'violet',
+  'mint',
+  'teal',
+  'indigo',
+  'coral',
+  'royal',
+  'slate',
+  'terracotta',
+] as const;
+export type AppTheme = (typeof APP_THEMES)[number];
+
 /** A list this person can open: their own, or one shared with them. */
 export interface OpenList {
   id: EnvKey;
@@ -32,6 +45,8 @@ export interface OpenList {
 }
 
 export interface Me extends OpenList {
+  /** The look they chose for the app, or null for their own colour. */
+  theme: AppTheme | null;
   role: Role;
   can_record: boolean;
   /** Beta: may make separate budgets. */

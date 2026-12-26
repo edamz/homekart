@@ -414,20 +414,22 @@ export default function PeopleModal({
                             />
                           </div>
                         )}
-                        <Switch
-                          on={person.can_record}
-                          label="Can Add and Change"
-                          about="Off means they can only look."
-                          onChange={(on) =>
-                            change({ action: 'update', id: person.id, can_record: on })
-                          }
-                        />
-                        <Switch
-                          on={person.active}
-                          label="Can Sign In"
-                          about="Off signs them out. Their entries are kept."
-                          onChange={(on) => change({ action: 'update', id: person.id, active: on })}
-                        />
+                        <div className="border-t border-ui-200 pt-3 space-y-3">
+                          <Switch
+                            on={person.active}
+                            label="Can Sign In"
+                            about="Off signs them out. Their entries are kept."
+                            onChange={(on) => change({ action: 'update', id: person.id, active: on })}
+                          />
+                          <Switch
+                            on={person.can_record}
+                            label="Can Record and Edit"
+                            about="Off makes the whole app look-only for them."
+                            onChange={(on) =>
+                              change({ action: 'update', id: person.id, can_record: on })
+                            }
+                          />
+                        </div>
                         {resetId === person.id ? (
                           <div className="rounded-xl bg-ui-100 p-3 space-y-2">
                             <p className="text-xs text-ui-700">

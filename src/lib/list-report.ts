@@ -48,6 +48,7 @@ export function listReport({
     sections: [
       {
         title: entries.length === 1 ? '1 Entry' : `${entries.length} Entries`,
+        hideTitle: true,
         rows: entries.map((entry, index) => ({
           label: options.numbers ? `${index + 1}. ${entry.items}` : entry.items,
           note: (options.dates && formatDate(entry.entry_date)) || undefined,

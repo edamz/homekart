@@ -52,6 +52,7 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
       id: person.id,
       name: person.name,
       color: person.color,
+      theme: person.theme ?? null,
       role: person.role,
       can_record: person.canRecord,
       can_create_budgets: person.betaBudgets === true && person.canRecord,

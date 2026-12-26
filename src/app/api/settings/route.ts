@@ -2,7 +2,14 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { resetBudgetAlert } from '@/lib/budget';
 import { readBudget } from '@/lib/home-plan';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
-import { getPeople, requireApp, requireList, grantCookie, hasMineCookie } from '@/lib/access';
+import {
+  getPeople,
+  getPerson,
+  requireApp,
+  requireList,
+  grantCookie,
+  hasMineCookie,
+} from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
 function cleanStaples(raw: unknown): string[] | null {
@@ -97,7 +104,10 @@ export async function POST(req: NextRequest) {
   }
   const changesMineAccess =
     typeof body.is_mine_shared === 'boolean' || typeof body.mine_pin === 'string';
-  const envDenied = await requireList(req, changesMineAccess ? 'mine' : envKey, true);
+  const me = await getPerson(req);
+  // Look-only people can still save their own settings.
+  const isOwn = me?.id === envKey || me?.budgets?.some((budget) => budget.id === envKey) === true;
+  const envDenied = await requireList(req, changesMineAccess ? 'mine' : envKey, !isOwn);
   if (envDenied) return envDenied;
 
   const newPin = typeof body.mine_pin === 'string' ? body.mine_pin.trim() : null;

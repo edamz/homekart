@@ -80,43 +80,57 @@ function Columns({ section, theme: t }: { section: ReportSection; theme: ReportT
   );
 }
 
+/** Small enough for one line beside the app's name, at any card width. */
+function headingSize(period: string, title: string) {
+  const ems = period.length * 0.72 + (title.length + 3) * 0.6;
+  return `clamp(7px, calc((100cqw - 156px) / ${ems.toFixed(2)}), 12px)`;
+}
+
 /** A report as it looks on screen and in the picture. */
 export default function ReportCard({ report, theme: t }: { report: Report; theme: ReportTheme }) {
   const { side, parts = [], of = 0 } = report;
   const spent = parts.reduce((total, part) => total + part.amount, 0);
   const full = Math.max(of, spent, 1);
+  // A long name gets the room of a short month, as in Sep 2027.
+  const period =
+    report.title.length > 12 ? report.period.replace(/^(\w{3})\w*/, '$1') : report.period;
   const legend = parts.filter((part) => part.label);
   return (
     <article
       aria-label={`${report.title}, ${report.period}`}
-      className={`${t.card} ${t.text} text-xs`}
+      className={`${t.card} ${t.text} text-xs [container-type:inline-size]`}
     >
-      <div className={`${t.banner} gap-3`}>
-        <div className={t.brand}>HOMEKART</div>
-        <div className={`${t.month} min-w-0 break-words`}>
-          <span className="uppercase tracking-wide">{report.period}</span> · {report.title}
+      <div className={`flex items-center justify-between gap-3 px-4 py-2 ${t.banner}`}>
+        <div className={`text-sm font-black tracking-widest ${t.brand}`}>HOMEKART</div>
+        <div
+          className={`min-w-0 truncate font-semibold ${t.month}`}
+          style={{ fontSize: headingSize(period, report.title) }}
+        >
+          <span className="uppercase">{period}</span> · {report.title}
         </div>
       </div>
-      <div className="px-4 pt-3 pb-4">
-        <div className="flex justify-between gap-3 tabular-nums">
-          <div>
-            <p className={t.muted}>Total Spent</p>
-            <p className="text-[26px] font-extrabold leading-tight">{figure(report.spent)}</p>
-            {report.spentNote && <p className={t.muted}>{report.spentNote}</p>}
-          </div>
+      <div className="px-4 pt-2 pb-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
+          <p className={t.muted}>
+            Spent{' '}
+            <strong className={`text-xl font-extrabold leading-tight ${t.text}`}>
+              {figure(report.spent)}
+            </strong>
+            {of > 0 && ` of ${figure(of)}`}
+          </p>
           {side && (
-            <div className="text-right">
-              <p className={t.muted}>{side.label}</p>
-              <p
-                className={`text-[26px] font-extrabold leading-tight ${side.tone ? t[side.tone] : ''}`}
+            <p className={`ml-auto ${t.muted}`}>
+              {side.label}{' '}
+              <strong
+                className={`text-xl font-extrabold leading-tight ${side.tone ? t[side.tone] : t.text}`}
               >
                 {figure(side.amount)}
-              </p>
-            </div>
+              </strong>
+            </p>
           )}
         </div>
         {parts.length > 0 && (
-          <div className={`mt-2 flex h-2 gap-0.5 rounded-full overflow-hidden ${t.track}`}>
+          <div className={`mt-1 flex h-2 gap-0.5 rounded-full overflow-hidden ${t.track}`}>
             {parts.map((part) => (
               <span
                 key={part.kind}
@@ -148,8 +162,17 @@ export default function ReportCard({ report, theme: t }: { report: Report; theme
         {report.intro && <p className={`mt-2 ${t.muted}`}>{report.intro}</p>}
 
         {report.sections.map((section) => (
-          <section key={section.title} className={`mt-3 border-t pt-2.5 ${t.line}`}>
-            <h3 className="mb-1 flex items-baseline justify-between gap-3 text-[13px] font-bold">
+          <section
+            key={section.title}
+            className={`border-t ${section.hideTitle ? 'mt-2.5 pt-1' : 'mt-3 pt-2.5'} ${t.line}`}
+          >
+            <h3
+              className={
+                section.hideTitle
+                  ? 'sr-only'
+                  : 'mb-1 flex items-baseline justify-between gap-3 text-[13px] font-bold'
+              }
+            >
               {section.title}
               {section.total !== undefined && (
                 <span

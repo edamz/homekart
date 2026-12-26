@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt, scryptSync } from 'crypto';
-import type { BillsAccess, EnvKey, PersonColor, Role } from '@/lib/people-types';
+import type { BillsAccess, EnvKey, AppTheme, PersonColor, Role } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 // One homekart_settings row per person. With no rows, personal sign-ins are off
@@ -22,6 +22,8 @@ export interface Person {
   id: EnvKey;
   name: string;
   color: PersonColor;
+  /** The colours they chose for the app. Without one it is their own colour. */
+  theme?: AppTheme;
   role: Role;
   /** Off means they can look but not change anything. */
   canRecord: boolean;

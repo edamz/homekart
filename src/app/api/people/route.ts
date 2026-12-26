@@ -23,7 +23,7 @@ import {
   updatePerson,
   type Person,
 } from '@/lib/people';
-import { BILLS_ACCESS, COLORS, ROLES, type BillsAccess, type Role } from '@/lib/people-types';
+import { APP_THEMES, BILLS_ACCESS, COLORS, ROLES, type BillsAccess, type Role } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -219,6 +219,13 @@ async function changeSelf(
             ),
           }
     );
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === 'theme') {
+    // Null goes back to their own colour.
+    const theme = APP_THEMES.find((option) => option === body.theme);
+    if (!theme && body.theme !== null) return fail('Choose one of the themes.');
+    await updatePerson(me.id, (latest) => ({ ...latest, theme }));
     return NextResponse.json({ ok: true });
   }
   if (body.action === 'create_budget' || body.action === 'update_budget') {

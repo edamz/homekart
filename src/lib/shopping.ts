@@ -1,3 +1,4 @@
+import type { StoredItem } from '@/lib/bought';
 import { inHome } from '@/lib/home-rules';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
@@ -61,6 +62,10 @@ export interface HomeShopper {
   me: EnvKey;
   people: Person[];
 }
+
+/** Who is making a change. Until personal sign-ins are on, that is only known by the list. */
+export const shopperId = async (req: NextRequest, envKey: EnvKey): Promise<EnvKey> =>
+  (await getPerson(req))?.id ?? envKey;
 
 /** Null unless the person and the list are both in a home budget of two or more. */
 export function homeShopper(
@@ -173,10 +178,7 @@ export async function readShopping(
  * Changes part of an item without undoing a change the other phone makes at the
  * same moment. Resolves to false if the item is gone.
  */
-export async function patchItem(
-  key: string,
-  change: { text?: string; ticked?: boolean; ticked_by?: EnvKey; list?: string }
-): Promise<boolean> {
+export async function patchItem(key: string, change: Partial<StoredItem>): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const { data, error } = await supabase
@@ -207,7 +209,7 @@ export async function moveItem(
   target: ShoppingListRow,
   text: string
 ): Promise<boolean> {
-  const change = { text, ticked: false, list: target.id };
+  const change = { text, ticked: false, told: false, list: target.id };
   // Items are stored with the list's owner, so a shared list can need a new place.
   const key = itemKeys(target.id === MAIN_LIST ? envKey : target.owner, item.id)[0];
   if (key === item.key) return patchItem(key, change);
@@ -239,7 +241,9 @@ export async function addShoppingItems(
   envKey: EnvKey,
   list: string,
   rawTexts: string[],
-  home: HomeShopper | null
+  home: HomeShopper | null,
+  /** Who is adding, to tell them when someone else buys it. */
+  by: EnvKey
 ): Promise<{ added: string[]; list: ShoppingListRow } | { error: string; status: number }> {
   const texts = rawTexts.map((text) => text.trim().slice(0, 80)).filter(Boolean);
   if (texts.length === 0) return { error: 'Nothing to add.', status: 400 };
@@ -270,7 +274,7 @@ export async function addShoppingItems(
           const time = new Date(now + i).toISOString();
           return {
             key: itemKeys(target.owner, crypto.randomUUID())[0],
-            value: JSON.stringify({ text, added: time, list }),
+            value: JSON.stringify({ text, added: time, list, added_by: by }),
             updated_at: time,
           };
         })

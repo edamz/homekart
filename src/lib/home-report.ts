@@ -233,10 +233,11 @@ export function homeReport({
       ? `The home budget starts in ${monthName(data.starts)} ${data.starts.slice(0, 4)}.`
       : undefined,
     sections: [
-      contributions(data, monthName),
+      // Nothing is contributed before the home budget starts.
+      ...(data.starts ? [] : [contributions(data, monthName)]),
       bought,
       billsPaid(data, options.bills ? bills : null),
-      ended(data.month, next, monthName) ?? withHolder(data, monthName),
+      ...(data.starts ? [] : [ended(data.month, next, monthName) ?? withHolder(data, monthName)]),
     ].filter(
       (section) => section.rows.length > 0 || (section.title === 'Bills Paid' && section.total)
     ),
