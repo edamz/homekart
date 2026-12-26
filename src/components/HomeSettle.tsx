@@ -265,28 +265,29 @@ export default function HomeSettle({
           </>
         )}
         <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onChange({ action: 'settle', how: 'pay' })}
+            className={mainButton}
+          >
+            {left > 0 ? 'Pay it back' : 'Settle'}
+          </button>
           {left > 0 && (
             <button
               type="button"
               disabled={busy}
               onClick={() => onChange({ action: 'settle', how: 'forward' })}
-              className={mainButton}
+              className={otherButton}
             >
               Forward to {month}
             </button>
           )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onChange({ action: 'settle', how: 'pay' })}
-            className={left > 0 ? otherButton : mainButton}
-          >
-            {left > 0 ? 'Pay it back' : 'Settle'}
-          </button>
         </div>
         {left > 0 && (
           <p className="mt-1.5 text-[11px] text-ui-500">
-            Forwarding takes each amount off what that person sends for {month}.
+            Paid back, everyone sends their normal amount for {month}. Forwarded, they send that
+            much less.
           </p>
         )}
       </>
