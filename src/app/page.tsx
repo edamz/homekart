@@ -94,6 +94,13 @@ const HOUSEHOLD_LISTS: OpenList[] = [
   { id: 'spouse', name: 'Amee', color: 'violet' },
 ];
 const LISTS_KEY = 'homekart_open_lists';
+/** The name of the tab beside Entries, so it has its place before the sign-in is checked. */
+const HOME_TAB_KEY = 'homekart_open_lists_tab';
+const HOME_TAB_ICONS: Record<string, LucideIcon> = {
+  Budget: Wallet,
+  'Bill Pay': ReceiptText,
+  Home: House,
+};
 
 /** To Buy is amber for everyone, matching its tab. */
 const SHOP_COLORS = {
@@ -407,6 +414,7 @@ export default function HomeKartApp() {
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<Tab>('log');
+  const [savedHomeTab, setSavedHomeTab] = useState<string | null>(null);
   const [homeRefresh, setHomeRefresh] = useState(0);
   const [homeView, setHomeView] = useState<HomeView>('budget');
   const [homeListNotice, setHomeListNotice] = useState(false);
@@ -607,6 +615,7 @@ export default function HomeKartApp() {
     try {
       const savedLists = JSON.parse(localStorage.getItem(LISTS_KEY) ?? 'null');
       if (Array.isArray(savedLists) && savedLists.length > 0) setLists(savedLists);
+      setSavedHomeTab(localStorage.getItem(HOME_TAB_KEY));
       const savedEnv = localStorage.getItem('homekart_env_key');
       if (savedEnv && LIST_ID.test(savedEnv)) {
         startEnv = savedEnv;
@@ -1834,19 +1843,27 @@ export default function HomeKartApp() {
   const showHomeTab = homeViews.length > 0;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
+  const homeTabName = showHomeTab ? (seesHome ? 'Budget' : onlyBills ? 'Bill Pay' : 'Home') : null;
+  /** Until the sign-in is checked, the tab this phone had last time keeps its place. */
+  const homeTabShown = access === 'checking' && me === null ? savedHomeTab : homeTabName;
+  const homeOpening = access === 'checking' && tab === 'home' && !showHomeTab;
   /** What everyone uses most comes first, then the budget. */
   const mainTabs: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
     { id: 'log', label: 'Entries', Icon: List },
-    ...(showHomeTab
-      ? [
-          seesHome
-            ? { id: 'home' as const, label: 'Budget', Icon: Wallet }
-            : onlyBills
-              ? { id: 'home' as const, label: 'Bill Pay', Icon: ReceiptText }
-              : { id: 'home' as const, label: 'Home', Icon: House },
-        ]
+    ...(homeTabShown && HOME_TAB_ICONS[homeTabShown]
+      ? [{ id: 'home' as const, label: homeTabShown, Icon: HOME_TAB_ICONS[homeTabShown] }]
       : []),
   ];
+  useEffect(() => {
+    if (access !== 'ready') return;
+    setSavedHomeTab(homeTabName);
+    try {
+      if (homeTabName) localStorage.setItem(HOME_TAB_KEY, homeTabName);
+      else localStorage.removeItem(HOME_TAB_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [access, homeTabName]);
   useEffect(() => {
     if (access === 'ready' && tab === 'home' && !showHomeTab) setTab('log');
   }, [access, tab, showHomeTab]);
@@ -2228,7 +2245,7 @@ export default function HomeKartApp() {
             </button>
           </div>
           {/* Home has its own totals, for everyone. */}
-          <div className={`text-right shrink-0 pc:mt-3 pc:text-left ${onHome ? 'hidden' : ''}`}>
+          <div className={`text-right shrink-0 pc:mt-3 pc:text-left ${onHome || homeOpening ? 'hidden' : ''}`}>
             <span className="sr-only">Monthly Total</span>
             <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
               {totalAmount.toLocaleString()}
@@ -2249,12 +2266,12 @@ export default function HomeKartApp() {
           </div>
         </div>
 
-        {waitingMonth === monthKey && !onHome && (
+        {waitingMonth === monthKey && !onHome && !homeOpening && (
           <p className="mt-2.5 pt-2 border-t border-slate-800 text-[11px] text-slate-300">
             {formatMonthLabel(monthKey).split(' ')[0]}&apos;s budget isn&apos;t set yet
           </p>
         )}
-        {monthlyBudget > 0 && !onHome && (
+        {monthlyBudget > 0 && !onHome && !homeOpening && (
           <div className="mt-2.5 pt-2 border-t border-slate-800">
             <div className="flex justify-between text-[11px] mb-1">
               <span className="text-slate-400">
@@ -2769,6 +2786,11 @@ entryGroups.map((group) => (
         </main>
       )}
 
+      {homeOpening && (
+        <main className="flex-1 px-3 pt-3">
+          <p className="py-8 text-center text-sm text-ui-500">Loading...</p>
+        </main>
+      )}
       {onHome && homeViews.length > 1 && (
         <div
           role="group"
