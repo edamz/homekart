@@ -29,6 +29,8 @@ import {
   ChevronsUpDown,
   ShoppingBasket,
   House,
+  Wallet,
+  type LucideIcon,
   ReceiptText,
 } from 'lucide-react';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
@@ -67,8 +69,14 @@ interface Entry {
 type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
 type Tab = 'home' | 'log' | 'shop' | 'trends' | 'export';
 type HomeView = 'budget' | 'bills' | 'list';
+/** What supports the entries and the budget, shown smaller beside them. */
+const SERVICE_TABS: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
+  { id: 'shop', label: 'To Buy', Icon: ShoppingBasket },
+  { id: 'trends', label: 'Trends', Icon: TrendingUp },
+  { id: 'export', label: 'Report', Icon: FileSpreadsheet },
+];
 const HOME_VIEW_NAMES: Record<HomeView, string> = {
-  budget: 'Budget',
+  budget: 'Overview',
   bills: 'Bill Pay',
   list: 'Everyone’s list',
 };
@@ -1771,7 +1779,19 @@ export default function HomeKartApp() {
   const showHomeTab = homeViews.length > 0;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
-  const tabIcon = `w-3.5 h-3.5 ${showHomeTab ? 'max-[379px]:hidden' : ''}`;
+  /** What everyone uses most comes first, then the budget. */
+  const mainTabs: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
+    { id: 'log', label: 'Entries', Icon: List },
+    ...(showHomeTab
+      ? [
+          seesHome
+            ? { id: 'home' as const, label: 'Budget', Icon: Wallet }
+            : onlyBills
+              ? { id: 'home' as const, label: 'Bill Pay', Icon: ReceiptText }
+              : { id: 'home' as const, label: 'Home', Icon: House },
+        ]
+      : []),
+  ];
   useEffect(() => {
     if (access === 'ready' && tab === 'home' && !showHomeTab) setTab('log');
   }, [access, tab, showHomeTab]);
@@ -2201,65 +2221,47 @@ export default function HomeKartApp() {
           </div>
         )}
 
-        <div
-          className={`grid ${showHomeTab ? 'grid-cols-5' : 'grid-cols-4'} gap-1 mt-2.5 bg-slate-800 p-1 rounded-lg pc:mt-6 pc:grid-cols-1 pc:bg-transparent pc:p-0`}
+        <nav
+          aria-label="Main"
+          className="mt-2.5 flex items-stretch gap-1 rounded-xl bg-slate-800 p-1 pc:mt-6 pc:flex-col pc:rounded-none pc:bg-transparent pc:p-0"
         >
-          {showHomeTab && (
+          {mainTabs.map(({ id, label, Icon }) => (
             <button
-              onClick={() => setTab('home')}
-              className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
-                onHome ? ui.tabActive : 'text-slate-300 hover:text-white'
+              key={id}
+              type="button"
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => setTab(id)}
+              className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-2.5 text-sm font-bold rounded-lg whitespace-nowrap transition pc:flex-none pc:justify-start pc:gap-3 pc:px-3 ${
+                tab === id ? ui.tabActive : 'text-slate-200 hover:text-white'
               }`}
             >
-              {onlyBills ? <ReceiptText className={tabIcon} /> : <House className={tabIcon} />}
-              {onlyBills ? 'Bill Pay' : 'Home'}
+              <Icon className="shrink-0 w-4 h-4 max-[379px]:hidden" />
+              {label}
             </button>
-          )}
-          <button
-            onClick={() => setTab('log')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
-              tab === 'log'
-                ? ui.tabActive
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <List className={tabIcon} />
-            Entries
-          </button>
-          <button
-            onClick={() => setTab('shop')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
-              tab === 'shop'
-                ? 'bg-amber-400 text-slate-900 shadow-sm'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <ShoppingBasket className={tabIcon} />
-            To Buy
-          </button>
-          <button
-            onClick={() => setTab('trends')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
-              tab === 'trends'
-                ? ui.tabActive
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <TrendingUp className={tabIcon} />
-            Trends
-          </button>
-          <button
-            onClick={() => setTab('export')}
-            className={`flex items-center justify-center gap-1 py-1.5 text-xs font-semibold rounded-md transition pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm ${
-              tab === 'export'
-                ? ui.tabActive
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <FileSpreadsheet className={tabIcon} />
-            Report
-          </button>
-        </div>
+          ))}
+          <span className="my-1.5 w-px shrink-0 bg-slate-600 pc:hidden" />
+          <span className="hidden pc:block pc:mt-4 pc:mb-1 pc:px-3 text-[11px] font-semibold text-slate-400">
+            Services
+          </span>
+          {SERVICE_TABS.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => setTab(id)}
+              className={`shrink-0 min-w-[2.75rem] flex flex-col items-center justify-center gap-0.5 px-1 py-1 text-[11px] leading-none font-medium rounded-lg whitespace-nowrap transition pc:flex-row pc:justify-start pc:gap-3 pc:px-3 pc:py-2 pc:text-[13px] ${
+                tab !== id
+                  ? 'text-slate-300 hover:text-white'
+                  : id === 'shop'
+                    ? 'bg-amber-400 text-slate-900 shadow-sm'
+                    : ui.tabActive
+              }`}
+            >
+              <Icon className="shrink-0 w-4 h-4" />
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
 
       <div className="flex flex-1 flex-col pc:w-full pc:max-w-5xl pc:mx-auto pc:px-4 pc:pt-3 pc:pb-10">
