@@ -487,6 +487,13 @@ export default function HomeKartApp() {
   const touchStartRef = useRef<{ x: number; y: number; id: string } | null>(null);
 
   const lastEntriesSigRef = useRef<string>('');
+  /** Counts loads and changes made here, so a slow load never replaces something newer. */
+  const entryLoadsRef = useRef(0);
+  const entryChangesRef = useRef(0);
+  const changeEntries = (next: React.SetStateAction<Entry[]>) => {
+    entryChangesRef.current += 1;
+    setEntries(next);
+  };
   const lastBudgetRef = useRef<number>(0);
   const exportCardRef = useRef<HTMLDivElement>(null);
   const budgetInputRef = useRef<HTMLInputElement>(null);
@@ -935,10 +942,20 @@ export default function HomeKartApp() {
   };
 
   const fetchEntries = useCallback(async () => {
+    const load = ++entryLoadsRef.current;
+    const isLatest = () => load === entryLoadsRef.current;
     setLoading(true);
     try {
-      const res = await apiFetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
-      const json = await res.json();
+      let changes: number;
+      let res: Response;
+      let json;
+      // Something added or changed here meanwhile may be missing from the answer, so ask again.
+      do {
+        changes = entryChangesRef.current;
+        res = await apiFetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
+        json = await res.json();
+        if (!isLatest()) return;
+      } while (changes !== entryChangesRef.current);
       if (!res.ok) {
         setErrorBanner(json.error || 'Failed to load entries.');
       }
@@ -953,10 +970,11 @@ export default function HomeKartApp() {
         setLoadedFor(`${envKey}:${monthKey}`);
       }
     } catch (e) {
+      if (!isLatest()) return;
       console.error('Failed to fetch entries', e);
       setErrorBanner('Could not load entries. Check your connection.');
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   }, [monthKey, envKey]);
 
@@ -966,10 +984,14 @@ export default function HomeKartApp() {
       return;
     }
 
+    const loads = entryLoadsRef.current;
+    const changes = entryChangesRef.current;
     try {
       const res = await apiFetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
-      if (res.ok && Array.isArray(json.entries)) {
+      const isCurrent =
+        loads === entryLoadsRef.current && changes === entryChangesRef.current;
+      if (isCurrent && res.ok && Array.isArray(json.entries)) {
         const normalized = json.entries.map((row: Entry) => ({
           ...row,
           amount: Number(row.amount),
@@ -1249,8 +1271,11 @@ export default function HomeKartApp() {
     if (!res.ok || !json.entry) return json.error || 'Could not add entry.';
 
     if (newEntry.month_key === monthKey) {
-      setEntries((prev) => {
-        const next = [...prev, { ...json.entry, amount: Number(json.entry.amount) }];
+      changeEntries((prev) => {
+        const next = [
+          ...prev.filter((item) => item.id !== json.entry.id),
+          { ...json.entry, amount: Number(json.entry.amount) },
+        ];
         lastEntriesSigRef.current = getEntriesSignature(next);
         return next;
       });
@@ -1348,7 +1373,7 @@ export default function HomeKartApp() {
         setFormError(json.error || 'Could not import pasted lines.');
         return;
       }
-      setEntries((prev) => {
+      changeEntries((prev) => {
         const next = [
           ...prev,
           ...json.entries.map((row: Entry) => ({
@@ -1427,7 +1452,7 @@ export default function HomeKartApp() {
               : item
           );
         setAllEntries(applyEdit);
-        setEntries((prev) => {
+        changeEntries((prev) => {
           const next = applyEdit(prev).filter((item) => item.month_key === monthKey);
           lastEntriesSigRef.current = getEntriesSignature(next);
           return next;
@@ -1526,7 +1551,7 @@ export default function HomeKartApp() {
       entry_date: activeDate,
     };
     lastEntriesSigRef.current = getEntriesSignature(updated);
-    setEntries(updated);
+    changeEntries(updated);
 
     if (editingId === currentEntry.id) {
       setEditingId(targetEntry.id);
@@ -1586,7 +1611,7 @@ export default function HomeKartApp() {
   const deleteEntryWithUndo = async (entry: Entry, index: number) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
 
-    setEntries((prev) => {
+    changeEntries((prev) => {
       const next = prev.filter((item) => item.id !== entry.id);
       lastEntriesSigRef.current = getEntriesSignature(next);
       return next;
@@ -1611,7 +1636,7 @@ export default function HomeKartApp() {
     } catch (err) {
       console.error('Delete failed', err);
       setErrorBanner('Could not delete entry on server; restored to list.');
-      setEntries((prev) => {
+      changeEntries((prev) => {
         const next = [...prev];
         next.splice(Math.min(index, next.length), 0, entry);
         lastEntriesSigRef.current = getEntriesSignature(next);
@@ -1640,7 +1665,7 @@ export default function HomeKartApp() {
       });
       if (!res.ok) throw new Error('Restore failed');
       if (entry.month_key === monthKey) {
-        setEntries((prev) => {
+        changeEntries((prev) => {
           if (prev.some((item) => item.id === entry.id)) return prev;
           const next = [...prev];
           next.splice(Math.min(index, next.length), 0, entry);
@@ -2231,7 +2256,7 @@ export default function HomeKartApp() {
               type="button"
               aria-current={tab === id ? 'page' : undefined}
               onClick={() => setTab(id)}
-              className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-2.5 text-sm font-bold rounded-lg whitespace-nowrap transition pc:flex-none pc:justify-start pc:gap-3 pc:px-3 ${
+              className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-2.5 text-sm font-bold rounded-lg whitespace-nowrap transition pc:flex-none pc:justify-start pc:gap-3 pc:px-3 pc:font-semibold ${
                 tab === id ? ui.tabActive : 'text-slate-200 hover:text-white'
               }`}
             >
@@ -2240,16 +2265,13 @@ export default function HomeKartApp() {
             </button>
           ))}
           <span className="my-1.5 w-px shrink-0 bg-slate-600 pc:hidden" />
-          <span className="hidden pc:block pc:mt-4 pc:mb-1 pc:px-3 text-[11px] font-semibold text-slate-400">
-            Services
-          </span>
           {SERVICE_TABS.map(({ id, label, Icon }) => (
             <button
               key={id}
               type="button"
               aria-current={tab === id ? 'page' : undefined}
               onClick={() => setTab(id)}
-              className={`shrink-0 min-w-[2.75rem] flex flex-col items-center justify-center gap-0.5 px-1 py-1 text-[11px] leading-none font-medium rounded-lg whitespace-nowrap transition pc:flex-row pc:justify-start pc:gap-3 pc:px-3 pc:py-2 pc:text-[13px] ${
+              className={`shrink-0 min-w-[2.75rem] flex flex-col items-center justify-center gap-0.5 px-1 py-1 text-[11px] leading-none font-medium rounded-lg whitespace-nowrap transition pc:flex-row pc:justify-start pc:gap-3 pc:px-3 pc:py-2.5 pc:text-sm pc:font-semibold ${
                 tab !== id
                   ? 'text-slate-300 hover:text-white'
                   : id === 'shop'
