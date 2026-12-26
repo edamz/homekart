@@ -4,9 +4,8 @@ import React from 'react';
 import { FlaskConical, X, Lock, Trash2, Users } from 'lucide-react';
 import AccountSection from '@/components/AccountSection';
 import BackupSection from '@/components/BackupSection';
+import type { ReportThemeKey } from '@/lib/report-themes';
 import type { EnvKey, Me, OpenList } from '@/lib/people-types';
-
-type ExportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
 
 interface PushSetting {
   supported: boolean;
@@ -80,9 +79,9 @@ interface SettingsModalProps {
   onOpenTrash: () => void;
   autoHideBinIcon: boolean;
   onToggleAutoHideBin: () => void;
-  exportTheme: ExportThemeKey;
-  exportThemes: Record<ExportThemeKey, { name: string }>;
-  onSelectTheme: (key: ExportThemeKey) => void;
+  exportTheme: ReportThemeKey;
+  exportThemes: Record<ReportThemeKey, { name: string }>;
+  onSelectTheme: (key: ReportThemeKey) => void;
   push: PushSetting;
   /** For the shared Home list. Null while that is off. */
   homePush: PushSetting | null;
@@ -432,7 +431,7 @@ export default function SettingsModal({
             Default Export Theme
           </span>
           <div className="grid grid-cols-4 gap-1.5">
-            {(Object.keys(exportThemes) as ExportThemeKey[]).map((key) => {
+            {(Object.keys(exportThemes) as ReportThemeKey[]).map((key) => {
               const item = exportThemes[key];
               const active = exportTheme === key;
               return (

@@ -1,16 +1,16 @@
-import { readBills, readBillsPaid } from '@/lib/bills';
+import { readBills, readBillsFor } from '@/lib/bills';
 import { readPlan, readPlansFor } from '@/lib/home-plan';
 import {
   inHome,
   lastMonthFrom,
   monthBefore,
   monthResult,
-  yearMonth,
+  yearTotals,
   type MonthResult,
 } from '@/lib/home-rules';
 import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
-import type { EnvKey, LastMonth, YearMonth } from '@/lib/people-types';
+import type { EnvKey, LastMonth, YearData } from '@/lib/people-types';
 import { fetchAllRows, getSupabaseAdmin } from '@/lib/supabase';
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -57,25 +57,25 @@ export async function readLastMonth(
   return lastMonthFrom(last, last === currentMonth, await readMonthResult(last, people));
 }
 
-/** What each month of a year was expected to cost and did, up to the current one. */
+/** What a year was expected to cost and did, up to the current month. */
 export async function readYear(
   year: string,
   currentMonth: string,
   people: Person[]
-): Promise<YearMonth[]> {
+): Promise<Pick<YearData, 'months' | 'people' | 'bills'>> {
   const months = Array.from(
     { length: 12 },
     (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`
   ).filter((month) => month >= homeBudgetStart() && month <= currentMonth);
-  if (months.length === 0) return [];
+  if (months.length === 0) return { months: [], people: [], bills: [] };
   const ids = people.filter(inHome).map((person) => person.id);
-  const [plans, billsPaid, rows] = await Promise.all([
+  const [plans, bills, rows] = await Promise.all([
     readPlansFor(months, people),
-    readBillsPaid(),
+    readBillsFor(months),
     fetchAllRows((from, to) =>
       getSupabaseAdmin()
         .from('homekart_entries')
-        .select('month_key, amount')
+        .select('env_key, month_key, amount')
         .in('env_key', ids)
         .in('month_key', months)
         .is('deleted_at', null)
@@ -83,11 +83,19 @@ export async function readYear(
         .range(from, to)
     ),
   ]);
-  const spent: Record<string, number> = {};
+  const spent = new Map(months.map((month) => [month, {} as Record<EnvKey, number>]));
   for (const row of rows) {
-    spent[row.month_key] = (spent[row.month_key] ?? 0) + Number(row.amount || 0);
+    const byPerson = spent.get(row.month_key);
+    if (!byPerson) continue;
+    byPerson[row.env_key] = round((byPerson[row.env_key] ?? 0) + Number(row.amount || 0));
   }
-  return months.map((month, index) =>
-    yearMonth(month, plans[index], spent[month] ?? 0, billsPaid[month] ?? 0)
+  return yearTotals(
+    months.map((month, index) => ({
+      month,
+      plan: plans[index],
+      bills: bills[index],
+      spent: spent.get(month) ?? {},
+    })),
+    people
   );
 }

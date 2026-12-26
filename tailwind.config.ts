@@ -6,7 +6,8 @@ const config: Config = {
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
-    './src/lib/themes.ts',
+    // The colours of people and reports.
+    './src/lib/**/*.ts',
   ],
   theme: {
     extend: {

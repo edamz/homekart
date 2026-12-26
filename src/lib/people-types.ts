@@ -114,6 +114,27 @@ export interface YearMonth {
   month: string;
   estimate: number;
   spent: number;
+  /** The part of it that went on bills. */
+  bills: number;
+}
+
+/** The home budget over a year, up to the current month. */
+export interface YearData {
+  year: string;
+  current: string;
+  /** The first month of the home budget. */
+  starts: string;
+  months: YearMonth[];
+  people: Array<{
+    id: string;
+    name: string;
+    /** Null for a share that isn't someone in the app. */
+    color: PersonColor | null;
+    contributed: number;
+    groceries: number;
+  }>;
+  /** What each bill came to, or null for someone who can't see the bills. */
+  bills: Array<{ name: string; amount: number }> | null;
 }
 
 /** Everything the Home dashboard shows for a month. */
