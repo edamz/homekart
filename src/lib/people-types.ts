@@ -48,12 +48,13 @@ export function canSeeHome(role: Role): boolean {
   return role === 'admin' || role === 'manager';
 }
 
-/** Money someone puts into the home budget each month. */
+/** What someone contributes to the home budget in a month. */
 export interface HomeShare {
   id: string;
   /** Who pays, which can be a family rather than a person who signs in. */
   name: string;
   amount: number;
+  /** Sent on, less what they keep for groceries. */
   paid: boolean;
 }
 
@@ -67,10 +68,12 @@ export interface Carry {
 /** How the month before came out. */
 export interface LastMonth {
   month: string;
-  /** Below 0 when overspent. */
+  /** Of the bills and other money. Below 0 when overspent. */
   left: number;
-  /** Shares never marked paid, which `left` leaves out. */
-  uncollected: number;
+  /** Never marked sent, so not part of `left`. */
+  not_sent: number;
+  /** What each person had left of their grocery budget. */
+  groceries: Record<EnvKey, number>;
 }
 
 /** A bill paid from the home budget. */
@@ -112,7 +115,7 @@ export interface HomePerson extends OpenList {
   active: boolean;
   total: number;
   count: number;
-  /** 0 when they have not set one. */
+  /** What they keep for groceries, or 0 for nothing this month. */
   budget: number;
 }
 

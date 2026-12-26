@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import HomeCollection, { GiveForm, type ChangePlan } from '@/components/HomeCollection';
+import HomeCollection, { type ChangePlan } from '@/components/HomeCollection';
+import { homeMoney } from '@/lib/home-money';
 import { budgetPacing } from '@/lib/pacing';
 import { DOTS } from '@/lib/themes';
 import type { Carry, EnvKey, HomePerson, HomeShare, LastMonth, OpenList } from '@/lib/people-types';
@@ -84,7 +85,7 @@ function Kpi({
       </span>
       <span className="mt-1.5 block w-full h-1 bg-ui-200 rounded-full overflow-hidden">
         <span
-          className={`block h-full ${label === 'Spending' && value > of ? 'bg-rose-500' : 'bg-emerald-500'}`}
+          className={`block h-full ${label === 'Groceries' && value > of ? 'bg-rose-500' : 'bg-emerald-500'}`}
           style={{ width: `${of > 0 ? Math.min(100, (value / of) * 100) : 0}%` }}
         />
       </span>
@@ -107,8 +108,11 @@ function Kpi({
 interface HomeData {
   month: string;
   people: HomePerson[];
+  estimate: number | null;
   shares: HomeShare[];
+  gives: Record<EnvKey, number>;
   plan_from: string | null;
+  holder: EnvKey | null;
   carry: Carry | null;
   last_month: LastMonth | null;
   bills: { total: number; paid: number; overdue: number };
@@ -148,8 +152,6 @@ export default function HomeDashboard({
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Whose spending amount is being changed. */
-  const [givingTo, setGivingTo] = useState<EnvKey | null>(null);
   const billsRef = useRef<HTMLDivElement>(null);
   /** Goes up with each change, so an older answer can't bring back old figures. */
   const changesRef = useRef(0);
@@ -219,17 +221,24 @@ export default function HomeDashboard({
   const bills = data?.bills ?? { total: 0, paid: 0, overdue: 0 };
   const spent = round((people ?? []).reduce((sum, p) => sum + p.total, 0));
   const total = round(spent + bills.paid);
-  const given = round((people ?? []).reduce((sum, p) => sum + p.budget, 0));
   const shares = data?.shares ?? [];
-  const carried = data?.carry?.amount ?? 0;
-  const toCollect = round(shares.reduce((sum, share) => sum + share.amount, 0));
+  const money = homeMoney({
+    shares,
+    gives: data?.gives ?? {},
+    carry: data?.carry ?? null,
+    holder: data?.holder ?? null,
+    spent: Object.fromEntries((people ?? []).map((person) => [person.id, person.total])),
+    billsPaid: bills.paid,
+  });
+  const isPlanned = money.contributed > 0;
   const kpis = [
+    { label: 'Sent', value: money.sent, of: money.toSend },
     {
-      label: 'Collected',
-      value: round(shares.reduce((sum, share) => sum + (share.paid ? share.amount : 0), 0)),
-      of: toCollect,
+      label: 'Groceries',
+      // What someone without a budget buys comes out of the other money.
+      value: money.groceries > 0 ? round(spent - money.spentFromPot) : spent,
+      of: money.groceries,
     },
-    { label: 'Spending', value: spent, of: given },
     {
       label: 'Bill Pay',
       value: bills.paid,
@@ -240,11 +249,7 @@ export default function HomeDashboard({
         : undefined,
     },
   ];
-  const withoutBudget = (people ?? []).filter((person) => person.budget <= 0);
-  const budget =
-    withoutBudget.length === 0
-      ? (people ?? []).reduce((sum, p) => sum + p.budget, bills.total)
-      : 0;
+  const budget = data?.estimate ?? money.contributed;
 
   return (
     <main className="flex-1 px-3 pt-3 space-y-3">
@@ -269,12 +274,6 @@ export default function HomeDashboard({
             {budget > 0 && (
               <BudgetLine monthKey={monthKey} total={total} budget={budget} bar="bg-emerald-500" />
             )}
-            {withoutBudget.length > 0 && (
-              <p className="mt-1.5 text-[11px] text-ui-500">
-                The amount left for the home shows once everyone has a budget. Still needed:{' '}
-                {withoutBudget.map((person) => person.name).join(', ')}.
-              </p>
-            )}
           </section>
 
           <div role="group" aria-label="Key figures" className="grid grid-cols-3 gap-2">
@@ -288,9 +287,13 @@ export default function HomeDashboard({
             <HomeCollection
               key={monthKey}
               people={people}
-              shares={data.shares}
-              given={given}
+              estimate={data.estimate}
+              shares={shares}
+              gives={data.gives}
+              money={money}
               billsTotal={bills.total}
+              holder={people.find((person) => person.id === data.holder) ?? null}
+              month={monthLabel.split(' ')[0]}
               carriedFrom={
                 data.plan_from && data.plan_from !== monthKey ? formatMonth(data.plan_from) : null
               }
@@ -329,7 +332,11 @@ export default function HomeDashboard({
                       bar={DOTS[person.color]}
                     />
                   ) : (
-                    <span className="mt-1 block text-[11px] text-ui-500">No budget set</span>
+                    <span className="mt-1 block text-[11px] text-ui-500">
+                      {isPlanned && person.total > 0
+                        ? 'From the bills and other money'
+                        : 'No grocery budget this month'}
+                    </span>
                   )}
                 </>
               );
@@ -351,32 +358,6 @@ export default function HomeDashboard({
                   ) : (
                     <div className={cardClass}>{card}</div>
                   )}
-                  {canEdit &&
-                    person.active &&
-                    (givingTo === person.id ? (
-                      <GiveForm
-                        name={person.name}
-                        amount={person.budget}
-                        busy={busy}
-                        onSave={async (amount) => {
-                          if (await change({ action: 'give', id: person.id, amount })) {
-                            setGivingTo(null);
-                          }
-                        }}
-                        onCancel={() => setGivingTo(null)}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        aria-label={`Set ${person.name}'s budget`}
-                        // A save closes its form, which would close this one too.
-                        disabled={busy}
-                        onClick={() => setGivingTo(person.id)}
-                        className="mt-1.5 -mb-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-                      >
-                        {person.budget > 0 ? 'Change budget' : 'Set budget'}
-                      </button>
-                    ))}
                 </li>
               );
             })}
@@ -386,7 +367,7 @@ export default function HomeDashboard({
           {renderBills && (
             // Leaves room for the header, which stays at the top.
             <div ref={billsRef} className="scroll-mt-52 pc:scroll-mt-3">
-              {renderBills(toCollect > 0 ? round(toCollect + carried - given) : null)}
+              {renderBills(isPlanned ? money.forBills : null)}
             </div>
           )}
         </>

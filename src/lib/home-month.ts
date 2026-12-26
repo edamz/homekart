@@ -1,21 +1,19 @@
 import { monthBefore, readBills } from '@/lib/bills';
+import { findHolder, homeMoney, type HomeMoney } from '@/lib/home-money';
 import { inHome, readPlan } from '@/lib/home-plan';
 import type { Person } from '@/lib/people';
-import type { LastMonth } from '@/lib/people-types';
+import type { EnvKey, LastMonth } from '@/lib/people-types';
 import { fetchAllRows, getSupabaseAdmin } from '@/lib/supabase';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-export interface MonthResult {
+export interface MonthResult extends HomeMoney {
   /** False when the home budget wasn't set up that month. */
   planned: boolean;
-  /** Only shares marked paid. */
-  collected: number;
-  uncollected: number;
-  carried: number;
-  spent: Array<{ name: string; total: number }>;
+  estimate: number;
+  holder: string | null;
   bills: number;
-  left: number;
+  people: Array<{ id: EnvKey; name: string; spent: number; budget: number }>;
 }
 
 /** How a month in the home budget came out. */
@@ -38,34 +36,38 @@ export async function readMonthResult(month: string, people: Person[]): Promise<
         .range(from, to)
     ),
   ]);
-  const sumShares = (paid: boolean) =>
-    round(plan.shares.reduce((sum, share) => sum + (share.paid === paid ? share.amount : 0), 0));
-  const spent = home
-    .map(({ id, name }) => ({
-      name,
-      total: round(
-        rows.reduce((sum, row) => sum + (row.env_key === id ? Number(row.amount || 0) : 0), 0)
-      ),
-    }))
-    .filter(({ total }) => total !== 0);
-  const collected = sumShares(true);
-  const carried = plan.carry?.amount ?? 0;
-  const paidBills = round(bills.reduce((sum, bill) => sum + (bill.paid?.amount ?? 0), 0));
-  const totalSpent = spent.reduce((sum, { total }) => sum + total, 0);
-  return {
-    planned: plan.from !== null,
-    collected,
-    uncollected: sumShares(false),
-    carried,
+  const spent: Record<EnvKey, number> = {};
+  for (const row of rows) {
+    spent[row.env_key] = round((spent[row.env_key] ?? 0) + Number(row.amount || 0));
+  }
+  const billsPaid = round(bills.reduce((sum, bill) => sum + (bill.paid?.amount ?? 0), 0));
+  const holder = findHolder(home);
+  const money = homeMoney({
+    shares: plan.shares,
+    gives: plan.gives,
+    carry: plan.carry ?? null,
+    holder: holder?.id ?? null,
     spent,
-    bills: paidBills,
-    left: round(collected + carried - totalSpent - paidBills),
+    billsPaid,
+  });
+  return {
+    ...money,
+    planned: plan.from !== null,
+    estimate: plan.estimate ?? money.contributed,
+    holder: holder?.name ?? null,
+    bills: billsPaid,
+    people: home.map(({ id, name }) => ({
+      id,
+      name,
+      spent: spent[id] ?? 0,
+      budget: plan.gives[id] ?? 0,
+    })),
   };
 }
 
 /**
- * What the month before left over or overspent, or null when that can't be told:
- * it isn't over yet, or nobody was marked paid in it.
+ * How the month before came out, or null when that can't be told: it isn't over
+ * yet, or nothing was marked sent in it.
  */
 export async function readLastMonth(
   month: string,
@@ -74,6 +76,17 @@ export async function readLastMonth(
 ): Promise<LastMonth | null> {
   if (month > currentMonth) return null;
   const last = monthBefore(month);
-  const { planned, collected, uncollected, left } = await readMonthResult(last, people);
-  return planned && collected > 0 ? { month: last, left, uncollected } : null;
+  const result = await readMonthResult(last, people);
+  if (!result.planned || result.sent <= 0) return null;
+  return {
+    month: last,
+    left: result.inPot,
+    not_sent: round(result.toSend - result.sent),
+    // Anyone may still hold some of their own grocery money.
+    groceries: Object.fromEntries(
+      result.people
+        .filter(({ budget }) => budget > 0)
+        .map(({ id, budget, spent }) => [id, round(budget - spent)])
+    ),
+  };
 }

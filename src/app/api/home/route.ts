@@ -3,6 +3,7 @@ import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { billCost, isOverdue } from '@/lib/bill-dates';
 import { readBills } from '@/lib/bills';
 import { resetBudgetAlert } from '@/lib/budget';
+import { findHolder } from '@/lib/home-money';
 import { readLastMonth } from '@/lib/home-month';
 import { changePlan, inHome, readPlan } from '@/lib/home-plan';
 import { canSeeHome, type HomePerson } from '@/lib/people-types';
@@ -84,9 +85,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       month: monthKey,
       people: result,
+      estimate: plan.estimate ?? null,
       shares: plan.shares,
-      // The month these amounts were last changed, or null before the first change.
+      // Whose budgets count too, even once they are turned off.
+      gives: plan.gives,
+      // The month these amounts are from, or null before the first ones.
       plan_from: plan.from,
+      holder: findHolder(people)?.id ?? null,
       carry: plan.carry ?? null,
       last_month: last,
       // Totals only. Which bills they are needs its own permission.
@@ -126,8 +131,12 @@ export async function POST(req: NextRequest) {
     const amount = parseAmount(body.amount);
     if (amount === null) return fail('Enter a valid amount.');
     const newId = crypto.randomUUID();
+    const isMember = body.action === 'give' || body.action === 'member';
+    const member = people.find((person) => person.id === id && inHome(person));
+    const keep = parseAmount(body.keep);
+    if (body.action === 'member' && keep === null) return fail('Enter a valid amount to keep.');
 
-    if (body.action === 'give' && !people.some((person) => person.id === id && inHome(person))) {
+    if (isMember && !member) {
       return fail('That person is not in the home budget.', 404);
     }
     const last =
@@ -138,6 +147,23 @@ export async function POST(req: NextRequest) {
       return fail('There is nothing to bring over from the month before.');
     }
     const problem = await changePlan(body.month, people, (plan) => {
+      if (body.action === 'estimate') return { ...plan, estimate: amount > 0 ? amount : undefined };
+      if (body.action === 'member' && member) {
+        const old = plan.shares.find((share) => share.id === id);
+        const share = {
+          id: member.id,
+          name: member.name,
+          amount,
+          paid: (old?.paid ?? false) && amount > (keep ?? 0),
+        };
+        return {
+          ...plan,
+          shares: old
+            ? plan.shares.map((other) => (other.id === id ? share : other))
+            : [...plan.shares, share],
+          gives: { ...plan.gives, [member.id]: keep ?? 0 },
+        };
+      }
       if (body.action === 'give') return { ...plan, gives: { ...plan.gives, [id]: amount } };
 
       if (body.action === 'carry') {
@@ -168,7 +194,7 @@ export async function POST(req: NextRequest) {
       return { ...plan, shares: plan.shares.map((share) => (share.id === id ? next : share)) };
     });
     if (problem) return fail(problem);
-    if (body.action === 'give') after(() => resetBudgetAlert(id));
+    if (isMember) after(() => resetBudgetAlert(id));
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Changing Home failed', err);
