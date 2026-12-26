@@ -1,4 +1,5 @@
-import { billsAccess, monthBefore, readBills } from '@/lib/bills';
+import { monthBefore } from '@/lib/home-rules';
+import { billsAccess, readBills } from '@/lib/bills';
 import { claimValue } from '@/lib/budget';
 import { dueDate, isToPay } from '@/lib/bill-dates';
 import { homeBudgetStart } from '@/lib/month-store';

@@ -1,12 +1,5 @@
+import type { StoredMonth } from '@/lib/home-rules';
 import { getSupabaseAdmin } from '@/lib/supabase';
-
-// Things that repeat each month have one homekart_settings row for each month
-// they were changed in. Months in between use the latest one before them, so
-// past months keep what they had.
-export interface StoredMonth<T> {
-  month: string;
-  value: T;
-}
 
 /**
  * The first month of the home budget. What was tried out before it is kept, but
@@ -24,11 +17,6 @@ export async function readMonths<T>(prefix: string): Promise<StoredMonth<T>[]> {
   return (data ?? [])
     .map((row) => ({ month: row.key.slice(prefix.length), value: JSON.parse(row.value) as T }))
     .sort((a, b) => a.month.localeCompare(b.month));
-}
-
-/** The stored month that applies to a month, if any. */
-export function monthFor<T>(stored: StoredMonth<T>[], month: string): StoredMonth<T> | null {
-  return stored.filter((other) => other.month <= month).at(-1) ?? null;
 }
 
 /**

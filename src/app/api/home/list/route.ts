@@ -1,8 +1,8 @@
+import { inHome } from '@/lib/home-rules';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { billsAccess, readBills } from '@/lib/bills';
 import { readHomeListSince } from '@/lib/home-list';
-import { inHome } from '@/lib/home-plan';
 import type { HomeListItem } from '@/lib/people-types';
 import { fetchAllRows, getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
 

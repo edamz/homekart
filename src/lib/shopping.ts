@@ -1,6 +1,6 @@
+import { inHome } from '@/lib/home-rules';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
-import { inHome } from '@/lib/home-plan';
 import type { Person } from '@/lib/people';
 import { HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
 import { notifyHomeToBuy, notifySharedList } from '@/lib/push';

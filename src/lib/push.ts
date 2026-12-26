@@ -1,3 +1,4 @@
+import { inHome } from '@/lib/home-rules';
 import { createHash } from 'crypto';
 import * as webpush from 'web-push';
 import { NextRequest } from 'next/server';
@@ -12,7 +13,6 @@ import {
 } from '@/lib/access';
 import { billsAccess } from '@/lib/bills';
 import { readHomeListSince } from '@/lib/home-list';
-import { inHome } from '@/lib/home-plan';
 import { canOpen, listName, readPeople, type Person } from '@/lib/people';
 import { HOME_PUSH, HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';

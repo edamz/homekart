@@ -1,7 +1,7 @@
+import { inHome, settledWith } from '@/lib/home-rules';
 import { claimValue } from '@/lib/budget';
 import { findHolder } from '@/lib/home-money';
-import { readMonthResult, settledWith } from '@/lib/home-month';
-import { inHome } from '@/lib/home-plan';
+import { readMonthResult } from '@/lib/home-month';
 import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import { canSeeHome } from '@/lib/people-types';

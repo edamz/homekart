@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { X, Lock, Trash2, Users } from 'lucide-react';
+import { FlaskConical, X, Lock, Trash2, Users } from 'lucide-react';
 import AccountSection from '@/components/AccountSection';
 import BackupSection from '@/components/BackupSection';
 import type { EnvKey, Me, OpenList } from '@/lib/people-types';
@@ -57,6 +57,8 @@ interface SettingsModalProps {
   me: Me | null;
   lists: OpenList[];
   onOpenPeople: () => void;
+  /** For admins, to try the home budget with made-up figures. */
+  onPractice: () => void;
   onChangeCode: () => void;
   onSignOut: () => void;
   onSwitchEnv: (next: EnvKey) => void;
@@ -99,6 +101,7 @@ export default function SettingsModal({
   me,
   lists,
   onOpenPeople,
+  onPractice,
   onChangeCode,
   onSignOut,
   onSwitchEnv,
@@ -368,6 +371,24 @@ export default function SettingsModal({
             </>
           )}
         </div>
+
+        {me?.role === 'admin' && (
+          <div className="pt-2 border-t border-ui-100">
+            <span className="block text-xs font-bold text-ui-700">Practice mode</span>
+            <p className="mt-0.5 mb-1.5 text-[11px] leading-snug text-ui-500">
+              Try the home budget with made-up figures. Nothing is saved, and nobody is notified.
+              Only admins see this.
+            </p>
+            <button
+              type="button"
+              onClick={onPractice}
+              className="w-full py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
+            >
+              <FlaskConical className="w-3.5 h-3.5" />
+              Open practice mode
+            </button>
+          </div>
+        )}
 
         <div className="pt-2 border-t border-ui-100">
           <span className="block text-xs font-bold text-ui-700">To Buy on your Home Screen</span>
