@@ -47,7 +47,7 @@ function Choices<T extends string>({
           aria-pressed={key === value}
           onClick={() => onPick(key)}
           className={`rounded-lg px-1 py-1.5 text-xs font-semibold ${
-            key === value ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
+            key === value ? 'bg-blue-700 text-white shadow-sm' : 'text-ui-600'
           }`}
         >
           {name}
@@ -158,7 +158,7 @@ export default function PracticeMode({
 
   return (
     <div className="min-h-screen max-w-lg mx-auto bg-ui-50 pb-24 shadow-xl pc:max-w-5xl">
-      <header className="sticky top-0 z-20 bg-amber-300 px-4 pb-2.5 pt-3.5 text-slate-900 shadow-md">
+      <header className="sticky top-0 z-20 bg-blue-700 px-4 pb-2.5 pt-3.5 text-white shadow-md">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h1 className="text-base font-extrabold">Practice mode</h1>
@@ -167,7 +167,7 @@ export default function PracticeMode({
           <button
             type="button"
             onClick={onClose}
-            className="flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-3 py-2 text-xs font-bold text-white"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-bold text-blue-800"
           >
             <X className="h-3.5 w-3.5" />
             Close
@@ -206,7 +206,7 @@ export default function PracticeMode({
                 <button
                   type="button"
                   onClick={() => start(example)}
-                  className="-my-2 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                  className="-my-2 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
                 >
                   Start again
                 </button>
