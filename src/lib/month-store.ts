@@ -8,6 +8,12 @@ export interface StoredMonth<T> {
   value: T;
 }
 
+/**
+ * The first month of the home budget. What was tried out before it is kept, but
+ * isn't copied, carried over or reminded about.
+ */
+export const homeBudgetStart = () => process.env.HOME_BUDGET_START || '2027-01';
+
 /** Every stored month, oldest first. */
 export async function readMonths<T>(prefix: string): Promise<StoredMonth<T>[]> {
   const { data, error } = await getSupabaseAdmin()

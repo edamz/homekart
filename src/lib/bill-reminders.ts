@@ -1,6 +1,7 @@
 import { billsAccess, monthBefore, readBills } from '@/lib/bills';
 import { claimValue } from '@/lib/budget';
 import { dueDate, isToPay } from '@/lib/bill-dates';
+import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { Bill } from '@/lib/people-types';
 import { notifyPeople } from '@/lib/push';
@@ -33,12 +34,14 @@ async function lastRun(): Promise<string | null> {
 
 async function unpaidBills(months: string[]): Promise<DueBill[]> {
   const found = await Promise.all(
-    months.map(async (month) =>
-      (await readBills(month)).bills.filter(isToPay).flatMap((bill) => {
-        const due = dueDate(month, bill);
-        return due ? [{ bill, month, due }] : [];
-      })
-    )
+    months
+      .filter((month) => month >= homeBudgetStart())
+      .map(async (month) =>
+        (await readBills(month)).bills.filter(isToPay).flatMap((bill) => {
+          const due = dueDate(month, bill);
+          return due ? [{ bill, month, due }] : [];
+        })
+      )
   );
   return found.flat();
 }

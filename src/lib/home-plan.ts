@@ -1,4 +1,10 @@
-import { changeMonth, monthFor, readMonths, type StoredMonth } from '@/lib/month-store';
+import {
+  changeMonth,
+  homeBudgetStart,
+  monthFor,
+  readMonths,
+  type StoredMonth,
+} from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { Carry, EnvKey, HomeShare } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -6,8 +12,10 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 const PLAN_PREFIX = 'home:plan:';
 
 export interface HomePlan {
+  /** What the month is expected to cost. */
+  estimate?: number;
   shares: HomeShare[];
-  /** What each person may spend that month. */
+  /** What each person keeps for groceries that month. */
   gives: Record<EnvKey, number>;
   /** Only for that month. A new month starts without it. */
   carry?: Carry;
@@ -15,7 +23,8 @@ export interface HomePlan {
 
 export const inHome = (person: Person) => person.role !== 'separate';
 
-const readPlans = () => readMonths<HomePlan>(PLAN_PREFIX);
+const readPlans = async () =>
+  (await readMonths<HomePlan>(PLAN_PREFIX)).filter((plan) => plan.month >= homeBudgetStart());
 
 async function readOwnBudgets(ids: EnvKey[]): Promise<Record<EnvKey, number>> {
   const { data, error } = await getSupabaseAdmin()
@@ -41,11 +50,20 @@ export async function readBudget(
   const person = people.find((other) => other.id === envKey);
   const plans = person && inHome(person) ? await readPlans() : [];
   const plan = monthFor(plans, month);
-  const amount = plan ? (plan.value.gives[envKey] ?? 0) : ((await readOwnBudgets([envKey]))[envKey] ?? 0);
+  const amount = plan
+    ? (plan.value.gives[envKey] ?? 0)
+    : ((await readOwnBudgets([envKey]))[envKey] ?? 0);
   return { amount, managed: monthFor(plans, currentMonth) !== null };
 }
 
-/** The plan for a month. Until the first change it suggests what people have now. */
+/** A new month repeats the one before until it is changed, with nothing sent yet. */
+const nextPlan = ({ estimate, shares, gives }: HomePlan): HomePlan => ({
+  ...(estimate === undefined ? {} : { estimate }),
+  shares: shares.map((share) => ({ ...share, paid: false })),
+  gives,
+});
+
+/** The plan for a month. */
 function resolvePlan(
   plans: StoredMonth<HomePlan>[],
   month: string,
@@ -54,18 +72,15 @@ function resolvePlan(
 ): HomePlan & { from: string | null } {
   const plan = monthFor(plans, month);
   if (plan?.month === month) return { ...plan.value, from: month };
-  if (plan) {
-    return {
-      // Nobody has paid for a new month yet.
-      shares: plan.value.shares.map((share) => ({ ...share, paid: false })),
-      gives: plan.value.gives,
-      from: plan.month,
-    };
-  }
+  if (plan) return { ...nextPlan(plan.value), from: plan.month };
   const home = people.filter((person) => inHome(person) && person.active);
   return {
     shares: home.map(({ id, name }) => ({ id, name, amount: 0, paid: false })),
-    gives: Object.fromEntries(home.map(({ id }) => [id, ownBudgets[id] ?? 0])),
+    // Before the home budget, each person's own amount. From then on it starts blank.
+    gives:
+      month < homeBudgetStart()
+        ? Object.fromEntries(home.map(({ id }) => [id, ownBudgets[id] ?? 0]))
+        : {},
     from: null,
   };
 }
@@ -87,8 +102,8 @@ export function changePlan(
     PLAN_PREFIX,
     month,
     async () => {
-      const { shares, gives } = await readPlan(month, people);
-      return { shares, gives };
+      const { from: _, ...plan } = await readPlan(month, people);
+      return plan;
     },
     change
   );

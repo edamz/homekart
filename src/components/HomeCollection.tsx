@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
-import type { Carry, HomeShare, LastMonth, PersonColor } from '@/lib/people-types';
+import type { HomeMoney } from '@/lib/home-money';
+import type { Carry, EnvKey, HomeShare, LastMonth, PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -11,96 +12,555 @@ const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const saveButton =
   'flex-1 py-2 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold';
-
-const payButton =
-  'h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1 transition active:scale-95 disabled:opacity-50';
+const pillButton =
+  'shrink-0 h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1 transition active:scale-95 disabled:opacity-50';
+const doneClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300';
+const cardClass = 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm';
+const labelClass = 'block text-xs font-semibold text-ui-600';
 
 export type ChangePlan = (body: Record<string, unknown>) => Promise<boolean>;
 
-/** Sets what one person may spend. */
-export function GiveForm({
-  name,
-  amount,
-  busy,
-  onSave,
-  onCancel,
-}: {
-  name: string;
-  amount: number;
+interface HomeCollectionProps {
+  /** Each person in the home budget. A person's own share has their id. */
+  people: Array<{ id: EnvKey; name: string; color: PersonColor; active: boolean }>;
+  /** What the month is expected to cost, once that is entered. */
+  estimate: number | null;
+  shares: HomeShare[];
+  /** What each person keeps for groceries. */
+  gives: Record<EnvKey, number>;
+  money: HomeMoney;
+  billsTotal: number;
+  /** Who the money for bills is sent to. */
+  holder: { id: EnvKey; name: string } | null;
+  /** The month shown, such as January. */
+  month: string;
+  /** Set when these amounts come from an earlier month. */
+  carriedFrom: string | null;
+  /** What was brought over from the month before. */
+  carry: Carry | null;
+  /** How the month before came out, when that is known. */
+  lastMonth: LastMonth | null;
+  formatMonth: (monthKey: string) => string;
+  canEdit: boolean;
   busy: boolean;
-  onSave: (amount: string) => void;
-  onCancel: () => void;
-}) {
-  const [value, setValue] = useState(amount > 0 ? String(amount) : '');
+  onChange: ChangePlan;
+}
+
+/** The month's budget: what it should cost, who contributes, and what is there for bills. */
+export default function HomeCollection(props: HomeCollectionProps) {
   return (
-    <form
-      className="mt-2 space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave(value);
-      }}
-    >
+    <div className="space-y-3">
+      <Estimate {...props} />
+      <Contributions {...props} />
+      <Pot {...props} />
+    </div>
+  );
+}
+
+function AmountField({
+  label,
+  value,
+  onChange,
+  autoFocus = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoFocus?: boolean;
+}) {
+  return (
+    <label className={`min-w-0 ${labelClass}`}>
+      {label}
       <input
         type="number"
         inputMode="decimal"
         min="0"
         step="any"
-        autoFocus
-        aria-label={`Budget for ${name}`}
-        placeholder="e.g. 2500"
+        placeholder="0"
+        autoFocus={autoFocus}
         value={value}
-        onChange={(e) => setValue(e.target.value)}
-        className={fieldClass}
+        onChange={(e) => onChange(e.target.value)}
+        className={`mt-1 ${fieldClass}`}
       />
-      <div className="flex gap-2">
-        <button type="submit" disabled={busy} className={saveButton}>
-          Save budget
-        </button>
-        <button type="button" onClick={onCancel} className={smallButton}>
-          Cancel
-        </button>
-      </div>
-    </form>
+    </label>
   );
 }
 
-/** The name in its owner's colour. */
-function NameAndAmount({ share, color }: { share: HomeShare; color: PersonColor | null }) {
+const toText = (amount: number | null) => (amount ? String(amount) : '');
+
+function Estimate({
+  estimate,
+  money,
+  month,
+  carriedFrom,
+  canEdit,
+  busy,
+  onChange,
+}: HomeCollectionProps) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const total = estimate ?? money.contributed;
+  const isEmpty = total === 0;
+  const others = Math.max(0, round(total - money.groceries));
+  const isOpen = canEdit && (editing || isEmpty);
+
   return (
-    <>
-      <span
-        className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
-          color ? NAME_PILLS[color] : 'bg-ui-100 text-ui-700'
-        }`}
-      >
-        {share.name}
-      </span>
-      {share.amount > 0 && (
-        <span className="shrink-0 text-sm font-bold text-ui-900 tabular-nums">
-          {share.amount.toLocaleString()}
-        </span>
+    <section aria-label="Estimated budget" className={`p-4 ${cardClass}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-bold text-ui-700">
+          {isEmpty ? `Set up ${month}` : 'Estimated budget'}
+        </h2>
+        {!isEmpty && (
+          <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
+            {total.toLocaleString()}
+          </span>
+        )}
+      </div>
+      {isEmpty ? (
+        <p className="text-xs text-ui-500">Nothing is set yet.</p>
+      ) : (
+        <>
+          <div className="mt-1.5 flex gap-0.5 h-2 rounded-full bg-ui-100 overflow-hidden">
+            <div
+              className="bg-emerald-500"
+              style={{ width: `${Math.min(100, (money.groceries / total) * 100)}%` }}
+            />
+            <div className="bg-violet-500" style={{ width: `${(others / total) * 100}%` }} />
+          </div>
+          <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-ui-600 tabular-nums">
+            {[
+              { label: 'Groceries', amount: money.groceries, dot: 'bg-emerald-500' },
+              { label: 'Bills and other', amount: others, dot: 'bg-violet-500' },
+            ].map(({ label, amount, dot }) => (
+              <span key={label} className="flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-full ${dot}`} />
+                {label} <strong className="text-ui-900">{amount.toLocaleString()}</strong>
+              </span>
+            ))}
+          </div>
+          {carriedFrom && (
+            <p className="mt-1.5 text-[11px] text-ui-500">
+              Same as {carriedFrom}. Change anything that is different this month.
+            </p>
+          )}
+        </>
       )}
-    </>
+
+      {isOpen ? (
+        <form
+          className="mt-2 space-y-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await onChange({ action: 'estimate', amount: value })) setEditing(false);
+          }}
+        >
+          <AmountField
+            label="Estimated budget"
+            value={value}
+            onChange={setValue}
+            autoFocus={editing}
+          />
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy || (isEmpty && !value)} className={saveButton}>
+              Save estimate
+            </button>
+            {!isEmpty && (
+              <button type="button" onClick={() => setEditing(false)} className={smallButton}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      ) : (
+        canEdit && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setValue(toText(total));
+              setEditing(true);
+            }}
+            className="mt-1.5 -mb-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          >
+            {estimate === null ? 'Set estimate' : 'Change estimate'}
+          </button>
+        )
+      )}
+    </section>
   );
 }
 
-/** What the month before left or overspent, and whether it counts in this month. */
-function Leftover({
-  carry,
+/** What each person contributes, keeps for groceries and sends on. */
+function Contributions({
+  people,
+  estimate,
+  shares,
+  gives,
+  money,
+  holder,
   lastMonth,
   formatMonth,
   canEdit,
   busy,
   onChange,
-}: Pick<
-  HomeCollectionProps,
-  'carry' | 'lastMonth' | 'formatMonth' | 'canEdit' | 'busy' | 'onChange'
->) {
+}: HomeCollectionProps) {
+  /** The row being changed, or 'new'. */
+  const [form, setForm] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [keep, setKeep] = useState('');
+
+  const isPerson = (id: string) => people.some((person) => person.id === id);
+  const rows = [
+    ...people
+      .map((person) => {
+        const share = shares.find((other) => other.id === person.id);
+        return {
+          id: person.id,
+          name: person.name,
+          color: person.color as PersonColor | null,
+          amount: share?.amount ?? 0,
+          keep: gives[person.id] ?? 0,
+          paid: share?.paid ?? false,
+          active: person.active,
+        };
+      })
+      // Someone turned off still shows in a month they were part of.
+      .filter((row) => row.active || row.amount > 0 || row.keep > 0),
+    // Shares that aren't a person, such as a family, get the colours nobody has yet.
+    ...shares
+      .filter((share) => !isPerson(share.id))
+      .map((share, index) => ({
+        ...share,
+        keep: 0,
+        active: true,
+        color:
+          (Object.keys(NAME_PILLS) as PersonColor[]).filter(
+            (color) => !people.some((person) => person.color === color)
+          )[index] ?? null,
+      })),
+  ];
+  const gap = estimate === null ? 0 : round(estimate - money.contributed);
+
+  const openForm = (row: (typeof rows)[number] | null) => {
+    setForm(row?.id ?? 'new');
+    setName(row?.name ?? '');
+    setAmount(toText(row?.amount ?? 0));
+    setKeep(toText(row?.keep ?? 0));
+  };
+  const save = async (body: Record<string, unknown>) => {
+    if (await onChange(body)) setForm(null);
+  };
+
+  /** Someone who isn't in the app has no groceries to keep money for. */
+  const editForm = (id: string | null) => {
+    const isMember = id !== null && isPerson(id);
+    const sends = round(Number(amount) - Number(keep));
+    const isHolder = id !== null && id === holder?.id;
+    const hadLeft = id === null ? undefined : lastMonth?.groceries[id];
+    return (
+      <form
+        className="pt-1 pb-2 space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(
+            isMember
+              ? { action: 'member', id, amount, keep }
+              : { action: 'share', ...(id ? { id } : {}), name, amount }
+          );
+        }}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          {!isMember && (
+            <label className={`min-w-0 ${labelClass}`}>
+              Name
+              <input
+                type="text"
+                maxLength={30}
+                autoComplete="off"
+                autoFocus={!id}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className={`mt-1 ${fieldClass}`}
+              />
+            </label>
+          )}
+          <AmountField
+            label="Contributes"
+            value={amount}
+            onChange={setAmount}
+            autoFocus={id !== null}
+          />
+          {isMember && <AmountField label="Keeps for groceries" value={keep} onChange={setKeep} />}
+        </div>
+        {isMember && sends !== 0 && (
+          <p className="text-xs text-ui-600">
+            {sends < 0
+              ? 'Gets from the bills and other money'
+              : isHolder
+                ? 'For bills and other'
+                : `Sends to ${holder?.name ?? 'Home'}`}{' '}
+            <strong className="text-sm text-ui-900 tabular-nums">
+              {Math.abs(sends).toLocaleString()}
+            </strong>
+          </p>
+        )}
+        {lastMonth && hadLeft !== undefined && hadLeft !== 0 && (
+          <p className="text-[11px] text-ui-500">
+            {hadLeft > 0
+              ? `Had ${hadLeft.toLocaleString()} of the grocery money left`
+              : `Went ${Math.abs(hadLeft).toLocaleString()} over on groceries`}{' '}
+            in {formatMonth(lastMonth.month).split(' ')[0]}.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={busy || !name.trim()} className={saveButton}>
+            Save
+          </button>
+          {id !== null && rows.some((row) => row.id === id && (row.amount > 0 || row.keep > 0)) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                save(
+                  isMember
+                    ? { action: 'member', id, amount: 0, keep: 0 }
+                    : { action: 'remove_share', id }
+                )
+              }
+              className={`${smallButton} whitespace-nowrap`}
+            >
+              {isMember ? 'Not this month' : 'Remove'}
+            </button>
+          )}
+          <button type="button" onClick={() => setForm(null)} className={smallButton}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  };
+
+  return (
+    <section aria-label="Contributions" className={cardClass}>
+      <div className="px-4 py-3 flex items-baseline justify-between gap-2 border-b border-ui-100">
+        <h2 className="text-sm font-bold text-ui-700">Contributions</h2>
+        {(money.contributed > 0 || estimate !== null) && (
+          <span
+            className={`text-xs text-right tabular-nums ${
+              gap > 0 ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-ui-600'
+            }`}
+          >
+            {gap > 0
+              ? `${gap.toLocaleString()} not covered yet`
+              : gap < 0
+                ? `${Math.abs(gap).toLocaleString()} more than estimated`
+                : `${money.contributed.toLocaleString()} covered`}
+          </span>
+        )}
+      </div>
+      <ul className="px-4 divide-y divide-ui-100">
+        {rows.map((row) => {
+          const sends = round(row.amount - row.keep);
+          const isSet = row.amount > 0 || row.keep > 0;
+          const isHolder = row.id === holder?.id;
+          const pill = (
+            <span
+              className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
+                row.color ? NAME_PILLS[row.color] : 'bg-ui-100 text-ui-700'
+              }`}
+            >
+              {row.name}
+            </span>
+          );
+          const figures = [
+            { label: 'Contributes', value: row.amount },
+            { label: 'Keeps for groceries', value: row.keep },
+            // Until anyone contributes there is nothing to split.
+            ...(money.contributed > 0
+              ? [
+                  {
+                    label:
+                      sends < 0
+                        ? 'Gets from the rest'
+                        : isHolder
+                          ? 'Bills and other'
+                          : `Sends to ${holder?.name ?? 'Home'}`,
+                    value: Math.abs(sends),
+                  },
+                ]
+              : []),
+          ];
+          const details = (
+            <>
+              <span className="h-8 pr-28 flex items-center">{pill}</span>
+              {isSet && (
+                <span className="mt-1 grid grid-cols-[1fr_1.4fr_1.2fr] gap-2">
+                  {figures.map(({ label, value }) => (
+                    <span key={label} className="min-w-0">
+                      <span className="block text-[11px] text-ui-500">{label}</span>
+                      <span className="block text-sm font-bold text-ui-900 tabular-nums">
+                        {value.toLocaleString()}
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              )}
+            </>
+          );
+          return (
+            <li key={row.id} className="py-2.5">
+              <div className="relative">
+                {canEdit ? (
+                  <button
+                    type="button"
+                    aria-label={`Change ${row.name}'s contribution`}
+                    aria-expanded={form === row.id}
+                    disabled={busy}
+                    onClick={() => (form === row.id ? setForm(null) : openForm(row))}
+                    className="block w-full min-h-8 text-left"
+                  >
+                    {details}
+                  </button>
+                ) : (
+                  <div className="min-h-8">{details}</div>
+                )}
+                <span className="absolute right-0 top-0 flex items-center gap-2">
+                  {!isSet ? (
+                    <span
+                      className={`text-xs text-ui-500 ${canEdit ? 'pointer-events-none leading-8' : ''}`}
+                    >
+                      Not this month
+                    </span>
+                  ) : (
+                    sends > 0 &&
+                    !isHolder &&
+                    (canEdit ? (
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={row.paid}
+                        aria-label={`${row.name} sent`}
+                        title={row.paid ? 'Undo' : undefined}
+                        disabled={busy}
+                        onClick={() => onChange({ action: 'paid', id: row.id, paid: !row.paid })}
+                        className={`${pillButton} ${row.paid ? doneClass : 'bg-emerald-600 text-white'}`}
+                      >
+                        {row.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                        {row.paid ? 'Sent' : 'Mark sent'}
+                      </button>
+                    ) : (
+                      <span
+                        className={`text-xs font-semibold ${
+                          row.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
+                        }`}
+                      >
+                        {row.paid ? 'Sent' : 'Not sent yet'}
+                      </span>
+                    ))
+                  )}
+                  {!isSet && canEdit && (
+                    <button
+                      type="button"
+                      aria-label={`Set ${row.name}'s contribution`}
+                      disabled={busy}
+                      onClick={() => openForm(row)}
+                      className={`${pillButton} bg-ui-100 text-ui-600 hover:text-ui-800`}
+                    >
+                      Set
+                    </button>
+                  )}
+                </span>
+              </div>
+              {form === row.id && editForm(row.id)}
+            </li>
+          );
+        })}
+      </ul>
+      {canEdit && (
+        <div className="px-4 pb-3">
+          {form === 'new' ? (
+            editForm(null)
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => openForm(null)}
+                className="py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add someone else
+              </button>
+              {money.contributed > 0 && (
+                <span className="text-[11px] text-ui-500">Tap a name to change it</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The money for bills and other things, and what is left of it now. */
+function Pot(props: HomeCollectionProps) {
+  const { money, billsTotal, holder } = props;
+  if (money.contributed === 0) return null;
+  const short = round(billsTotal - money.forBills);
+  const waiting = round(money.toSend - money.sent);
+  const lines = [
+    { label: 'Sent so far', value: money.sent },
+    { label: 'Groceries bought without a budget', value: -money.spentFromPot },
+    { label: 'Bills paid', value: round(money.inPot - money.forBills + waiting) },
+  ].filter(({ value }, index) => index === 0 || value !== 0);
+  return (
+    <section aria-label="Bills and other money" className={`p-4 ${cardClass}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-bold text-ui-700">
+          {holder ? `With ${holder.name} for bills and other` : 'For bills and other'}
+        </h2>
+        <span
+          className={`text-lg font-extrabold tabular-nums ${
+            money.inPot < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-ui-900'
+          }`}
+        >
+          {money.inPot.toLocaleString()}
+        </span>
+      </div>
+      <dl className="mt-1.5 space-y-0.5 text-xs text-ui-600 tabular-nums">
+        {lines.map(({ label, value }) => (
+          <div key={label} className="flex justify-between gap-2">
+            <dt>{label}</dt>
+            <dd className="font-semibold text-ui-800">{value.toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
+      <Leftover {...props} />
+      {money.waiting.length > 0 && (
+        <p className="mt-2 text-xs text-ui-600">
+          Still to come:{' '}
+          {money.waiting
+            .map(({ name, amount }) => `${amount.toLocaleString()} from ${name}`)
+            .join(', ')}
+        </p>
+      )}
+      {short > 0 && (
+        <p className="mt-2 w-fit rounded-md px-2 py-1 bg-rose-100 dark:bg-rose-900/50 text-xs font-semibold text-rose-700 dark:text-rose-300">
+          {short.toLocaleString()} short for bills
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What the month before left or overspent, and whether it counts in this month. */
+function Leftover({ carry, lastMonth, formatMonth, canEdit, busy, onChange }: HomeCollectionProps) {
   const amount = carry?.amount ?? lastMonth?.left ?? 0;
   const from = carry?.from ?? lastMonth?.month;
   if (!from || (!carry && amount === 0)) return null;
   const month = formatMonth(from).split(' ')[0];
-  // An entry added or a share paid late changes how that month came out.
+  // An entry added or money sent late changes how that month came out.
   const isOld = carry !== null && lastMonth !== null && lastMonth.left !== carry.amount;
   const over = amount < 0;
   return (
@@ -129,11 +589,7 @@ function Leftover({
             title={carry ? 'Undo' : undefined}
             disabled={busy}
             onClick={() => onChange({ action: 'carry', on: carry === null })}
-            className={`${payButton} ${
-              carry
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
-                : 'bg-emerald-600 text-white'
-            }`}
+            className={`${pillButton} ${carry ? doneClass : 'bg-emerald-600 text-white'}`}
           >
             {carry && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
             {over ? (carry ? 'Taken off' : 'Take off') : carry ? 'Added' : 'Add'}
@@ -162,291 +618,11 @@ function Leftover({
           )}
         </div>
       )}
-      {lastMonth !== null && lastMonth.uncollected > 0 && (
+      {lastMonth !== null && lastMonth.not_sent > 0 && (
         <p className="mt-1 text-[11px]">
-          Without {lastMonth.uncollected.toLocaleString()} not marked paid in {month}.
+          Without {lastMonth.not_sent.toLocaleString()} not marked sent in {month}.
         </p>
       )}
     </div>
-  );
-}
-
-interface HomeCollectionProps {
-  /** Each person's colour. A person's own share has their id. */
-  people: Array<{ id: string; color: PersonColor }>;
-  shares: HomeShare[];
-  /** Everyone's spending amounts added up. */
-  given: number;
-  /** What this month's bills cost. They are paid from what is left after giving out. */
-  billsTotal: number;
-  /** Set when these amounts come from an earlier month. */
-  carriedFrom: string | null;
-  /** What was brought over from the month before. */
-  carry: Carry | null;
-  /** How the month before came out, when that is known. */
-  lastMonth: LastMonth | null;
-  formatMonth: (monthKey: string) => string;
-  canEdit: boolean;
-  busy: boolean;
-  onChange: ChangePlan;
-}
-
-/** The money each share puts in this month, marked once it is paid. */
-export default function HomeCollection({
-  people,
-  shares,
-  given,
-  billsTotal,
-  carriedFrom,
-  carry,
-  lastMonth,
-  formatMonth,
-  canEdit,
-  busy,
-  onChange,
-}: HomeCollectionProps) {
-  const [form, setForm] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
-  const [confirmRemove, setConfirmRemove] = useState(false);
-
-  const expected = round(shares.reduce((sum, share) => sum + share.amount, 0));
-  const paid = round(shares.reduce((sum, share) => sum + (share.paid ? share.amount : 0), 0));
-  const leftForBills = round(expected + (carry?.amount ?? 0) - given);
-
-  // Shares that aren't a person, such as a family, get the colours nobody has yet.
-  const taken = new Set(people.map((person) => person.color));
-  const spare = (Object.keys(NAME_PILLS) as PersonColor[]).filter((color) => !taken.has(color));
-  const others = shares.filter((share) => !people.some((person) => person.id === share.id));
-  const colorOf = (share: HomeShare) =>
-    people.find((person) => person.id === share.id)?.color ?? spare[others.indexOf(share)] ?? null;
-
-  const openForm = (share: HomeShare | null) => {
-    setForm(share?.id ?? 'new');
-    setName(share?.name ?? '');
-    setAmount(share && share.amount > 0 ? String(share.amount) : '');
-    setConfirmRemove(false);
-  };
-
-  const editForm = (id: string | null) => (
-    <form
-      className="py-2 space-y-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (await onChange({ action: 'share', ...(id ? { id } : {}), name, amount })) {
-          setForm(null);
-        }
-      }}
-    >
-      <div className="flex gap-2">
-        <input
-          type="text"
-          aria-label="Who pays"
-          placeholder="Who pays"
-          maxLength={30}
-          autoComplete="off"
-          autoFocus={!id}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={`min-w-0 ${fieldClass}`}
-        />
-        <input
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
-          aria-label="Amount to pay"
-          placeholder="Amount"
-          autoFocus={Boolean(id)}
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          className={`!w-32 shrink-0 ${fieldClass}`}
-        />
-      </div>
-      {confirmRemove && (
-        <p className="text-xs text-ui-700">
-          Remove this share from this month on? Earlier months keep it.
-        </p>
-      )}
-      <div className="flex gap-2">
-        {confirmRemove ? (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                if (await onChange({ action: 'remove_share', id })) setForm(null);
-              }}
-              className="flex-1 py-2 rounded-xl bg-rose-600 disabled:opacity-50 text-white text-xs font-semibold"
-            >
-              Remove
-            </button>
-            <button type="button" onClick={() => setConfirmRemove(false)} className={smallButton}>
-              Keep
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="submit" disabled={busy || !name.trim()} className={saveButton}>
-              Save share
-            </button>
-            {id && (
-              <button type="button" onClick={() => setConfirmRemove(true)} className={smallButton}>
-                Remove
-              </button>
-            )}
-            <button type="button" onClick={() => setForm(null)} className={smallButton}>
-              Cancel
-            </button>
-          </>
-        )}
-      </div>
-    </form>
-  );
-
-  return (
-    <section aria-label="Collection" className="bg-ui-0 rounded-xl border border-ui-200 shadow-sm">
-      <div className="px-4 pt-3.5 pb-4 border-b border-ui-100">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-bold text-ui-700">Collected</h2>
-          <span className="text-sm text-ui-500 tabular-nums">
-            <strong className="text-lg font-extrabold text-ui-900">{paid.toLocaleString()}</strong>{' '}
-            / {expected.toLocaleString()}
-          </span>
-        </div>
-        <div className="mt-1.5 h-2 rounded-full bg-ui-100 overflow-hidden">
-          <div
-            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-            style={{ width: `${expected > 0 ? Math.min(100, (paid / expected) * 100) : 0}%` }}
-          />
-        </div>
-        {carriedFrom && (
-          <p className="mt-1.5 text-[11px] text-ui-500">
-            Same amounts as {carriedFrom}. Nobody is marked paid yet.
-          </p>
-        )}
-      </div>
-
-      <div className="px-4 pt-1.5 pb-3.5">
-        <ul className="divide-y divide-ui-100">
-          {shares.map((share) => (
-            <li key={share.id}>
-              <div className="flex items-center gap-3 py-1">
-                {canEdit ? (
-                  <button
-                    type="button"
-                    aria-label={`Change ${share.name}'s share`}
-                    aria-expanded={form === share.id}
-                    disabled={busy}
-                    onClick={() => (form === share.id ? setForm(null) : openForm(share))}
-                    className="flex-1 min-w-0 flex items-center justify-between gap-2 py-2 text-left"
-                  >
-                    <NameAndAmount share={share} color={colorOf(share)} />
-                  </button>
-                ) : (
-                  <div className="flex-1 min-w-0 flex items-center justify-between gap-2 py-2">
-                    <NameAndAmount share={share} color={colorOf(share)} />
-                  </div>
-                )}
-                {!canEdit ? (
-                  <span
-                    className={`w-[5.5rem] shrink-0 text-right text-xs font-semibold ${
-                      share.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
-                    }`}
-                  >
-                    {share.paid ? 'Paid' : share.amount > 0 ? 'Not paid yet' : 'No amount yet'}
-                  </span>
-                ) : (
-                  <span className="w-[5.5rem] shrink-0 flex justify-end">
-                    {share.amount > 0 ? (
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={share.paid}
-                        aria-label={`${share.name} paid`}
-                        title={share.paid ? 'Undo' : undefined}
-                        disabled={busy}
-                        onClick={() =>
-                          onChange({ action: 'paid', id: share.id, paid: !share.paid })
-                        }
-                        className={`${payButton} ${
-                          share.paid
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
-                            : 'bg-emerald-600 text-white'
-                        }`}
-                      >
-                        {share.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                        {share.paid ? 'Paid' : 'Mark paid'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        aria-label={`Set ${share.name}'s amount`}
-                        disabled={busy}
-                        onClick={() => openForm(share)}
-                        className={`${payButton} bg-ui-100 text-ui-600 hover:text-ui-800`}
-                      >
-                        Set amount
-                      </button>
-                    )}
-                  </span>
-                )}
-              </div>
-              {form === share.id && editForm(share.id)}
-            </li>
-          ))}
-        </ul>
-
-        {canEdit &&
-          (form === 'new' ? (
-            editForm(null)
-          ) : (
-            <div className="mt-1 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => openForm(null)}
-                className="py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add a share
-              </button>
-              {shares.length > 0 && (
-                <span className="text-[11px] text-ui-500">Tap a name to change it</span>
-              )}
-            </div>
-          ))}
-
-        <Leftover
-          carry={carry}
-          lastMonth={lastMonth}
-          formatMonth={formatMonth}
-          canEdit={canEdit}
-          busy={busy}
-          onChange={onChange}
-        />
-
-        {expected > 0 && (
-          <p className="mt-2 pt-3 border-t border-ui-100 flex items-center justify-between gap-2 text-xs text-ui-600 tabular-nums">
-            <span>
-              Given out <strong className="text-ui-900">{given.toLocaleString()}</strong>
-            </span>
-            <span
-              className={
-                leftForBills < billsTotal || leftForBills < 0
-                  ? 'rounded-md px-2 py-1 bg-rose-100 dark:bg-rose-900/50 font-semibold text-rose-700 dark:text-rose-300'
-                  : ''
-              }
-            >
-              {leftForBills < 0
-                ? `${Math.abs(leftForBills).toLocaleString()} more than you collect`
-                : leftForBills < billsTotal
-                  ? `${round(billsTotal - leftForBills).toLocaleString()} short for bills`
-                  : `${leftForBills.toLocaleString()} left for bills`}
-            </span>
-          </p>
-        )}
-      </div>
-    </section>
   );
 }

@@ -1,6 +1,8 @@
 import { claimValue } from '@/lib/budget';
+import { findHolder } from '@/lib/home-money';
 import { readMonthResult } from '@/lib/home-month';
-import { readPlan } from '@/lib/home-plan';
+import { inHome } from '@/lib/home-plan';
+import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import { canSeeHome } from '@/lib/people-types';
 import { notifyPeople } from '@/lib/push';
@@ -9,6 +11,7 @@ import { notifyPeople } from '@/lib/push';
 const REMIND_FROM_DAY = 5;
 const REMIND_UNTIL_DAY = 9;
 
+const round = (value: number) => Math.round(value * 100) / 100;
 const money = (amount: number) => amount.toLocaleString('en-US');
 const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
@@ -19,43 +22,39 @@ export async function sendHomeSummary(
   people: Person[],
   origin: string
 ): Promise<void> {
+  if (month < homeBudgetStart()) return;
   const result = await readMonthResult(month, people);
-  const spent = result.spent.reduce((sum, { total }) => sum + total, 0);
-  if (spent === 0 && result.bills === 0 && result.collected === 0) return;
+  const spent = round(result.people.reduce((sum, person) => sum + person.spent, result.bills));
+  if (spent === 0 && result.sent === 0) return;
   if (!(await claimValue('home:month_summary', month, (sent) => sent !== month))) return;
 
-  const { left } = result;
-  const outcome =
-    result.collected === 0
-      ? `${money(Math.round((spent + result.bills) * 100) / 100)} spent`
-      : left < 0
-        ? `${money(-left)} overspent`
-        : `${money(left)} left`;
+  const leftOrOver = (amount: number) =>
+    amount < 0 ? `${money(-amount)} over` : `${money(amount)} left`;
+  const notSent = round(result.toSend - result.sent);
   const lines = [
-    ...(result.collected > 0 ? [`Collected ${money(result.collected)}`] : []),
-    ...(result.uncollected > 0 ? [`${money(result.uncollected)} not marked paid`] : []),
-    ...(result.carried !== 0
-      ? [
-          result.carried > 0
-            ? `${money(result.carried)} from the month before`
-            : `${money(-result.carried)} overspent the month before`,
-        ]
-      : []),
-    ...result.spent.map(({ name, total }) => `${name} spent ${money(total)}`),
-    ...(result.bills > 0 ? [`Bills ${money(result.bills)}`] : []),
+    ...(result.sent > 0 ? [`Bills and other: ${leftOrOver(result.inPot)}`] : []),
+    ...result.people
+      .filter((person) => person.budget > 0)
+      .map((person) => `${person.name}: ${leftOrOver(round(person.budget - person.spent))}`),
+    ...result.people
+      .filter((person) => person.budget <= 0 && person.spent > 0)
+      .map((person) => `${person.name} spent ${money(person.spent)}`),
+    ...(notSent > 0 ? [`${money(notSent)} was not marked sent`] : []),
   ];
   await notifyPeople(
     people.filter((person) => person.active && canSeeHome(person.role)).map((person) => person.id),
     {
-      title: `Home, ${monthName(month)}: ${outcome}`,
-      body: `${lines.join('. ')}.`,
+      title: `Home, ${monthName(month)}: ${money(spent)} spent${
+        result.estimate > 0 ? ` of ${money(result.estimate)}` : ''
+      }`,
+      body: lines.length > 0 ? `${lines.join('. ')}.` : 'Tap to see it.',
       url: `/?tab=home&view=budget&month=${month}`,
     },
     origin
   );
 }
 
-/** Tells the manager who hasn't paid their share yet, once a month. */
+/** Tells the manager what is still to be sent, once a month. */
 export async function remindAboutCollection(
   today: string,
   people: Person[],
@@ -64,22 +63,17 @@ export async function remindAboutCollection(
   const day = Number(today.slice(8));
   if (day < REMIND_FROM_DAY || day > REMIND_UNTIL_DAY) return;
   const month = today.slice(0, 7);
-  const plan = await readPlan(month, people);
-  const unpaid = plan.shares.filter((share) => share.amount > 0 && !share.paid);
-  if (plan.from === null || unpaid.length === 0) return;
+  const { planned, waiting } = await readMonthResult(month, people);
+  const holder = findHolder(people.filter(inHome));
+  if (!holder || !planned || waiting.length === 0) return;
   if (!(await claimValue('home:collect_reminder', month, (sent) => sent !== month))) return;
 
-  // The manager collects. Without one, the admin does.
-  const active = people.filter((person) => person.active);
-  const managers = active.filter((person) => person.role === 'manager');
-  const collectors =
-    managers.length > 0 ? managers : active.filter((person) => person.role === 'admin');
-  const total = Math.round(unpaid.reduce((sum, share) => sum + share.amount, 0) * 100) / 100;
+  const total = round(waiting.reduce((sum, { amount }) => sum + amount, 0));
   await notifyPeople(
-    collectors.map((person) => person.id),
+    [holder.id],
     {
-      title: `${money(total)} still to collect for ${monthName(month)}`,
-      body: `Not marked paid: ${unpaid.map(({ name, amount }) => `${name} ${money(amount)}`).join(', ')}`,
+      title: `${money(total)} still to come for ${monthName(month)}`,
+      body: `Not marked sent: ${waiting.map(({ name, amount }) => `${name} ${money(amount)}`).join(', ')}`,
       url: `/?tab=home&view=budget&month=${month}`,
     },
     origin

@@ -21,6 +21,7 @@ interface Row {
 }
 
 interface Plan {
+  estimate?: number;
   shares: HomeShare[];
   gives: Record<string, number>;
   carry?: Carry;
@@ -59,14 +60,15 @@ const money = (amount: number) => amount.toLocaleString('en-US');
 
 function describe(key: string, value: unknown, names: Record<string, string>): string {
   if (key.startsWith(PLAN)) {
-    const { shares, gives, carry } = value as Plan;
+    const { estimate, shares, gives, carry } = value as Plan;
     const paying = shares.map(
       ({ name, amount, paid }) => `${name} ${money(amount)}${paid ? ' (paid)' : ''}`
     );
     const spending = Object.entries(gives).map(
       ([id, amount]) => `${names[id] ?? 'Someone removed'} ${money(amount)}`
     );
-    return `Collected: ${paying.join('; ') || 'nothing'}. Budgets: ${spending.join('; ') || 'none'}${
+    const expected = estimate === undefined ? '' : `Estimated budget: ${money(estimate)}. `;
+    return `${expected}Collected: ${paying.join('; ') || 'nothing'}. Budgets: ${spending.join('; ') || 'none'}${
       carry ? `. From ${carry.from}: ${money(carry.amount)}` : ''
     }`;
   }
@@ -122,11 +124,13 @@ function parsePlan(value: unknown, idNow: (id: string) => string): Plan | null {
     if (!isAmount(amount)) return null;
     gives[idNow(id)] = amount;
   }
-  if (value.carry === undefined) return { shares, gives };
-  const { carry } = value;
+  const { carry, estimate } = value;
+  if (estimate !== undefined && !isAmount(estimate)) return null;
+  const plan = { ...(estimate === undefined ? {} : { estimate }), shares, gives };
+  if (carry === undefined) return plan;
   if (!isObject(carry) || !isText(carry.from, 7) || typeof carry.amount !== 'number') return null;
   if (!isAmount(Math.abs(carry.amount))) return null;
-  return { shares, gives, carry: { from: carry.from, amount: carry.amount } };
+  return { ...plan, carry: { from: carry.from, amount: carry.amount } };
 }
 
 function parseBills(value: unknown): { bills: Bill[] } | null {

@@ -1,5 +1,11 @@
 import { isToPay } from '@/lib/bill-dates';
-import { changeMonth, monthFor, readMonths, type StoredMonth } from '@/lib/month-store';
+import {
+  changeMonth,
+  homeBudgetStart,
+  monthFor,
+  readMonths,
+  type StoredMonth,
+} from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { Bill, BillsAccess, PaidMonth } from '@/lib/people-types';
 
@@ -53,7 +59,7 @@ export async function readBills(
         a.name.localeCompare(b.name)
     ),
     unpaidBefore: resolveBills(stored, monthBefore(month))
-      .filter(isToPay)
+      .filter((bill) => isToPay(bill) && monthBefore(month) >= homeBudgetStart())
       .map((bill) => bill.name),
     past,
   };
