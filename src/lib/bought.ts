@@ -62,13 +62,12 @@ export async function tellBought(bought: Bought[], origin: string): Promise<void
         if (people.length > 0 && (!person || !canOpen(person, env, people))) return;
         const texts = group.map((one) => one.item.text);
         const more = texts.length - MAX_NAMED;
-        const names = `${texts.slice(0, MAX_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+        const named = more > 0 ? [...texts.slice(0, MAX_NAMED), `${more} more`] : texts;
+        const last = named[named.length - 1];
+        const things = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${last}` : last;
         const message = {
-          title:
-            texts.length === 1
-              ? `${listName(by, people)} bought ${texts[0]}`
-              : `${listName(by, people)} bought ${texts.length} things you added`,
-          body: texts.length === 1 ? 'You added it to To Buy. No need to buy it again.' : names,
+          title: 'To Buy',
+          body: `Good news—${listName(by, people)} bought the ${things} you added.`,
           url: `/?list=${env}&tab=shop&shop=${item.list}`,
         };
         await (people.length > 0
