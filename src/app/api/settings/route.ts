@@ -61,8 +61,9 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     env_key: envKey,
     monthly_budget: budget.amount,
-    // Set in Home, so it can't be changed here.
+    // Set in the home budget, so it can't be changed here.
     budget_managed: budget.managed,
+    budget_waiting: budget.waiting,
     // null means never saved, which is different from an emptied list.
     pinned_staples: parseStaples(map.get(staplesKey)),
     is_mine_shared: isMineShared,

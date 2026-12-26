@@ -28,7 +28,7 @@ interface StarterCode {
 const ROLE_INFO: Record<Role, { label: string; about: string }> = {
   admin: { label: 'Admin', about: 'Runs Home and bills. Adds people, sets roles and resets PINs.' },
   manager: { label: 'Manager', about: "Runs Home: collects money and sets everyone's budget." },
-  member: { label: 'Member', about: 'Records spending. Their total shows in Home, where their budget is set.' },
+  member: { label: 'Member', about: 'Records spending. Their total shows in Budget, where the manager sets what they can spend.' },
   separate: { label: 'Separate', about: 'Only their own list, kept out of Home.' },
 };
 const BILLS_INFO: Record<BillsAccess, { label: string; about: string }> = {

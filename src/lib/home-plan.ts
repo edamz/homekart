@@ -23,20 +23,31 @@ async function readOwnBudgets(ids: EnvKey[]): Promise<Record<EnvKey, number>> {
   );
 }
 
-/** What someone may spend in a month, and whether the home plan decides it now. */
+/**
+ * What someone may spend in a month. From the start of the home budget, only its
+ * plan decides that for the people in it.
+ */
 export async function readBudget(
   envKey: EnvKey,
   month: string,
   currentMonth: string,
   people: Person[]
-): Promise<{ amount: number; managed: boolean }> {
+): Promise<{
+  amount: number;
+  /** They can't set their own any more. */
+  managed: boolean;
+  /** The home budget for that month hasn't been set yet. */
+  waiting: boolean;
+}> {
+  const start = homeBudgetStart();
   const person = people.find((other) => other.id === envKey);
-  const plans = person && inHome(person) ? await readPlans() : [];
-  const plan = monthFor(plans, month);
-  const amount = plan
-    ? (plan.value.gives[envKey] ?? 0)
-    : ((await readOwnBudgets([envKey]))[envKey] ?? 0);
-  return { amount, managed: monthFor(plans, currentMonth) !== null };
+  const isHome = person !== undefined && inHome(person);
+  const managed = isHome && currentMonth >= start;
+  if (!isHome || month < start) {
+    return { amount: (await readOwnBudgets([envKey]))[envKey] ?? 0, managed, waiting: false };
+  }
+  const plan = monthFor(await readPlans(), month);
+  return { amount: plan?.value.gives[envKey] ?? 0, managed, waiting: plan === null };
 }
 
 export async function readPlan(month: string, people: Person[]) {
