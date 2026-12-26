@@ -175,11 +175,10 @@ export default function ReportTab({
     };
   }, [needsYear, envKey, refreshCount, apiFetch]);
 
-  const listTitle = `${listName}’s List`;
   const ownReport = useMemo(() => {
     if (period === 'month') {
       return listReport({
-        title: listTitle,
+        title: listName,
         period: formatMonth(monthKey),
         entries,
         budget,
@@ -190,7 +189,7 @@ export default function ReportTab({
     }
     if (yearEntries?.env !== envKey) return null;
     return listYearReport({
-      title: listTitle,
+      title: listName,
       year,
       entries: yearEntries.entries,
       currentMonth,
@@ -198,7 +197,7 @@ export default function ReportTab({
     });
   }, [
     period,
-    listTitle,
+    listName,
     monthKey,
     entries,
     budget,

@@ -22,6 +22,8 @@ export interface ReportRow {
 
 export interface ReportSection {
   title: string;
+  /** Leaves the title out of the card. */
+  hideTitle?: boolean;
   total?: number;
   /** After the total, such as "left". */
   totalNote?: string;
