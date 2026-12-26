@@ -108,6 +108,8 @@ function Kpi({
 interface HomeData {
   month: string;
   people: HomePerson[];
+  /** The first month of the home budget, when this one is before it. */
+  starts: string | null;
   estimate: number | null;
   shares: HomeShare[];
   gives: Record<EnvKey, number>;
@@ -129,6 +131,7 @@ interface HomeDashboardProps {
   onOpen: (id: EnvKey) => void;
   canEdit: boolean;
   formatMonth: (monthKey: string) => string;
+  onOpenMonth: (monthKey: string) => void;
   /** After a change, so the budget bar on the open list is right too. */
   onChanged: () => void;
   /** The bills, for those allowed to see them. Gets the money left for them, if known. */
@@ -145,6 +148,7 @@ export default function HomeDashboard({
   onOpen,
   canEdit,
   formatMonth,
+  onOpenMonth,
   onChanged,
   renderBills,
 }: HomeDashboardProps) {
@@ -283,7 +287,27 @@ export default function HomeDashboard({
           </div>
 
           <div className="space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
-          {data && (
+          {data?.starts && (
+            <section
+              aria-label="Home budget"
+              className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
+            >
+              <h2 className="text-sm font-bold text-ui-700">
+                The home budget starts in {formatMonth(data.starts)}
+              </h2>
+              <p className="mt-0.5 text-xs text-ui-500">
+                Contributions and budgets from before then are not counted.
+              </p>
+              <button
+                type="button"
+                onClick={() => data.starts && onOpenMonth(data.starts)}
+                className="mt-2 w-full py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+              >
+                Open {formatMonth(data.starts).split(' ')[0]}
+              </button>
+            </section>
+          )}
+          {data && !data.starts && (
             <HomeCollection
               key={monthKey}
               people={people}

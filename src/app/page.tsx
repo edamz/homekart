@@ -2257,7 +2257,7 @@ export default function HomeKartApp() {
             }`}
           >
             <FileSpreadsheet className={tabIcon} />
-            Photo
+            Report
           </button>
         </div>
       </header>
@@ -2735,6 +2735,7 @@ entryGroups.map((group) => (
           refreshCount={homeRefresh}
           canEdit={canAdd}
           formatMonth={formatMonthLabel}
+          onOpenMonth={setMonthKey}
           onChanged={() => fetchBudget(true)}
           apiFetch={apiFetch}
           onOpen={(id) => {
@@ -3017,7 +3018,7 @@ entryGroups.map((group) => (
             className={`w-full mb-3.5 ${ui.btnPrimary} disabled:bg-ui-300 font-semibold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition`}
           >
             <Share className="w-4 h-4" />
-            {isExporting ? 'Generating Image...' : wide ? 'Save Photo' : 'Save to iPhone Photos / Share'}
+            {isExporting ? 'Generating Image...' : wide ? 'Save Image' : 'Save to iPhone Photos / Share'}
           </button>
 
           </div>

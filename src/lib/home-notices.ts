@@ -2,6 +2,7 @@ import { claimValue } from '@/lib/budget';
 import { findHolder } from '@/lib/home-money';
 import { readMonthResult } from '@/lib/home-month';
 import { inHome } from '@/lib/home-plan';
+import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import { canSeeHome } from '@/lib/people-types';
 import { notifyPeople } from '@/lib/push';
@@ -21,6 +22,7 @@ export async function sendHomeSummary(
   people: Person[],
   origin: string
 ): Promise<void> {
+  if (month < homeBudgetStart()) return;
   const result = await readMonthResult(month, people);
   const spent = round(result.people.reduce((sum, person) => sum + person.spent, result.bills));
   if (spent === 0 && result.sent === 0) return;

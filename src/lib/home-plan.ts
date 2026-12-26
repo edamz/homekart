@@ -1,4 +1,10 @@
-import { changeMonth, monthFor, readMonths, type StoredMonth } from '@/lib/month-store';
+import {
+  changeMonth,
+  homeBudgetStart,
+  monthFor,
+  readMonths,
+  type StoredMonth,
+} from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { Carry, EnvKey, HomeShare } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -17,7 +23,8 @@ export interface HomePlan {
 
 export const inHome = (person: Person) => person.role !== 'separate';
 
-const readPlans = () => readMonths<HomePlan>(PLAN_PREFIX);
+const readPlans = async () =>
+  (await readMonths<HomePlan>(PLAN_PREFIX)).filter((plan) => plan.month >= homeBudgetStart());
 
 async function readOwnBudgets(ids: EnvKey[]): Promise<Record<EnvKey, number>> {
   const { data, error } = await getSupabaseAdmin()
@@ -56,7 +63,7 @@ const nextPlan = ({ estimate, shares, gives }: HomePlan): HomePlan => ({
   gives,
 });
 
-/** The plan for a month. Before the very first one it suggests what people have now. */
+/** The plan for a month. */
 function resolvePlan(
   plans: StoredMonth<HomePlan>[],
   month: string,
@@ -69,7 +76,11 @@ function resolvePlan(
   const home = people.filter((person) => inHome(person) && person.active);
   return {
     shares: home.map(({ id, name }) => ({ id, name, amount: 0, paid: false })),
-    gives: Object.fromEntries(home.map(({ id }) => [id, ownBudgets[id] ?? 0])),
+    // Before the home budget, each person's own amount. From then on it starts blank.
+    gives:
+      month < homeBudgetStart()
+        ? Object.fromEntries(home.map(({ id }) => [id, ownBudgets[id] ?? 0]))
+        : {},
     from: null,
   };
 }

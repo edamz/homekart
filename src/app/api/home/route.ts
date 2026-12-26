@@ -6,6 +6,7 @@ import { resetBudgetAlert } from '@/lib/budget';
 import { findHolder } from '@/lib/home-money';
 import { readLastMonth } from '@/lib/home-month';
 import { changePlan, inHome, readPlan } from '@/lib/home-plan';
+import { homeBudgetStart } from '@/lib/month-store';
 import { canSeeHome, type HomePerson } from '@/lib/people-types';
 import {
   fetchAllRows,
@@ -85,6 +86,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       month: monthKey,
       people: result,
+      // Set for a month before the home budget began.
+      starts: monthKey < homeBudgetStart() ? homeBudgetStart() : null,
       estimate: plan.estimate ?? null,
       shares: plan.shares,
       // Whose budgets count too, even once they are turned off.
@@ -125,6 +128,7 @@ export async function POST(req: NextRequest) {
     const me = await getPerson(req);
     if (!me || !canSeeHome(me.role)) return fail('Home is for admins and managers.', 403);
     if (!me.canRecord) return fail('You can look at Home but not change it.', 403);
+    if (body.month < homeBudgetStart()) return fail('The home budget had not started yet.');
     const people = await getPeople(req);
     const { id } = body;
     const name = String(body.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
