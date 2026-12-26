@@ -81,7 +81,7 @@ export default function HomeSettle({
   const heading = (
     <div className="flex items-baseline justify-between gap-2">
       <h2 className="text-sm font-bold text-ui-700">
-        {isOpen ? `Settle ${lastName}${lastMonth?.so_far ? ' so far' : ''}` : `${lastName} settled`}
+        {isOpen ? `Settle ${lastName}${lastMonth?.so_far ? ' So Far' : ''}` : `${lastName} Settled`}
       </h2>
       <span
         className={`text-right text-2xl font-extrabold tabular-nums ${
@@ -100,7 +100,7 @@ export default function HomeSettle({
       {lastMonth !== null && lastMonth.not_sent > 0 && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-ui-100 px-3 py-2 text-xs text-ui-600">
           <span>
-            {figure(lastMonth.not_sent)} was not marked sent in {lastName}, so it isn&apos;t
+            {figure(lastMonth.not_sent)} was not marked received in {lastName}, so it isn&apos;t
             counted.
           </span>
           <button
@@ -204,7 +204,7 @@ export default function HomeSettle({
               onClick={() => setValues(null)}
               className={`${linkButton} text-emerald-700 dark:text-emerald-300`}
             >
-              Split equally again
+              Split Equally Again
             </button>
           ) : (
             <span />
@@ -271,7 +271,7 @@ export default function HomeSettle({
             onClick={() => onChange({ action: 'settle', how: 'pay' })}
             className={mainButton}
           >
-            {left > 0 ? 'Pay it back' : 'Settle'}
+            {left > 0 ? 'Pay It Back' : 'Settle'}
           </button>
           {left > 0 && (
             <button
@@ -366,10 +366,10 @@ export default function HomeSettle({
                     }`}
                   >
                     {done && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                    {done ? 'Done' : 'Mark done'}
+                    {done ? 'Done' : 'Mark Done'}
                   </button>
                 ) : (
-                  <span className="font-semibold">{done ? 'Done' : 'Not done yet'}</span>
+                  <span className="font-semibold">{done ? 'Done' : 'Not Done Yet'}</span>
                 )}
               </li>
             );
@@ -410,7 +410,7 @@ export default function HomeSettle({
               }}
               className={`${linkButton} text-emerald-700 dark:text-emerald-300`}
             >
-              {changed.length > 0 ? 'Change amounts' : 'Share it out instead'}
+              {changed.length > 0 ? 'Change Amounts' : 'Share It Out Instead'}
             </button>
           )}
           <button

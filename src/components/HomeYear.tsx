@@ -134,14 +134,14 @@ export default function HomeYear({
           </ul>
           <dl className="mt-2 pt-2 border-t border-ui-100 grid grid-cols-2 gap-3 text-xs tabular-nums">
             <div>
-              <dt className="text-ui-500">Spent this year</dt>
+              <dt className="text-ui-500">Spent This Year</dt>
               <dd className="font-bold text-ui-900">
                 {sum(months.map(({ spent }) => spent)).toLocaleString()}
               </dd>
             </div>
             {finished.length > 1 && (
               <div>
-                <dt className="text-ui-500">Average finished month</dt>
+                <dt className="text-ui-500">Average Finished Month</dt>
                 <dd className="font-bold text-ui-900">
                   {Math.round(
                     sum(finished.map(({ spent }) => spent)) / finished.length

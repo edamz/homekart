@@ -83,7 +83,7 @@ const SERVICE_TABS: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
 const HOME_VIEW_NAMES: Record<HomeView, string> = {
   budget: 'Overview',
   bills: 'Bill Pay',
-  list: 'Everyone’s list',
+  list: 'Everyone’s List',
 };
 const HOME_LIST_SEEN_KEY = 'homekart_home_list_seen';
 type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'signin' | 'choose_code' | 'ready';
@@ -1160,7 +1160,7 @@ export default function HomeKartApp() {
               : day
                 ? formatDayHeading(day)
                 : byDay.size > 1
-                  ? 'No date'
+                  ? 'No Date'
                   : null,
         entries: list,
         total: total(list),
@@ -2054,14 +2054,14 @@ export default function HomeKartApp() {
                 onClick={() => checkAccess(envKey)}
                 className="px-4 py-2 rounded-xl border border-slate-600 font-semibold"
               >
-                Try again
+                Try Again
               </button>
               <button
                 type="button"
                 onClick={openQuickAdd}
                 className={`px-4 py-2 rounded-xl font-semibold ${ui.btnPrimary}`}
               >
-                Add an entry
+                Add an Entry
               </button>
             </div>
             <PendingEntries entries={visiblePending} onDiscard={discardPending} />
@@ -2072,7 +2072,7 @@ export default function HomeKartApp() {
         {access === 'passcode' && (
           <UnlockDialog
             key="passcode"
-            title="Enter household passcode"
+            title="Enter Household Passcode"
             onSubmit={async (passcode) => {
               const message = await submitUnlock({ passcode });
               if (!message) await checkAccess(envKey);
@@ -2155,7 +2155,7 @@ export default function HomeKartApp() {
                 setHomeRefresh((count) => count + 1);
               }}
               className="w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
-              title="Refresh entries"
+              title="Refresh Entries"
             >
               <RefreshCw className={`w-[18px] h-[18px] ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -2229,7 +2229,7 @@ export default function HomeKartApp() {
           </div>
           {/* Home has its own totals, for everyone. */}
           <div className={`text-right shrink-0 pc:mt-3 pc:text-left ${onHome ? 'hidden' : ''}`}>
-            <span className="sr-only">Monthly total</span>
+            <span className="sr-only">Monthly Total</span>
             <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
               {totalAmount.toLocaleString()}
             </span>
@@ -2408,10 +2408,10 @@ export default function HomeKartApp() {
                   disabled={movingMisplaced}
                   className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-900 font-semibold disabled:opacity-50"
                 >
-                  Move to {misplaced.length === 1 ? 'its' : 'their'} own month
+                  Move to {misplaced.length === 1 ? 'Its' : 'Their'} Own Month
                 </button>
                 <button type="button" onClick={keepMisplaced} className="px-2 py-1.5 font-semibold">
-                  Leave here
+                  Leave Here
                 </button>
               </div>
             </div>
@@ -2443,14 +2443,14 @@ export default function HomeKartApp() {
                 <button
                   type="button"
                   onClick={() => setSearchAllMonths((prev) => !prev)}
-                  title="Search across all months"
+                  title="Search Across All Months"
                   className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
                     searchAllMonths
                       ? `${ui.activeBgSoft} ${ui.activeText} ${ui.activeBorderSoft}`
                       : 'bg-ui-0 text-ui-500 border-ui-200 hover:text-ui-700'
                   }`}
                 >
-                  All months
+                  All Months
                 </button>
               )}
             </div>
@@ -2651,7 +2651,7 @@ entryGroups.map((group) => (
                                         onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx - 1]))}
                                         disabled={idx === 0 || isReordering}
                                         className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
-                                        title="Move up"
+                                        title="Move Up"
                                       >
                                         <ArrowUp className="w-3.5 h-3.5" />
                                       </button>
@@ -2662,7 +2662,7 @@ entryGroups.map((group) => (
                                           idx === group.entries.length - 1 || isReordering
                                         }
                                         className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
-                                        title="Move down"
+                                        title="Move Down"
                                       >
                                         <ArrowDown className="w-3.5 h-3.5" />
                                       </button>
@@ -2694,7 +2694,7 @@ entryGroups.map((group) => (
                                 className={`self-start flex items-center gap-1 py-1 text-xs font-semibold ${ui.activeText}`}
                               >
                                 <Repeat className="w-3.5 h-3.5" />
-                                Add again today
+                                Add Again Today
                               </button>
                             </div>
                           ) : (
@@ -2909,7 +2909,7 @@ entryGroups.map((group) => (
                     ? `${prevMonthData.count} ${
                         prevMonthData.count === 1 ? 'trip' : 'trips'
                       }`
-                    : 'No data'}
+                    : 'No Data'}
                 </span>
               </div>
             </div>
@@ -3047,7 +3047,7 @@ entryGroups.map((group) => (
                     home === reportsHome ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
                   }`}
                 >
-                  {home ? 'Whole home' : `${ui.name}’s list`}
+                  {home ? 'Whole Home' : `${ui.name}’s List`}
                 </button>
               ))}
             </div>

@@ -250,7 +250,7 @@ export default function SettingsModal({
                         setPinInput('');
                       }}
                     />
-                    Remove PIN when I save
+                    Remove PIN When I Save
                   </label>
                 )}
               </div>
@@ -258,7 +258,7 @@ export default function SettingsModal({
 
             {envKey === 'mine' && (
               <div className="pt-1">
-                <span className="block text-xs font-bold text-ui-700">Personal sign-ins</span>
+                <span className="block text-xs font-bold text-ui-700">Personal Sign-Ins</span>
                 <p className="text-[11px] text-ui-500 mb-1.5">
                   Give each person their own PIN and private list, and choose what they can do.
                 </p>
@@ -268,7 +268,7 @@ export default function SettingsModal({
                   className="w-full py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
                 >
                   <Users className="w-3.5 h-3.5" />
-                  Set up personal sign-ins
+                  Set Up Personal Sign-Ins
                 </button>
               </div>
             )}
@@ -340,13 +340,13 @@ export default function SettingsModal({
               <div className="mt-3 flex items-center justify-between gap-3">
                 <div>
                   <span className="block text-xs font-bold text-ui-700">
-                    When someone buys something
+                    When Someone Buys Something
                   </span>
                   <span className="text-[11px] text-ui-500">
                     When anyone else adds to the Home list. Each person chooses for their own phone.
                   </span>
                 </div>
-                <PushSwitch label="When someone buys something" push={homePush} ui={ui} />
+                <PushSwitch label="When Someone Buys Something" push={homePush} ui={ui} />
               </div>
               {homePush.error && (
                 <p
@@ -362,7 +362,7 @@ export default function SettingsModal({
 
         {me?.role === 'admin' && (
           <div className="pt-2 border-t border-ui-100">
-            <span className="block text-xs font-bold text-ui-700">Practice mode</span>
+            <span className="block text-xs font-bold text-ui-700">Practice Mode</span>
             <p className="mt-0.5 mb-1.5 text-[11px] leading-snug text-ui-500">
               Try the home budget with made-up figures. Nothing is saved, and nobody is notified.
               Only admins see this.
@@ -373,7 +373,7 @@ export default function SettingsModal({
               className="w-full py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
             >
               <FlaskConical className="w-3.5 h-3.5" />
-              Open practice mode
+              Open Practice Mode
             </button>
           </div>
         )}

@@ -25,9 +25,9 @@ const KEEPS = 3000;
 
 /** How the first month went. The numbers are what each contributor bought, in turn. */
 export const PRACTICE_EXAMPLES = {
-  one_over: { name: 'One spent over', bought: [2200, 3450], electricity: 800 },
-  both_under: { name: 'Bills over', bought: [2500, 2800], electricity: 2300 },
-  short: { name: 'Money is short', bought: [3000, 3200], electricity: 2600 },
+  one_over: { name: 'One Spent Over', bought: [2200, 3450], electricity: 800 },
+  both_under: { name: 'Bills Over', bought: [2500, 2800], electricity: 2300 },
+  short: { name: 'Money Is Short', bought: [3000, 3200], electricity: 2600 },
 } as const;
 export type PracticeExample = keyof typeof PRACTICE_EXAMPLES;
 

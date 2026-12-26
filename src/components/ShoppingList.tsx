@@ -537,7 +537,7 @@ export default function ShoppingList({
 
       {items.length === 0 ? (
         <div className="text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300">
-          <p className="text-sm font-medium text-ui-600">Nothing to buy</p>
+          <p className="text-sm font-medium text-ui-600">Nothing to Buy</p>
           <p className="text-xs text-ui-400 mt-1">
             {hasPanel
               ? 'Type in the add box to add items.'
@@ -672,7 +672,7 @@ export default function ShoppingList({
                 {!Number.isNaN(Date.parse(item.added)) && (
                   <span className="shrink-0 h-6 my-1.5 flex items-center">
                     <span
-                      title="Date added"
+                      title="Date Added"
                       className="px-1.5 py-0.5 rounded bg-ui-100 text-[10px] font-semibold text-ui-500 leading-none"
                     >
                       {addedDate.format(new Date(item.added))}
@@ -731,7 +731,7 @@ export default function ShoppingList({
               disabled={busy || !(amount > 0)}
               className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3.5 rounded-lg text-xs font-semibold`}
             >
-              Add to {ui.name}&apos;s list
+              Add to {ui.name}&apos;s List
             </button>
           </div>
           {isHome && (
@@ -759,10 +759,10 @@ export default function ShoppingList({
                 className="shrink-0 px-2 py-2 font-semibold text-rose-600 dark:text-rose-300"
               >
                 {current.keep
-                  ? 'Untick all'
+                  ? 'Untick All'
                   : current.id === MAIN.id
-                    ? 'Empty without a total'
-                    : 'Delete without a total'}
+                    ? 'Empty Without a Total'
+                    : 'Delete Without a Total'}
               </button>
             </div>
           )}
@@ -771,7 +771,7 @@ export default function ShoppingList({
 
       {canAdd && due.length > 0 && (
         <section className={`mt-4 ${hasPanel ? '' : 'pr-16'}`}>
-          <h2 className="text-xs font-bold text-ui-600 mb-1.5">Usually buy by now</h2>
+          <h2 className="text-xs font-bold text-ui-600 mb-1.5">Usually Buy by Now</h2>
           <div className="flex flex-wrap gap-1.5">
             {due.map(({ name, days }) => (
               <button

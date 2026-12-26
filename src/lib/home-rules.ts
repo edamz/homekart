@@ -410,10 +410,14 @@ export function homeChange(
         return { ...plan, shares: [...plan.shares, { id: newId, name, amount, paid: false }] };
       }
     }
-    if (!current) return 'That share was removed.';
     if (body.action === 'remove_share') {
-      return { ...plan, shares: plan.shares.filter((share) => share.id !== id) };
+      if (current?.extra) {
+        return `${current.name} still has money from the month before in this one. Undo settling it first.`;
+      }
+      const { [id]: _, ...gives } = plan.gives;
+      return { ...plan, gives, shares: plan.shares.filter((share) => share.id !== id) };
     }
+    if (!current) return 'That share was removed.';
     if (body.action !== 'share' && body.action !== 'paid') return 'Nothing to change.';
     const next =
       body.action === 'share'

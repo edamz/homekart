@@ -89,12 +89,12 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
       <div>
         <h2 className="text-base font-bold flex items-center gap-1.5">
           <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
-          Sign in
+          Sign In
         </h2>
         <p className="mt-0.5 text-xs text-ui-500">This phone will stay signed in.</p>
       </div>
       <label className="block text-xs font-semibold text-ui-600">
-        Your name
+        Your Name
         <input
           type="text"
           autoComplete="username"
@@ -106,7 +106,7 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
         />
       </label>
       <label className="block text-xs font-semibold text-ui-600">
-        {forgot ? 'Longer code' : 'Your PIN'}
+        {forgot ? 'Longer Code' : 'Your PIN'}
         <input
           {...(forgot ? { type: 'password' } : pinInput)}
           key={forgot ? 'recovery' : 'pin'}
@@ -125,7 +125,7 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
       )}
       <ErrorText error={passkeyError ?? error} />
       <button type="submit" disabled={busy || !name.trim() || !code.trim()} className={buttonClass}>
-        {busy ? 'Checking...' : 'Sign in'}
+        {busy ? 'Checking...' : 'Sign In'}
       </button>
       {hasPasskey && (
         <button
@@ -135,7 +135,7 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
           className="w-full py-2.5 rounded-xl border border-ui-300 disabled:opacity-50 text-ui-700 text-sm font-semibold flex items-center justify-center gap-1.5"
         >
           <Fingerprint className="w-4 h-4" />
-          Use fingerprint or Face ID
+          Use Fingerprint or Face ID
         </button>
       )}
       <button
@@ -182,7 +182,7 @@ export function ChooseCodeForm({
   return (
     <form onSubmit={onSubmit} className={cardClass}>
       <div>
-        <h2 className="text-base font-bold">{askCurrent ? 'Change your PIN' : `Hi ${name}`}</h2>
+        <h2 className="text-base font-bold">{askCurrent ? 'Change Your PIN' : `Hi ${name}`}</h2>
         <p className="mt-0.5 text-xs text-ui-500">
           {askCurrent
             ? 'Your other devices will need to sign in again.'
@@ -192,7 +192,7 @@ export function ChooseCodeForm({
       <input type="text" autoComplete="username" value={name} readOnly hidden />
       {askCurrent && (
         <label className="block text-xs font-semibold text-ui-600">
-          {hasPin ? 'Current PIN' : 'Current code'}
+          {hasPin ? 'Current PIN' : 'Current Code'}
           <input
             {...(hasPin ? pinInput : { type: 'password' })}
             autoComplete="current-password"
@@ -215,7 +215,7 @@ export function ChooseCodeForm({
         />
       </label>
       <label className="block text-xs font-semibold text-ui-600">
-        New PIN again
+        New PIN Again
         <input
           {...pinInput}
           autoComplete="new-password"

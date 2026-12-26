@@ -77,7 +77,7 @@ export default function TrashModal({
             onChange={(e) => setTrashFilterMonth(e.target.value)}
             className="flex-1 border border-ui-300 rounded-lg px-2.5 py-1.5 text-xs text-ui-700 bg-ui-0"
           >
-            <option value="ALL">All months</option>
+            <option value="ALL">All Months</option>
             {Array.from(new Set(trashedEntries.map((e) => e.month_key))).map((mk) => (
               <option key={mk} value={mk}>
                 {formatMonthLabel(mk)}
@@ -140,7 +140,7 @@ export default function TrashModal({
                       type="button"
                       onClick={() => setConfirmDeleteId(item.id)}
                       className="p-1.5 rounded-lg text-ui-400 hover:text-rose-600 dark:hover:text-rose-200 hover:bg-rose-50 dark:hover:bg-rose-900/60"
-                      title="Delete forever"
+                      title="Delete Forever"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

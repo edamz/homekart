@@ -49,7 +49,7 @@ export default function ListPicker({
       const res = await apiFetch('/api/people', { cache: 'no-store' });
       if (res.ok) setRemoved((await res.json()).removed_budgets ?? []);
     } catch {
-      // Only the "Bring back" buttons need this.
+      // Only the "Bring Back" buttons need this.
     }
   }, [apiFetch]);
 
@@ -93,7 +93,7 @@ export default function ListPicker({
         className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ui-900">Open a list</h2>
+          <h2 className="text-base font-bold text-ui-900">Open a List</h2>
           <button
             type="button"
             onClick={onClose}
@@ -184,14 +184,14 @@ export default function ListPicker({
                           disabled={busy || !name.trim()}
                           className={smallButton}
                         >
-                          Save name
+                          Save Name
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmRemove(true)}
                           className={smallButton}
                         >
-                          Remove budget
+                          Remove Budget
                         </button>
                       </>
                     )}
@@ -209,11 +209,11 @@ export default function ListPicker({
               <button
                 type="button"
                 disabled={busy}
-                aria-label={`Bring back ${budget.name}`}
+                aria-label={`Bring Back ${budget.name}`}
                 onClick={() => change({ action: 'update_budget', id: budget.id, removed: false })}
                 className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-300 underline underline-offset-2"
               >
-                Bring back
+                Bring Back
               </button>
             </div>
           ))}
@@ -245,7 +245,7 @@ export default function ListPicker({
                 />
               </label>
               <label className="block text-xs font-semibold text-ui-600">
-                Monthly amount (optional)
+                Monthly Amount (Optional)
                 <input
                   type="number"
                   inputMode="decimal"
@@ -263,7 +263,7 @@ export default function ListPicker({
                 disabled={busy || !name.trim()}
                 className="w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold"
               >
-                {busy ? 'Creating...' : 'Create budget'}
+                {busy ? 'Creating...' : 'Create Budget'}
               </button>
             </form>
           ) : (
@@ -273,7 +273,7 @@ export default function ListPicker({
               className="w-full py-2.5 px-3 rounded-xl border border-ui-300 text-sm font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              New separate budget
+              New Separate Budget
               <span className="rounded bg-ui-200 px-1.5 py-0.5 text-[10px] font-bold text-ui-600">
                 BETA
               </span>
