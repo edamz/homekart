@@ -49,7 +49,7 @@ async function addToBuy(
       return NextResponse.json({ error: `There is no list called ${wanted}.` }, { status: 404 });
     }
 
-    const result = await addShoppingItems(envKey, list.id, texts, home);
+    const result = await addShoppingItems(envKey, list.id, texts, home, envKey);
     if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 });
     const added = result.added.join(', ');
     if (added && envKey !== 'spouse') {

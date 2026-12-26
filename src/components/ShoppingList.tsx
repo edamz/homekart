@@ -57,6 +57,8 @@ const storageKeys = (envKey: string) => ({
   /** Where ticks were kept when they stayed on one device. */
   oldTicks: `homekart_shop_ticked_${envKey}`,
   removed: `homekart_shop_removed_${envKey}`,
+  /** Removed or unticked because they were bought, still to be sent. */
+  bought: `homekart_shop_bought_${envKey}`,
   /** Finished lists still to be deleted on the server. */
   finished: `homekart_shop_finished_${envKey}`,
   /** When each list became fully ticked, as [id, time]. */
@@ -180,12 +182,13 @@ export default function ShoppingList({
   const sync = useCallback(async () => {
     try {
       const removed = load<string>(keys.removed);
+      const bought = load<string>(keys.bought);
       // Read together with the removals: a list finished after this point still has
       // items on the server, so it must wait for the next refresh.
       const finished = load<string>(keys.finished);
       const ticks = load<[string, boolean]>(keys.pendingTicks);
       if (ticks.length > 0) {
-        const tickRes = await send('PATCH', { ticks });
+        const tickRes = await send('PATCH', { ticks, bought: bought.filter((id) => !removed.includes(id)) });
         if (!tickRes.ok) return;
         const state = await tickRes.json();
         // Keep any item ticked again since, which goes with the next refresh.
@@ -197,10 +200,13 @@ export default function ShoppingList({
       }
       const res =
         removed.length > 0
-          ? await send('DELETE', { ids: removed })
+          ? await send('DELETE', { ids: removed, bought })
           : await apiFetch(`/api/shopping?env=${envKey}`, { cache: 'no-store' });
       if (!res.ok) return;
       let json = await res.json();
+      if (bought.length > 0) {
+        store(keys.bought, load<string>(keys.bought).filter((id) => !bought.includes(id)));
+      }
       if (removed.length > 0) {
         store(keys.removed, load<string>(keys.removed).filter((id) => !removed.includes(id)));
       }
@@ -385,6 +391,9 @@ export default function ShoppingList({
     refresh();
   };
 
+  const markBought = (ids: string[]) =>
+    store(keys.bought, [...load<string>(keys.bought), ...ids]);
+
   const remove = (ids: string[]) => {
     store(keys.removed, [...load<string>(keys.removed), ...ids]);
     storePendingTicks(
@@ -401,6 +410,11 @@ export default function ShoppingList({
 
   /** Deletes a fully ticked list. The main and Home ones are only emptied, and a kept one unticked. */
   const finish = (listId: string) => {
+    markBought(
+      allItems
+        .filter((item) => item.list === listId && ticked.includes(item.id))
+        .map((item) => item.id)
+    );
     if (lists.find((list) => list.id === listId)?.keep) {
       setTicks(
         allItems.filter((item) => item.list === listId && ticked.includes(item.id)).map((i) => i.id),
@@ -449,7 +463,10 @@ export default function ShoppingList({
     loadUsual();
     setTotal('');
     if (!isHome && (current.keep || isFinished(current.id))) finish(current.id);
-    else remove(tickedItems.map((item) => item.id));
+    else {
+      markBought(tickedItems.map((item) => item.id));
+      remove(tickedItems.map((item) => item.id));
+    }
   };
 
   const counts: Record<string, number> = {};

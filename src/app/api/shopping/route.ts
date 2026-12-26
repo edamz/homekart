@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
-import { HOME_TO_BUY, type EnvKey } from '@/lib/people-types';
+import { boughtBy, tellBought, tellTicked, type StoredItem } from '@/lib/bought';
+import type { EnvKey } from '@/lib/people-types';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   addShoppingItems,
@@ -10,12 +11,20 @@ import {
   notifyList,
   patchItem,
   readShopping,
+  shopperId,
   shoppingFailed,
   UUID,
 } from '@/lib/shopping';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
+/** Leaves time to wait for more ticks before telling anyone. */
+export const maxDuration = 60;
+
+const idsIn = (list: unknown): string[] =>
+  (Array.isArray(list) ? list : []).filter(
+    (id: unknown): id is string => typeof id === 'string' && UUID.test(id)
+  );
 
 export async function GET(req: NextRequest) {
   const envKey = parseEnvKey(req.nextUrl.searchParams.get('env'));
@@ -40,7 +49,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const home = await getHomeShopper(req, envKey);
-    const result = await addShoppingItems(envKey, body?.list ?? MAIN_LIST, texts, home);
+    const by = await shopperId(req, envKey);
+    const result = await addShoppingItems(envKey, body?.list ?? MAIN_LIST, texts, home, by);
     if ('error' in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
@@ -53,8 +63,21 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Ticks or unticks items, given as [id, ticked]. Items already removed are skipped. */
-async function saveTicks(req: NextRequest, envKey: EnvKey, ticks: unknown[]) {
+async function readStored(keys: string[]): Promise<Array<{ key: string; value: StoredItem }>> {
+  if (keys.length === 0) return [];
+  const { data, error } = await getSupabaseAdmin()
+    .from('homekart_settings')
+    .select('key, value')
+    .in('key', keys);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(({ key, value }) => ({ key, value: JSON.parse(value) }));
+}
+
+/**
+ * Ticks or unticks items, given as [id, ticked]. Items already removed are skipped.
+ * Those in `bought` are unticked because they were bought, not by mistake.
+ */
+async function saveTicks(req: NextRequest, envKey: EnvKey, ticks: unknown[], bought: string[]) {
   try {
     const home = await getHomeShopper(req, envKey);
     const { items } = await readShopping(envKey, home);
@@ -63,16 +86,26 @@ async function saveTicks(req: NextRequest, envKey: EnvKey, ticks: unknown[]) {
         (tick): tick is [string, boolean] => Array.isArray(tick) && typeof tick[1] === 'boolean'
       )
     );
-    await Promise.all(
-      items
-        .filter((item) => wanted.has(item.id) && wanted.get(item.id) !== item.ticked)
-        .map((item) =>
-          patchItem(item.key, {
-            ticked: wanted.get(item.id),
-            ...(item.list === HOME_TO_BUY && home ? { ticked_by: home.me } : {}),
-          })
-        )
+    const by = await shopperId(req, envKey);
+    const boughtKeys = items.filter((item) => bought.includes(item.id)).map((item) => item.key);
+    const told = (await readStored(boughtKeys)).flatMap(({ key, value }) =>
+      boughtBy(key, value, by, true)
     );
+    const changed = items.filter(
+      (item) => wanted.has(item.id) && wanted.get(item.id) !== item.ticked
+    );
+    await Promise.all(
+      changed.map((item) =>
+        patchItem(item.key, {
+          ticked: wanted.get(item.id),
+          ticked_by: by,
+          ticked_at: new Date().toISOString(),
+          told: false,
+        })
+      )
+    );
+    if (told.length > 0) after(() => tellBought(told, req.nextUrl.origin));
+    if (changed.length > 0) after(() => tellTicked(by, req.nextUrl.origin));
     return NextResponse.json(await readShopping(envKey, home));
   } catch (err) {
     return shoppingFailed(err);
@@ -84,7 +117,9 @@ export async function PATCH(req: NextRequest) {
   const envKey = parseEnvKey(body?.env_key);
   const denied = await denyShopping(req, envKey, true);
   if (denied) return denied;
-  if (Array.isArray(body?.ticks)) return saveTicks(req, envKey, body.ticks);
+  if (Array.isArray(body?.ticks)) {
+    return saveTicks(req, envKey, body.ticks, idsIn(body.bought));
+  }
   const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id : null;
   const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 80) : '';
   if (!id || !text) return NextResponse.json({ error: 'Type an item name.' }, { status: 400 });
@@ -106,7 +141,10 @@ export async function PATCH(req: NextRequest) {
           other.text.toLowerCase() === text.toLowerCase()
       )
     ) {
-      return NextResponse.json({ error: `${text} is already on ${body.move_to ? target.name : 'the list'}.` }, { status: 409 });
+      return NextResponse.json(
+        { error: `${text} is already on ${body.move_to ? target.name : 'the list'}.` },
+        { status: 409 }
+      );
     }
     const isMoving = target.id !== item.list;
     const saved = isMoving
@@ -129,9 +167,8 @@ export async function DELETE(req: NextRequest) {
   const envKey = parseEnvKey(body?.env_key);
   const denied = await denyShopping(req, envKey, true);
   if (denied) return denied;
-  const ids: string[] = (Array.isArray(body?.ids) ? body.ids : []).filter(
-    (id: unknown) => typeof id === 'string' && UUID.test(id)
-  );
+  const ids = idsIn(body?.ids);
+  const bought = idsIn(body?.bought);
   if (ids.length === 0) return NextResponse.json({ error: 'Nothing to remove.' }, { status: 400 });
 
   try {
@@ -139,8 +176,18 @@ export async function DELETE(req: NextRequest) {
     const { items } = await readShopping(envKey, home);
     const keys = items.filter((item) => ids.includes(item.id)).map((item) => item.key);
     if (keys.length > 0) {
-      const { error } = await getSupabaseAdmin().from('homekart_settings').delete().in('key', keys);
+      const { data, error } = await getSupabaseAdmin()
+        .from('homekart_settings')
+        .delete()
+        .in('key', keys)
+        .select('key, value');
       if (error) throw new Error(error.message);
+      const by = await shopperId(req, envKey);
+      // Paid for before there was time to tell about the ticks.
+      const told = (data ?? []).flatMap(({ key, value }) =>
+        boughtBy(key, JSON.parse(value), by, bought.includes(key.split(':').pop() ?? ''))
+      );
+      if (told.length > 0) after(() => tellBought(told, req.nextUrl.origin));
     }
     return NextResponse.json(await readShopping(envKey, home));
   } catch (err) {
