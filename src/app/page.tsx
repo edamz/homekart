@@ -450,8 +450,10 @@ export default function HomeKartApp() {
   const [showExportDates, setShowExportDates] = useState<boolean>(false);
 
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
-  /** The home plan decides it, so Settings only shows it. */
+  /** The home budget decides it, so Settings leaves it out. */
   const [budgetManaged, setBudgetManaged] = useState(false);
+  /** The month whose home budget hasn't been set yet, if it is the open one. */
+  const [waitingMonth, setWaitingMonth] = useState<string | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [practicing, setPracticing] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
@@ -732,7 +734,10 @@ export default function HomeKartApp() {
           setPinnedStaples(saved ?? []);
         }
       }
-      if (res.ok) setBudgetManaged(json.budget_managed === true);
+      if (res.ok) {
+        setBudgetManaged(json.budget_managed === true);
+        setWaitingMonth(json.budget_waiting === true ? monthKey : null);
+      }
       if (res.ok && typeof json.monthly_budget === 'number') {
         if (!onlyIfChanged || json.monthly_budget !== lastBudgetRef.current) {
           lastBudgetRef.current = json.monthly_budget;
@@ -2244,6 +2249,11 @@ export default function HomeKartApp() {
           </div>
         </div>
 
+        {waitingMonth === monthKey && !onHome && (
+          <p className="mt-2.5 pt-2 border-t border-slate-800 text-[11px] text-slate-300">
+            {formatMonthLabel(monthKey).split(' ')[0]}&apos;s budget isn&apos;t set yet
+          </p>
+        )}
         {monthlyBudget > 0 && !onHome && (
           <div className="mt-2.5 pt-2 border-t border-slate-800">
             <div className="flex justify-between text-[11px] mb-1">
@@ -3256,7 +3266,6 @@ entryGroups.map((group) => (
           pinInput={pinInput}
           setPinInput={setPinInput}
           budgetManaged={budgetManaged}
-          budget={monthlyBudget}
           budgetInput={budgetInput}
           setBudgetInput={setBudgetInput}
           budgetInputRef={budgetInputRef}
