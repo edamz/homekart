@@ -57,6 +57,22 @@ export interface HomeShare {
   paid: boolean;
 }
 
+/** Money left over, or overspent when below 0, added from the month before. */
+export interface Carry {
+  /** The month it came from. */
+  from: string;
+  amount: number;
+}
+
+/** How the month before came out. */
+export interface LastMonth {
+  month: string;
+  /** Below 0 when overspent. */
+  left: number;
+  /** Shares never marked paid, which `left` leaves out. */
+  uncollected: number;
+}
+
 /** A bill paid from the home budget. */
 export interface Bill {
   id: string;

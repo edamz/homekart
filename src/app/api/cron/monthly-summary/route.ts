@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/access';
 import { claimValue, getMonthTotal } from '@/lib/budget';
+import { sendHomeSummary } from '@/lib/home-notices';
 import { activeLists, findBudget, readPeople, type Person } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { notifyEnv } from '@/lib/push';
@@ -71,7 +72,11 @@ export async function GET(req: NextRequest) {
     const month = shiftMonth(today.slice(0, 7), -1);
     const people = await readPeople();
     const lists = people.length > 0 ? activeLists(people) : ['mine'];
-    await Promise.all(lists.map((envKey) => sendSummary(envKey, month, req.nextUrl.origin, people)));
+    const { origin } = req.nextUrl;
+    await Promise.all([
+      ...lists.map((envKey) => sendSummary(envKey, month, origin, people)),
+      ...(people.length > 0 ? [sendHomeSummary(month, people, origin)] : []),
+    ]);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Monthly summary failed', err);

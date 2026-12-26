@@ -1,15 +1,24 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Circle, CircleAlert, CircleCheck, CircleDashed, Plus } from 'lucide-react';
+import { Circle, CircleAlert, CircleCheck, CircleDashed, Plus, TrendingUp } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
-import { billCost, dueDate, isOverdue, isToPay } from '@/lib/bill-dates';
+import {
+  billCost,
+  dueDate,
+  isOverdue,
+  isToPay,
+  percentAboveUsual,
+  usualCost,
+} from '@/lib/bill-dates';
 import { getMaldivesDateKey } from '@/lib/supabase';
 import type { Bill, BillsAccess, PaidMonth } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
 /** The tab for a bill being added. */
 const NEW = 'new';
+/** Earlier payments shown before tapping Show all. */
+const PAST_SHOWN = 3;
 const iconClass = 'shrink-0 w-4 h-4';
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
@@ -84,6 +93,7 @@ export default function HomeBills({
   const [dueDay, setDueDay] = useState('');
   const [occasional, setOccasional] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showAllPast, setShowAllPast] = useState(false);
   /** Goes up with each change, so an older answer can't bring back old figures. */
   const changesRef = useRef(0);
 
@@ -130,6 +140,7 @@ export default function HomeBills({
     setDueDay(String(bill?.due_day ?? ''));
     setOccasional(bill?.occasional ?? false);
     setConfirmRemove(false);
+    setShowAllPast(false);
     setSaveError(null);
   };
 
@@ -365,6 +376,9 @@ export default function HomeBills({
     const cost = shown.paid?.amount ?? shown.amount;
     const late = isLate(shown);
     const past = current?.past[shown.id] ?? [];
+    const newest = [...past].reverse();
+    const highest = Math.max(...past.map((month) => month.amount));
+    const usual = usualCost(past);
     return (
       <div className="space-y-3">
         <div className="flex items-start gap-2">
@@ -414,6 +428,7 @@ export default function HomeBills({
                     : `Due ${shortDay(due)}`}
           </span>
         </p>
+        {shown.paid && <HighNote amount={shown.paid.amount} past={past} />}
         {shown.once && <p className="text-[11px] text-ui-500">This month only.</p>}
         {shown.paid ? (
           <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ui-600">
@@ -436,6 +451,7 @@ export default function HomeBills({
             <PayForm
               key={`${shown.id}-${shown.amount}`}
               bill={shown}
+              past={past}
               busy={busy}
               onPay={(paid) => change({ action: 'pay', id: shown.id, amount: paid })}
             />
@@ -445,17 +461,40 @@ export default function HomeBills({
 
         {past.length > 0 && (
           <div className="pt-2.5 border-t border-ui-100">
-            <h4 className="text-[11px] font-semibold text-ui-500">Paid before</h4>
-            <dl className="mt-1 grid grid-cols-3 gap-2">
-              {past.map((month) => (
-                <div key={month.month}>
-                  <dt className="text-[11px] text-ui-500">{shortMonth(month.month, monthKey)}</dt>
-                  <dd className="text-sm font-bold text-ui-800 tabular-nums">
-                    {month.amount.toLocaleString()}
+            <div className="flex items-baseline justify-between gap-2 text-[11px] text-ui-500">
+              <h4 className="font-semibold">Paid before</h4>
+              {usual !== null && <span>Usually {usual.toLocaleString()}</span>}
+            </div>
+            <dl className="mt-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1">
+              {(showAllPast ? newest : newest.slice(0, PAST_SHOWN)).map((month) => (
+                <div key={month.month} className="contents">
+                  <dt className="text-[11px] text-ui-500">
+                    {shortMonth(month.month, monthKey)}
+                  </dt>
+                  <dd className="contents">
+                    <span className="h-2" aria-hidden>
+                      <span
+                        className="block h-full rounded-r bg-emerald-500"
+                        style={{ width: `${(month.amount / highest) * 100}%` }}
+                      />
+                    </span>
+                    <span className="text-right text-xs font-bold text-ui-800 tabular-nums">
+                      {month.amount.toLocaleString()}
+                    </span>
                   </dd>
                 </div>
               ))}
             </dl>
+            {past.length > PAST_SHOWN && (
+              <button
+                type="button"
+                aria-expanded={showAllPast}
+                onClick={() => setShowAllPast(!showAllPast)}
+                className="mt-1 py-1 text-xs font-semibold text-ui-600 underline underline-offset-2"
+              >
+                {showAllPast ? 'Show less' : `Show all ${past.length}`}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -615,13 +654,27 @@ function Money({ left, total }: { left: number; total: number }) {
   );
 }
 
+/** Points out a bill that costs much more than it has lately. */
+function HighNote({ amount, past }: { amount: number; past: PaidMonth[] }) {
+  const percent = percentAboveUsual(amount, past);
+  if (percent === null) return null;
+  return (
+    <p className="flex items-start gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+      <TrendingUp className="shrink-0 w-3.5 h-3.5" />
+      {percent}% more than usual
+    </p>
+  );
+}
+
 /** Starts at the usual amount, for bills that change each month. */
 function PayForm({
   bill,
+  past,
   busy,
   onPay,
 }: {
   bill: Bill;
+  past: PaidMonth[];
   busy: boolean;
   onPay: (amount: string) => void;
 }) {
@@ -647,6 +700,7 @@ function PayForm({
           className={`mt-1 ${fieldClass}`}
         />
       </label>
+      <HighNote amount={Number(amount)} past={past} />
       <button
         type="submit"
         disabled={busy || !amount}

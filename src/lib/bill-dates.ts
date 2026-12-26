@@ -1,4 +1,4 @@
-import type { Bill } from '@/lib/people-types';
+import type { Bill, PaidMonth } from '@/lib/people-types';
 
 /** The due date in a month, if it has one. The 31st falls on the last day of a short month. */
 export function dueDate(month: string, bill: Bill): string | null {
@@ -12,6 +12,24 @@ export function dueDate(month: string, bill: Bill): string | null {
 export function isOverdue(month: string, bill: Bill, today: string): boolean {
   const due = dueDate(month, bill);
   return !bill.paid && due !== null && due < today;
+}
+
+const USUAL_PAYMENTS = 6;
+const HIGH_PERCENT = 25;
+
+/** What a bill has cost lately, or null when there is too little to go by. */
+export function usualCost(past: PaidMonth[]): number | null {
+  const recent = past.slice(-USUAL_PAYMENTS);
+  if (recent.length < 2) return null;
+  return Math.round(recent.reduce((sum, { amount }) => sum + amount, 0) / recent.length);
+}
+
+/** How many percent above usual an amount is, or null when that isn't much. */
+export function percentAboveUsual(amount: number, past: PaidMonth[]): number | null {
+  const usual = usualCost(past);
+  if (!usual) return null;
+  const percent = Math.round((amount / usual - 1) * 100);
+  return percent >= HIGH_PERCENT ? percent : null;
 }
 
 /** Not paid yet this month, leaving out bills that may not come this month. */

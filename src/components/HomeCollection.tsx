@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
-import type { HomeShare, PersonColor } from '@/lib/people-types';
+import type { Carry, HomeShare, LastMonth, PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -84,6 +84,93 @@ function NameAndAmount({ share, color }: { share: HomeShare; color: PersonColor 
   );
 }
 
+/** What the month before left or overspent, and whether it counts in this month. */
+function Leftover({
+  carry,
+  lastMonth,
+  formatMonth,
+  canEdit,
+  busy,
+  onChange,
+}: Pick<
+  HomeCollectionProps,
+  'carry' | 'lastMonth' | 'formatMonth' | 'canEdit' | 'busy' | 'onChange'
+>) {
+  const amount = carry?.amount ?? lastMonth?.left ?? 0;
+  const from = carry?.from ?? lastMonth?.month;
+  if (!from || (!carry && amount === 0)) return null;
+  const month = formatMonth(from).split(' ')[0];
+  // An entry added or a share paid late changes how that month came out.
+  const isOld = carry !== null && lastMonth !== null && lastMonth.left !== carry.amount;
+  const over = amount < 0;
+  return (
+    <div
+      role="group"
+      aria-label={`From ${month}`}
+      className="mt-2 rounded-lg bg-ui-100 px-3 py-2 text-xs text-ui-600"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span>
+          {over ? 'Overspent in' : 'Left from'} {month}{' '}
+          <strong
+            className={`text-sm tabular-nums ${
+              over ? 'text-rose-700 dark:text-rose-300' : 'text-ui-900'
+            }`}
+          >
+            {Math.abs(amount).toLocaleString()}
+          </strong>
+        </span>
+        {canEdit ? (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={carry !== null}
+            aria-label={over ? `Take off what ${month} overspent` : `Add what ${month} left`}
+            title={carry ? 'Undo' : undefined}
+            disabled={busy}
+            onClick={() => onChange({ action: 'carry', on: carry === null })}
+            className={`${payButton} ${
+              carry
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
+                : 'bg-emerald-600 text-white'
+            }`}
+          >
+            {carry && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+            {over ? (carry ? 'Taken off' : 'Take off') : carry ? 'Added' : 'Add'}
+          </button>
+        ) : (
+          <span className="font-semibold">
+            {carry ? (over ? 'Taken off' : 'Added') : 'Not counted'}
+          </span>
+        )}
+      </div>
+      {isOld && (
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <span>
+            {month} changed since:{' '}
+            {`${Math.abs(lastMonth.left).toLocaleString()} ${lastMonth.left < 0 ? 'overspent' : 'left'}`}
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onChange({ action: 'carry', on: true })}
+              className="shrink-0 py-1 font-semibold underline underline-offset-2 disabled:opacity-50"
+            >
+              Update
+            </button>
+          )}
+        </div>
+      )}
+      {lastMonth !== null && lastMonth.uncollected > 0 && (
+        <p className="mt-1 text-[11px]">
+          Without {lastMonth.uncollected.toLocaleString()} not marked paid in {month}.
+        </p>
+      )}
+    </div>
+  );
+}
+
 interface HomeCollectionProps {
   /** Each person's colour. A person's own share has their id. */
   people: Array<{ id: string; color: PersonColor }>;
@@ -94,6 +181,11 @@ interface HomeCollectionProps {
   billsTotal: number;
   /** Set when these amounts come from an earlier month. */
   carriedFrom: string | null;
+  /** What was brought over from the month before. */
+  carry: Carry | null;
+  /** How the month before came out, when that is known. */
+  lastMonth: LastMonth | null;
+  formatMonth: (monthKey: string) => string;
   canEdit: boolean;
   busy: boolean;
   onChange: ChangePlan;
@@ -106,6 +198,9 @@ export default function HomeCollection({
   given,
   billsTotal,
   carriedFrom,
+  carry,
+  lastMonth,
+  formatMonth,
   canEdit,
   busy,
   onChange,
@@ -117,7 +212,7 @@ export default function HomeCollection({
 
   const expected = round(shares.reduce((sum, share) => sum + share.amount, 0));
   const paid = round(shares.reduce((sum, share) => sum + (share.paid ? share.amount : 0), 0));
-  const leftForBills = round(expected - given);
+  const leftForBills = round(expected + (carry?.amount ?? 0) - given);
 
   // Shares that aren't a person, such as a family, get the colours nobody has yet.
   const taken = new Set(people.map((person) => person.color));
@@ -321,6 +416,15 @@ export default function HomeCollection({
               )}
             </div>
           ))}
+
+        <Leftover
+          carry={carry}
+          lastMonth={lastMonth}
+          formatMonth={formatMonth}
+          canEdit={canEdit}
+          busy={busy}
+          onChange={onChange}
+        />
 
         {expected > 0 && (
           <p className="mt-2 pt-3 border-t border-ui-100 flex items-center justify-between gap-2 text-xs text-ui-600 tabular-nums">
