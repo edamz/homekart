@@ -56,28 +56,57 @@ export interface HomeShare {
   amount: number;
   /** Sent on, less what they keep for groceries. */
   paid: boolean;
-  /** Sent on top, only that month, to make up what the month before was short. */
+  /**
+   * Sent on top, only that month, to make up what the month before was short.
+   * Below 0 when money left from it was forwarded, so they send less.
+   */
   extra?: number;
 }
 
-/** Money left over, or overspent when below 0, added from the month before. */
+/**
+ * How the month before was settled. Money left is paid back or forwarded, by
+ * what each contributed. A shortfall is made up by what people add.
+ */
+export type SettleHow = 'pay' | 'forward' | 'short';
+
+/** Money that changes hands to settle a month. */
+export interface SettleMove {
+  id: string;
+  name: string;
+  /** Above 0 when they send it to whoever pays the bills, below 0 when they get it. */
+  amount: number;
+  done: boolean;
+}
+
+/** The month before, settled. */
 export interface Carry {
   /** The month it came from. */
   from: string;
+  /** What this month starts with. Below 0 when that month was short, 0 once paid back. */
   amount: number;
+  how: SettleHow;
+  /** What that month came to in the end. */
+  left: number;
+  /** Each person's part of what was left. */
+  back: Record<string, number>;
+  moves: SettleMove[];
 }
 
 /** How the month before came out. */
 export interface LastMonth {
   month: string;
-  /** Of the bills and other money. Below 0 when overspent. */
+  /** Left of the bills and other money. */
+  pot: number;
+  /** What each person had left of their grocery money. Below 0 is paid from their own pocket. */
+  groceries: Record<EnvKey, number>;
+  /** All of that together. Below 0 when the month was short. */
   left: number;
   /** That month isn't over, so this can still change. */
   so_far: boolean;
-  /** Never marked sent, so not part of `left`. */
+  /** Never marked sent, so not part of `pot`. */
   not_sent: number;
-  /** What each person had left of their grocery budget. */
-  groceries: Record<EnvKey, number>;
+  /** What each contributed, which decides their part of what is left. */
+  contributed: Array<{ id: string; name: string; amount: number }>;
 }
 
 /** What a month was expected to cost, and what was spent on entries and bills. */

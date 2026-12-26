@@ -3,7 +3,7 @@ import { findHolder, homeMoney, type HomeMoney } from '@/lib/home-money';
 import { inHome, readPlan, readPlansFor } from '@/lib/home-plan';
 import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
-import type { EnvKey, LastMonth, YearMonth } from '@/lib/people-types';
+import type { EnvKey, HomeShare, LastMonth, YearMonth } from '@/lib/people-types';
 import { fetchAllRows, getSupabaseAdmin } from '@/lib/supabase';
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -15,6 +15,7 @@ export interface MonthResult extends HomeMoney {
   holder: string | null;
   bills: number;
   people: Array<{ id: EnvKey; name: string; spent: number; budget: number }>;
+  shares: HomeShare[];
 }
 
 /** How a month in the home budget came out. */
@@ -57,12 +58,26 @@ export async function readMonthResult(month: string, people: Person[]): Promise<
     estimate: plan.estimate ?? money.contributed,
     holder: holder?.name ?? null,
     bills: billsPaid,
+    shares: plan.shares,
     people: home.map(({ id, name }) => ({
       id,
       name,
       spent: spent[id] ?? 0,
       budget: plan.gives[id] ?? 0,
     })),
+  };
+}
+
+/** Adds the grocery money people didn't use, less what they paid from their own pocket. */
+export function settledWith(pot: number, { people }: Pick<MonthResult, 'people'>) {
+  const groceries: Record<EnvKey, number> = Object.fromEntries(
+    people
+      .filter(({ budget }) => budget > 0)
+      .map(({ id, budget, spent }) => [id, round(budget - spent)])
+  );
+  return {
+    groceries,
+    left: round(Object.values(groceries).reduce((sum, amount) => sum + amount, pot)),
   };
 }
 
@@ -80,22 +95,23 @@ export async function readLastMonth(
   if (last > currentMonth) return null;
   const soFar = last === currentMonth;
   const result = await readMonthResult(last, people);
-  if (!result.planned || result.sent <= 0) return null;
+  if (!result.planned || (result.sent <= 0 && result.toSend > 0)) return null;
+  if (result.contributed <= 0) return null;
   const notSent = round(result.toSend - result.sent);
   // What is still to be sent can arrive before the month is over.
-  const left = soFar ? round(result.inPot + notSent) : result.inPot;
+  const pot = soFar ? round(result.inPot + notSent) : result.inPot;
+  const { groceries, left } = settledWith(pot, result);
   if (soFar && left >= 0) return null;
   return {
     month: last,
+    pot,
+    groceries,
     left,
     so_far: soFar,
     not_sent: soFar ? 0 : notSent,
-    // Anyone may still hold some of their own grocery money.
-    groceries: Object.fromEntries(
-      result.people
-        .filter(({ budget }) => budget > 0)
-        .map(({ id, budget, spent }) => [id, round(budget - spent)])
-    ),
+    contributed: result.shares
+      .filter((share) => share.amount > 0)
+      .map(({ id, name, amount }) => ({ id, name, amount })),
   };
 }
 

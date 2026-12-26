@@ -219,7 +219,7 @@ export default function HomeDashboard({
     spent: Object.fromEntries((people ?? []).map((person) => [person.id, person.total])),
     billsPaid: bills.paid,
   });
-  const isPlanned = money.contributed + money.extra > 0;
+  const isPlanned = money.contributed > 0 || money.extra !== 0;
   const kpis = [
     { label: 'Sent', value: money.sent, of: money.toSend },
     {
@@ -309,6 +309,7 @@ export default function HomeDashboard({
               carry={data.carry}
               lastMonth={data.last_month}
               formatMonth={formatMonth}
+              onOpenMonth={onOpenMonth}
               canEdit={canEdit}
               busy={busy}
               onChange={change}

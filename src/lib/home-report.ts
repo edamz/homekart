@@ -37,21 +37,23 @@ export function homeReport(
   const { carry } = data;
 
   const contributions = data.shares
-    .filter((share) => share.amount + (share.extra ?? 0) > 0)
+    .filter((share) => share.amount > 0 || share.extra)
     .map((share) => {
-      const amount = round(share.amount + (share.extra ?? 0));
-      const sends = round(amount - (data.gives[share.id] ?? 0));
+      const extra = share.extra ?? 0;
+      const sends = round(share.amount + extra - (data.gives[share.id] ?? 0));
       return {
         label: share.name,
         note: [
-          share.extra ? `${figure(share.extra)} extra` : '',
+          extra > 0 ? `${figure(extra)} extra` : '',
+          extra < 0 && carry ? `${figure(-extra)} from ${monthName(carry.from)}` : '',
           sends > 0 && share.id !== data.holder
             ? `${figure(sends)} ${share.paid ? 'sent' : 'not sent yet'}`
             : '',
         ]
           .filter(Boolean)
           .join(', '),
-        amount,
+        // Forwarded money is part of what they contribute.
+        amount: round(share.amount + Math.max(0, extra)),
       };
     });
   const groceries = data.people
@@ -75,7 +77,7 @@ export function homeReport(
   // Kept by people who keep more than they contribute.
   const given = round(money.toSend + (carry?.amount ?? 0) - money.spentFromPot - money.forBills);
   const pot = [
-    ...(carry
+    ...(carry && carry.amount !== 0
       ? [
           {
             label: `${carry.amount < 0 ? 'Short in' : 'Left from'} ${monthName(carry.from)}`,

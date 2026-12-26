@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
+import HomeSettle from '@/components/HomeSettle';
 import type { HomeMoney } from '@/lib/home-money';
 import type { Carry, EnvKey, HomeShare, LastMonth, PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
@@ -20,7 +21,7 @@ const labelClass = 'block text-xs font-semibold text-ui-600';
 
 export type ChangePlan = (body: Record<string, unknown>) => Promise<boolean>;
 
-interface HomeCollectionProps {
+export interface HomeCollectionProps {
   /** Each person in the home budget. A person's own share has their id. */
   people: Array<{ id: EnvKey; name: string; color: PersonColor; active: boolean }>;
   /** What the month is expected to cost, once that is entered. */
@@ -36,11 +37,12 @@ interface HomeCollectionProps {
   month: string;
   /** Set when these amounts come from an earlier month. */
   carriedFrom: string | null;
-  /** What was brought over from the month before. */
+  /** The month before, once it is settled. */
   carry: Carry | null;
   /** How the month before came out, when that is known. */
   lastMonth: LastMonth | null;
   formatMonth: (monthKey: string) => string;
+  onOpenMonth: (monthKey: string) => void;
   canEdit: boolean;
   busy: boolean;
   onChange: ChangePlan;
@@ -50,7 +52,7 @@ interface HomeCollectionProps {
 export default function HomeCollection(props: HomeCollectionProps) {
   return (
     <div className="space-y-3">
-      <Balance {...props} />
+      <HomeSettle {...props} />
       <Estimate {...props} />
       <Contributions {...props} />
       <Pot {...props} />
@@ -84,232 +86,6 @@ function AmountField({
         className={`mt-1 ${fieldClass}`}
       />
     </label>
-  );
-}
-
-/** Shares out what the month before was short, before this month's budget is set. */
-function Balance({
-  people,
-  shares,
-  carry,
-  lastMonth,
-  holder,
-  month,
-  formatMonth,
-  canEdit,
-  busy,
-  onChange,
-}: HomeCollectionProps) {
-  const [editing, setEditing] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const short = -(carry?.amount ?? lastMonth?.left ?? 0);
-  const from = carry?.from ?? lastMonth?.month;
-  if (!from || short <= 0) return null;
-
-  const lastName = formatMonth(from).split(' ')[0];
-  const isSoFar = carry === null && lastMonth?.so_far === true;
-  // An entry added or money sent late changes how that month came out.
-  const isOld = carry !== null && lastMonth !== null && lastMonth.left !== carry.amount;
-  const rows = [
-    ...people
-      .filter((person) => person.active || shares.some((share) => share.id === person.id))
-      .map(({ id, name, color }) => ({ id, name, color: color as PersonColor | null })),
-    ...shares
-      .filter((share) => !people.some((person) => person.id === share.id))
-      .map(({ id, name }) => ({ id, name, color: null })),
-  ].map((row) => ({ ...row, share: shares.find((share) => share.id === row.id) }));
-  const adding = rows.filter((row) => row.share?.extra);
-  const isOpen = canEdit && (editing || carry === null);
-  const covered = round(
-    isOpen
-      ? rows.reduce((sum, row) => sum + (Number(values[row.id]) || 0), 0)
-      : adding.reduce((sum, row) => sum + (row.share?.extra ?? 0), 0)
-  );
-  const missing = round(short - covered);
-
-  const splitEvenly = () => {
-    const paying = rows.filter((row) => (row.share?.amount ?? 0) > 0);
-    const between = paying.length > 0 ? paying : rows;
-    const part = Math.floor((short * 100) / between.length) / 100;
-    setValues(
-      Object.fromEntries(
-        between.map((row, index) => [
-          row.id,
-          // The first takes the odd cents, so it adds up exactly.
-          String(index === 0 ? round(short - part * (between.length - 1)) : part),
-        ])
-      )
-    );
-  };
-
-  return (
-    <section aria-label="Balance" className={`p-4 ${cardClass}`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-bold text-ui-700">
-          {lastName} {isSoFar ? 'is short so far' : 'came up short'}
-        </h2>
-        <span className="text-2xl font-extrabold tabular-nums text-rose-600 dark:text-rose-400">
-          {short.toLocaleString()}
-        </span>
-      </div>
-      {isOpen ? (
-        <form
-          className="mt-0.5"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (await onChange({ action: 'balance', extras: values })) setEditing(false);
-          }}
-        >
-          <p className="text-xs text-ui-500">
-            Set what each person adds to make it up. It goes on top of what they send for {month}.
-          </p>
-          <ul className="mt-2 space-y-2">
-            {rows.map((row) => (
-              <li key={row.id} className="flex items-center justify-between gap-3">
-                <span
-                  className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
-                    row.color ? NAME_PILLS[row.color] : 'bg-ui-100 text-ui-700'
-                  }`}
-                >
-                  {row.name}
-                </span>
-                <span className="w-32 shrink-0">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="any"
-                    placeholder="0"
-                    aria-label={`${row.name} adds`}
-                    value={values[row.id] ?? ''}
-                    onChange={(e) => setValues({ ...values, [row.id]: e.target.value })}
-                    className={`text-right tabular-nums ${fieldClass}`}
-                  />
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-            <button
-              type="button"
-              onClick={splitEvenly}
-              className="py-1 font-semibold text-emerald-700 dark:text-emerald-300"
-            >
-              Split evenly
-            </button>
-            <span
-              role="status"
-              className={`font-semibold tabular-nums ${
-                missing > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-ui-700'
-              }`}
-            >
-              {missing > 0
-                ? `${missing.toLocaleString()} still to cover`
-                : missing < 0
-                  ? `${Math.abs(missing).toLocaleString()} more than needed`
-                  : 'All covered'}
-            </span>
-          </div>
-          {rows.some(
-            (row) => row.share?.paid && Number(values[row.id]) > (row.share.extra ?? 0)
-          ) && (
-            <p className="mt-1 text-[11px] text-ui-500">
-              Anyone already marked sent goes back to not sent until the extra arrives.
-            </p>
-          )}
-          <div className="mt-2 flex gap-2">
-            <button type="submit" disabled={busy || covered <= 0} className={saveButton}>
-              Save
-            </button>
-            {carry === null ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onChange({ action: 'carry', on: true })}
-                className={smallButton}
-              >
-                Take from {month}
-              </button>
-            ) : (
-              <button type="button" onClick={() => setEditing(false)} className={smallButton}>
-                Cancel
-              </button>
-            )}
-          </div>
-        </form>
-      ) : (
-        <>
-          <dl className="mt-1.5 space-y-0.5 text-xs text-ui-600 tabular-nums">
-            {adding.map((row) => (
-              <div key={row.id} className="flex justify-between gap-2">
-                <dt>
-                  {row.name} adds
-                  {row.id !== holder?.id && (row.share?.paid ? ', sent' : ', not sent yet')}
-                </dt>
-                <dd className="font-semibold text-ui-800">{row.share?.extra?.toLocaleString()}</dd>
-              </div>
-            ))}
-            {missing > 0 && (
-              <div className="flex justify-between gap-2">
-                <dt>{carry ? `Taken from ${month}` : 'Not made up yet'}</dt>
-                <dd className="font-semibold text-ui-800">{missing.toLocaleString()}</dd>
-              </div>
-            )}
-          </dl>
-          {canEdit && (
-            <div className="mt-1 -mb-1 flex gap-4 text-xs font-semibold">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setValues(
-                    Object.fromEntries(adding.map((row) => [row.id, String(row.share?.extra)]))
-                  );
-                  setEditing(true);
-                }}
-                className="py-1 text-emerald-700 dark:text-emerald-300"
-              >
-                {adding.length > 0 ? 'Change amounts' : 'Share it out instead'}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setValues({});
-                  onChange({ action: 'carry', on: false });
-                }}
-                className="py-1 text-ui-600"
-              >
-                Undo
-              </button>
-            </div>
-          )}
-        </>
-      )}
-      {isOld && (
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-ui-100 px-3 py-2 text-xs text-ui-600">
-          <span>
-            {lastName} changed since:{' '}
-            {`${Math.abs(lastMonth.left).toLocaleString()} ${lastMonth.left < 0 ? 'short' : 'left'}`}
-          </span>
-          {canEdit && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onChange({ action: 'carry', on: true })}
-              className="shrink-0 py-1 font-semibold underline underline-offset-2 disabled:opacity-50"
-            >
-              Update
-            </button>
-          )}
-        </div>
-      )}
-      {lastMonth !== null && lastMonth.not_sent > 0 && (
-        <p className="mt-1 text-[11px] text-ui-500">
-          {lastMonth.not_sent.toLocaleString()} was not marked sent in {lastName}.
-        </p>
-      )}
-    </section>
   );
 }
 
@@ -454,7 +230,7 @@ function Contributions({
         };
       })
       // Someone turned off still shows in a month they were part of.
-      .filter((row) => row.active || row.amount > 0 || row.keep > 0 || row.extra > 0),
+      .filter((row) => row.active || row.amount > 0 || row.keep > 0 || row.extra !== 0),
     // Shares that aren't a person, such as a family, get the colours nobody has yet.
     ...shares
       .filter((share) => !isPerson(share.id))
@@ -592,7 +368,7 @@ function Contributions({
       <ul className="px-4 divide-y divide-ui-100">
         {rows.map((row) => {
           const sends = round(row.amount - row.keep + row.extra);
-          const isSet = row.amount > 0 || row.keep > 0 || row.extra > 0;
+          const isSet = row.amount > 0 || row.keep > 0 || row.extra !== 0;
           const isHolder = row.id === holder?.id;
           const pill = (
             <span
@@ -607,7 +383,7 @@ function Contributions({
             { label: 'Contributes', value: row.amount },
             { label: 'Keeps for groceries', value: row.keep },
             // Until anyone contributes there is nothing to split.
-            ...(money.contributed + money.extra > 0
+            ...(money.contributed > 0 || money.extra !== 0
               ? [
                   {
                     label:
@@ -636,9 +412,11 @@ function Contributions({
                   ))}
                 </span>
               )}
-              {row.extra > 0 && (
+              {row.extra !== 0 && (
                 <span className="mt-0.5 block text-[11px] text-ui-500 tabular-nums">
-                  With {row.extra.toLocaleString()} extra to make up the month before
+                  {row.extra > 0
+                    ? `With ${row.extra.toLocaleString()} extra to make up the month before`
+                    : `After ${Math.abs(row.extra).toLocaleString()} forwarded from the month before`}
                 </span>
               )}
             </>
@@ -741,14 +519,16 @@ function Contributions({
 /** The money for bills and other things, and what is left of it now. */
 function Pot(props: HomeCollectionProps) {
   const { money, billsTotal, holder, carry, formatMonth } = props;
-  if (money.contributed + money.extra === 0) return null;
+  if (money.contributed === 0 && money.extra === 0) return null;
   const short = round(billsTotal - money.forBills);
   const waiting = round(money.toSend - money.sent);
   const lines = [
     { label: 'Sent so far', value: money.sent },
     {
-      label: `Short in ${carry ? formatMonth(carry.from).split(' ')[0] : ''}`,
-      value: Math.min(0, carry?.amount ?? 0),
+      label: `${(carry?.amount ?? 0) < 0 ? 'Short in' : 'Forwarded from'} ${
+        carry ? formatMonth(carry.from).split(' ')[0] : ''
+      }`,
+      value: carry?.amount ?? 0,
     },
     { label: 'Groceries bought without a budget', value: -money.spentFromPot },
     { label: 'Bills paid', value: round(money.inPot - money.forBills + waiting) },
@@ -775,7 +555,12 @@ function Pot(props: HomeCollectionProps) {
           </div>
         ))}
       </dl>
-      <Leftover {...props} />
+      {carry && carry.moves.some((move) => !move.done) && (
+        <p className="mt-1.5 text-[11px] text-ui-500">
+          Counts {formatMonth(carry.from).split(' ')[0]} as settled, with some of it still to mark
+          done above.
+        </p>
+      )}
       {money.waiting.length > 0 && (
         <p className="mt-2 text-xs text-ui-600">
           Still to come:{' '}
@@ -790,70 +575,5 @@ function Pot(props: HomeCollectionProps) {
         </p>
       )}
     </section>
-  );
-}
-
-/** What the month before left, and whether it counts in this month. */
-function Leftover({ carry, lastMonth, formatMonth, canEdit, busy, onChange }: HomeCollectionProps) {
-  const amount = carry?.amount ?? lastMonth?.left ?? 0;
-  const from = carry?.from ?? lastMonth?.month;
-  // Balance is for a month that came up short.
-  if (!from || amount < 0 || (!carry && amount === 0)) return null;
-  const month = formatMonth(from).split(' ')[0];
-  // An entry added or money sent late changes how that month came out.
-  const isOld = carry !== null && lastMonth !== null && lastMonth.left !== carry.amount;
-  return (
-    <div
-      role="group"
-      aria-label={`From ${month}`}
-      className="mt-2 rounded-lg bg-ui-100 px-3 py-2 text-xs text-ui-600"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span>
-          Left from {month}{' '}
-          <strong className="text-sm tabular-nums text-ui-900">{amount.toLocaleString()}</strong>
-        </span>
-        {canEdit ? (
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={carry !== null}
-            aria-label={`Add what ${month} left`}
-            title={carry ? 'Undo' : undefined}
-            disabled={busy}
-            onClick={() => onChange({ action: 'carry', on: carry === null })}
-            className={`${pillButton} ${carry ? doneClass : 'bg-emerald-600 text-white'}`}
-          >
-            {carry && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-            {carry ? 'Added' : 'Add'}
-          </button>
-        ) : (
-          <span className="font-semibold">{carry ? 'Added' : 'Not counted'}</span>
-        )}
-      </div>
-      {isOld && (
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <span>
-            {month} changed since:{' '}
-            {`${Math.abs(lastMonth.left).toLocaleString()} ${lastMonth.left < 0 ? 'short' : 'left'}`}
-          </span>
-          {canEdit && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onChange({ action: 'carry', on: true })}
-              className="shrink-0 py-1 font-semibold underline underline-offset-2 disabled:opacity-50"
-            >
-              Update
-            </button>
-          )}
-        </div>
-      )}
-      {lastMonth !== null && lastMonth.not_sent > 0 && (
-        <p className="mt-1 text-[11px]">
-          Without {lastMonth.not_sent.toLocaleString()} not marked sent in {month}.
-        </p>
-      )}
-    </div>
   );
 }

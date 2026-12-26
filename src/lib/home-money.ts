@@ -1,11 +1,11 @@
-import type { Carry, EnvKey, HomeShare } from '@/lib/people-types';
+import type { Carry, EnvKey, HomeShare, LastMonth, SettleHow } from '@/lib/people-types';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
 export interface HomeMoney {
   /** Everything people contribute this month. */
   contributed: number;
-  /** Sent on top to make up what the month before was short. */
+  /** Sent on top to make up the month before, or below 0, forwarded from it. */
   extra: number;
   /** What people keep of it for groceries. */
   groceries: number;
@@ -68,6 +68,69 @@ export function homeMoney({
     spentFromPot,
     forBills: round(toSend + other),
     inPot: round(sent + other - billsPaid),
+  };
+}
+
+/**
+ * Splits money by what each contributed, in whole amounts where it can. Cents
+ * and the odd one over go to those whose part was rounded down the most.
+ */
+export function shareOut(
+  left: number,
+  contributed: LastMonth['contributed']
+): Record<string, number> {
+  const paying = contributed.filter((share) => share.amount > 0);
+  const total = paying.reduce((sum, share) => sum + share.amount, 0);
+  if (total === 0 || left <= 0) return {};
+  const parts = paying
+    .map(({ id, amount }) => {
+      const exact = (left * amount) / total;
+      return { id, whole: Math.floor(exact), rest: exact % 1 };
+    })
+    .sort((a, b) => b.rest - a.rest);
+  let over = round(left - parts.reduce((sum, part) => sum + part.whole, 0));
+  return Object.fromEntries(
+    parts.map(({ id, whole }) => {
+      const add = Math.min(1, over);
+      over = round(over - add);
+      return [id, round(whole + add)];
+    })
+  );
+}
+
+/** Settles a month: who sends and gets what, and what the next month starts with. */
+export function settle(
+  last: LastMonth,
+  how: SettleHow,
+  people: Array<{ id: string; name: string }>,
+  holder: string | null,
+  old?: Carry
+): Carry {
+  const back = how === 'short' ? {} : shareOut(last.left, last.contributed);
+  const names = new Map([...last.contributed, ...people].map(({ id, name }) => [id, name]));
+  const moves = [...names]
+    // Whoever holds the money has their own part already.
+    .filter(([id]) => id !== holder)
+    .map(([id, name]) => ({
+      id,
+      name,
+      // Paying back can be done in one go with the groceries.
+      amount: round((last.groceries[id] ?? 0) - (how === 'pay' ? (back[id] ?? 0) : 0)),
+    }))
+    .filter((move) => move.amount !== 0)
+    .map((move) => ({
+      ...move,
+      done:
+        old?.moves.some((was) => was.id === move.id && was.amount === move.amount && was.done) ??
+        false,
+    }));
+  return {
+    from: last.month,
+    amount: how === 'pay' ? 0 : last.left,
+    how,
+    left: last.left,
+    back,
+    moves,
   };
 }
 

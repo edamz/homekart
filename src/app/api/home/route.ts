@@ -3,11 +3,11 @@ import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { billCost, isOverdue } from '@/lib/bill-dates';
 import { readBills } from '@/lib/bills';
 import { resetBudgetAlert } from '@/lib/budget';
-import { findHolder } from '@/lib/home-money';
+import { findHolder, settle } from '@/lib/home-money';
 import { readLastMonth } from '@/lib/home-month';
 import { changePlan, inHome, readPlan } from '@/lib/home-plan';
 import { homeBudgetStart } from '@/lib/month-store';
-import { canSeeHome, type HomePerson, type HomeShare } from '@/lib/people-types';
+import { canSeeHome, type HomePerson, type HomeShare, type SettleHow } from '@/lib/people-types';
 import {
   fetchAllRows,
   getMaldivesDateKey,
@@ -146,24 +146,26 @@ export async function POST(req: NextRequest) {
     if (isMember && !member) {
       return fail('That person is not in the home budget.', 404);
     }
-    const isBalance = body.action === 'balance';
+    const { action } = body;
+    // A month is settled as paid back, forwarded or short.
+    const how: SettleHow | null =
+      action === 'balance'
+        ? 'short'
+        : action === 'settle' && (body.how === 'pay' || body.how === 'forward')
+          ? body.how
+          : null;
     const extras: Record<string, number> = {};
-    if (isBalance) {
+    if (action === 'balance') {
       for (const [key, raw] of Object.entries(body.extras ?? {})) {
         const extra = parseAmount(raw);
         if (extra === null) return fail('Enter a valid amount.');
         extras[key] = extra;
       }
     }
-    const last =
-      isBalance || (body.action === 'carry' && body.on === true)
-        ? await readLastMonth(body.month, getMaldivesMonthKey(), people)
-        : null;
-    if (body.action === 'carry' && body.on === true && !last) {
-      return fail('There is nothing to bring over from the month before.');
-    }
-    if (isBalance && (!last || last.left >= 0)) {
-      return fail('The month before is not short any more.');
+    const last = how ? await readLastMonth(body.month, getMaldivesMonthKey(), people) : null;
+    if (how && !last) return fail('There is nothing to settle from the month before.');
+    if (last && last.left < 0 !== (how === 'short')) {
+      return fail('The month before has changed. Check it again.');
     }
     const problem = await changePlan(body.month, people, (plan) => {
       if (body.action === 'estimate') return { ...plan, estimate: amount > 0 ? amount : undefined };
@@ -186,27 +188,45 @@ export async function POST(req: NextRequest) {
       }
       if (body.action === 'give') return { ...plan, gives: { ...plan.gives, [id]: amount } };
 
-      if (body.action === 'carry') {
-        if (last) return { ...plan, carry: { from: last.month, amount: last.left } };
-        // Nothing is left to make up, so nobody sends extra. Left out of what is stored when undefined.
+      if (action === 'unsettle') {
+        // Nobody sends more or less any more. Left out of what is stored when undefined.
         return {
           ...plan,
           carry: undefined,
-          shares: plan.shares.map((share) => ({ ...share, extra: undefined })),
+          shares: plan.shares.map((share) => ({
+            ...share,
+            extra: undefined,
+            // What was marked sent is no longer the right amount.
+            paid: share.paid && !share.extra,
+          })),
         };
       }
-      if (isBalance && last) {
-        const added = people
-          .filter((person) => inHome(person) && extras[person.id] > 0)
-          .filter((person) => !plan.shares.some((share) => share.id === person.id))
-          .map((person) => ({ id: person.id, name: person.name, amount: 0, paid: false }));
+      if (action === 'moved') {
+        const { carry } = plan;
+        if (!carry?.moves.some((move) => move.id === id))
+          return 'That was changed. Check it again.';
+        const moves = carry.moves.map((move) =>
+          move.id === id ? { ...move, done: body.done === true } : move
+        );
+        return { ...plan, carry: { ...carry, moves } };
+      }
+      if (how && last) {
+        const home = people.filter(inHome);
+        const carry = settle(last, how, home, findHolder(home)?.id ?? null, plan.carry);
+        const extraFor = (key: string) =>
+          (how === 'short' ? extras[key] : how === 'forward' ? -(carry.back[key] ?? 0) : 0) ||
+          undefined;
+        const added = [...last.contributed, ...home]
+          .filter(({ id: key }, index, all) => all.findIndex((other) => other.id === key) === index)
+          .filter(({ id: key }) => extraFor(key) && !plan.shares.some((share) => share.id === key))
+          .map(({ id: key, name: who }) => ({ id: key, name: who, amount: 0, paid: false }));
         return {
           ...plan,
-          carry: { from: last.month, amount: last.left },
+          carry,
           shares: [...plan.shares, ...added].map((share: HomeShare) => {
-            const extra = extras[share.id] || undefined;
-            // Money marked sent before more was asked for isn't all of it.
-            return { ...share, extra, paid: share.paid && (extra ?? 0) <= (share.extra ?? 0) };
+            const extra = extraFor(share.id);
+            // What was marked sent is no longer the right amount.
+            return { ...share, extra, paid: share.paid && extra === share.extra };
           }),
         };
       }

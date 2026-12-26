@@ -1,6 +1,6 @@
 import { claimValue } from '@/lib/budget';
 import { findHolder } from '@/lib/home-money';
-import { readMonthResult } from '@/lib/home-month';
+import { readMonthResult, settledWith } from '@/lib/home-month';
 import { inHome } from '@/lib/home-plan';
 import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
@@ -13,6 +13,10 @@ const REMIND_UNTIL_DAY = 9;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const money = (amount: number) => amount.toLocaleString('en-US');
+const monthAfter = (month: string) => {
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7);
+};
 const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 
@@ -31,6 +35,7 @@ export async function sendHomeSummary(
   const leftOrOver = (amount: number) =>
     amount < 0 ? `${money(-amount)} over` : `${money(amount)} left`;
   const notSent = round(result.toSend - result.sent);
+  const { left } = settledWith(result.inPot, result);
   const lines = [
     ...(result.sent > 0 ? [`Bills and other: ${leftOrOver(result.inPot)}`] : []),
     ...result.people
@@ -40,6 +45,9 @@ export async function sendHomeSummary(
       .filter((person) => person.budget <= 0 && person.spent > 0)
       .map((person) => `${person.name} spent ${money(person.spent)}`),
     ...(notSent > 0 ? [`${money(notSent)} was not marked sent`] : []),
+    ...(result.sent > 0 && left !== 0
+      ? [left > 0 ? `Tap to share out ${money(left)}` : `Tap to make up ${money(-left)}`]
+      : []),
   ];
   await notifyPeople(
     people.filter((person) => person.active && canSeeHome(person.role)).map((person) => person.id),
@@ -48,7 +56,8 @@ export async function sendHomeSummary(
         result.estimate > 0 ? ` of ${money(result.estimate)}` : ''
       }`,
       body: lines.length > 0 ? `${lines.join('. ')}.` : 'Tap to see it.',
-      url: `/?tab=home&view=budget&month=${month}`,
+      // The month is settled at the top of the next one.
+      url: `/?tab=home&view=budget&month=${result.sent > 0 && left !== 0 ? monthAfter(month) : month}`,
     },
     origin
   );
