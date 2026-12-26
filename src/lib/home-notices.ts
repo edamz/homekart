@@ -44,7 +44,7 @@ export async function sendHomeSummary(
     ...result.people
       .filter((person) => person.budget <= 0 && person.spent > 0)
       .map((person) => `${person.name} spent ${money(person.spent)}`),
-    ...(notSent > 0 ? [`${money(notSent)} was not marked sent`] : []),
+    ...(notSent > 0 ? [`${money(notSent)} was not marked received`] : []),
     ...(result.sent > 0 && left !== 0
       ? [left > 0 ? `Tap to share out ${money(left)}` : `Tap to make up ${money(-left)}`]
       : []),
@@ -82,7 +82,7 @@ export async function remindAboutCollection(
     [holder.id],
     {
       title: `${money(total)} still to come for ${monthName(month)}`,
-      body: `Not marked sent: ${waiting.map(({ name, amount }) => `${name} ${money(amount)}`).join(', ')}`,
+      body: `Not marked received: ${waiting.map(({ name, amount }) => `${name} ${money(amount)}`).join(', ')}`,
       url: `/?tab=home&view=budget&month=${month}`,
     },
     origin

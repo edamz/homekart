@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus, X } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
 import HomeSettle from '@/components/HomeSettle';
 import type { HomeMoney } from '@/lib/home-money';
@@ -207,11 +207,12 @@ function Contributions({
   busy,
   onChange,
 }: HomeCollectionProps) {
-  /** The row being changed, or 'new'. */
+  /** Who is being changed or added, by id, or 'new' for someone not in the app. */
   const [form, setForm] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [keep, setKeep] = useState('');
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const isPerson = (id: string) => people.some((person) => person.id === id);
   const rows = [
@@ -227,10 +228,13 @@ function Contributions({
           extra: share?.extra ?? 0,
           paid: share?.paid ?? false,
           active: person.active,
+          listed: share !== undefined,
         };
       })
-      // Someone turned off still shows in a month they were part of.
-      .filter((row) => row.active || row.amount > 0 || row.keep > 0 || row.extra !== 0),
+      // Left out once removed. Someone turned off still shows in a month they were part of.
+      .filter(
+        (row) => (row.active && row.listed) || row.amount > 0 || row.keep > 0 || row.extra !== 0
+      ),
     // Shares that aren't a person, such as a family, get the colours nobody has yet.
     ...shares
       .filter((share) => !isPerson(share.id))
@@ -245,9 +249,14 @@ function Contributions({
           )[index] ?? null,
       })),
   ];
+  const unlisted = people.filter(
+    (person) => person.active && !rows.some((row) => row.id === person.id)
+  );
+  const adding = unlisted.find((person) => person.id === form);
   const gap = estimate === null ? 0 : round(estimate - money.contributed);
 
-  const openForm = (row: (typeof rows)[number] | null) => {
+  const openForm = (row: { id: string; name: string; amount?: number; keep?: number } | null) => {
+    setConfirmRemove(false);
     setForm(row?.id ?? 'new');
     setName(row?.name ?? '');
     setAmount(toText(row?.amount ?? 0));
@@ -284,7 +293,7 @@ function Contributions({
                 type="text"
                 maxLength={30}
                 autoComplete="off"
-                autoFocus={!id}
+                autoFocus={!id && unlisted.length === 0}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className={`mt-1 ${fieldClass}`}
@@ -323,20 +332,18 @@ function Contributions({
           <button type="submit" disabled={busy || !name.trim()} className={saveButton}>
             Save
           </button>
-          {id !== null && rows.some((row) => row.id === id && (row.amount > 0 || row.keep > 0)) && (
+          {id !== null && rows.some((row) => row.id === id) && (
             <button
               type="button"
               disabled={busy}
               onClick={() =>
-                save(
-                  isMember
-                    ? { action: 'member', id, amount: 0, keep: 0 }
-                    : { action: 'remove_share', id }
-                )
+                confirmRemove ? save({ action: 'remove_share', id }) : setConfirmRemove(true)
               }
-              className={`${smallButton} whitespace-nowrap`}
+              className={`${smallButton} whitespace-nowrap ${
+                confirmRemove ? '!border-rose-400 !text-rose-700 dark:!text-rose-300' : ''
+              }`}
             >
-              {isMember ? 'Not this month' : 'Remove'}
+              {confirmRemove ? 'Yes, remove' : 'Remove'}
             </button>
           )}
           <button type="button" onClick={() => setForm(null)} className={smallButton}>
@@ -399,7 +406,7 @@ function Contributions({
           ];
           const details = (
             <>
-              <span className="h-8 pr-28 flex items-center">{pill}</span>
+              <span className="h-8 pr-36 flex items-center">{pill}</span>
               {isSet && (
                 <span className="mt-1 grid grid-cols-[1fr_1.4fr_1.2fr] gap-2">
                   {figures.map(({ label, value }) => (
@@ -438,10 +445,10 @@ function Contributions({
                 ) : (
                   <div className="min-h-8">{details}</div>
                 )}
-                <span className="absolute right-0 top-0 flex items-center gap-2">
+                <span className="pointer-events-none absolute right-0 top-0 flex items-center gap-2 [&>button]:pointer-events-auto">
                   {!isSet ? (
                     <span
-                      className={`text-xs text-ui-500 ${canEdit ? 'pointer-events-none leading-8' : ''}`}
+                      className={`text-xs text-ui-500 ${canEdit ? 'leading-8' : ''}`}
                     >
                       Not this month
                     </span>
@@ -453,14 +460,14 @@ function Contributions({
                         type="button"
                         role="checkbox"
                         aria-checked={row.paid}
-                        aria-label={`${row.name} sent`}
+                        aria-label={`Received from ${row.name}`}
                         title={row.paid ? 'Undo' : undefined}
                         disabled={busy}
                         onClick={() => onChange({ action: 'paid', id: row.id, paid: !row.paid })}
                         className={`${pillButton} ${row.paid ? doneClass : 'bg-emerald-600 text-white'}`}
                       >
                         {row.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                        {row.paid ? 'Sent' : 'Mark sent'}
+                        {row.paid ? 'Received' : 'Mark received'}
                       </button>
                     ) : (
                       <span
@@ -468,7 +475,7 @@ function Contributions({
                           row.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
                         }`}
                       >
-                        {row.paid ? 'Sent' : 'Not sent yet'}
+                        {row.paid ? 'Received' : 'Not received yet'}
                       </span>
                     ))
                   )}
@@ -483,6 +490,17 @@ function Contributions({
                       Set
                     </button>
                   )}
+                  {!isSet && canEdit && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${row.name}`}
+                      disabled={busy}
+                      onClick={() => save({ action: 'remove_share', id: row.id })}
+                      className="-mr-2 h-8 w-8 flex items-center justify-center rounded-full text-ui-500 hover:text-ui-800 disabled:opacity-50"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </span>
               </div>
               {form === row.id && editForm(row.id)}
@@ -493,7 +511,31 @@ function Contributions({
       {canEdit && (
         <div className="px-4 pb-3">
           {form === 'new' ? (
-            editForm(null)
+            <>
+              {unlisted.length > 0 && (
+                <div className="pb-1 flex flex-wrap items-center gap-2">
+                  {unlisted.map((person) => (
+                    <button
+                      key={person.id}
+                      type="button"
+                      aria-label={`Add ${person.name}`}
+                      onClick={() => openForm(person)}
+                      className={`h-8 max-w-full rounded-full px-3 text-[13px] font-semibold flex items-center gap-1 ${NAME_PILLS[person.color]}`}
+                    >
+                      <Plus className="shrink-0 w-3.5 h-3.5" />
+                      <span className="truncate">{person.name}</span>
+                    </button>
+                  ))}
+                  <span className="text-xs text-ui-500">or someone not in the app:</span>
+                </div>
+              )}
+              {editForm(null)}
+            </>
+          ) : adding ? (
+            <>
+              <p className="pb-1 text-xs font-semibold text-ui-700">Add {adding.name}</p>
+              {editForm(adding.id)}
+            </>
           ) : (
             <div className="flex items-center justify-between gap-2">
               <button
@@ -503,7 +545,7 @@ function Contributions({
                 className="py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add someone else
+                Add someone
               </button>
               {money.contributed > 0 && (
                 <span className="text-[11px] text-ui-500">Tap a name to change it</span>
@@ -523,7 +565,7 @@ function Pot(props: HomeCollectionProps) {
   const short = round(billsTotal - money.forBills);
   const waiting = round(money.toSend - money.sent);
   const lines = [
-    { label: 'Sent so far', value: money.sent },
+    { label: 'Received so far', value: money.sent },
     {
       label: `${(carry?.amount ?? 0) < 0 ? 'Short in' : 'Forwarded from'} ${
         carry ? formatMonth(carry.from).split(' ')[0] : ''

@@ -47,7 +47,7 @@ export function homeReport(
           extra > 0 ? `${figure(extra)} extra` : '',
           extra < 0 && carry ? `${figure(-extra)} from ${monthName(carry.from)}` : '',
           sends > 0 && share.id !== data.holder
-            ? `${figure(sends)} ${share.paid ? 'sent' : 'not sent yet'}`
+            ? `${figure(sends)} ${share.paid ? 'received' : 'not received yet'}`
             : '',
         ]
           .filter(Boolean)
@@ -85,7 +85,7 @@ export function homeReport(
           },
         ]
       : []),
-    { label: 'Sent', amount: money.sent },
+    { label: 'Received', amount: money.sent },
     ...(given > 0 ? [{ label: 'Given for groceries', amount: -given }] : []),
     ...(money.spentFromPot > 0
       ? [{ label: 'Groceries without a budget', amount: -money.spentFromPot }]

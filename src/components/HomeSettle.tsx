@@ -100,7 +100,7 @@ export default function HomeSettle({
       {lastMonth !== null && lastMonth.not_sent > 0 && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-ui-100 px-3 py-2 text-xs text-ui-600">
           <span>
-            {figure(lastMonth.not_sent)} was not marked sent in {lastName}, so it isn&apos;t
+            {figure(lastMonth.not_sent)} was not marked received in {lastName}, so it isn&apos;t
             counted.
           </span>
           <button

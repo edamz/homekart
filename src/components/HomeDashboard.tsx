@@ -221,7 +221,7 @@ export default function HomeDashboard({
   });
   const isPlanned = money.contributed > 0 || money.extra !== 0;
   const kpis = [
-    { label: 'Sent', value: money.sent, of: money.toSend },
+    { label: 'Received', value: money.sent, of: money.toSend },
     {
       label: 'Groceries',
       // What someone without a budget buys comes out of the other money.
