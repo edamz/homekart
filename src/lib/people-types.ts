@@ -64,8 +64,8 @@ export interface HomeShare {
 }
 
 /**
- * How the month before was settled. Money left is paid back or forwarded, by
- * what each contributed. A shortfall is made up by what people add.
+ * How the month before was settled. Money left is paid back or forwarded, split
+ * equally. A shortfall is made up by what people add.
  */
 export type SettleHow = 'pay' | 'forward' | 'short';
 
@@ -105,7 +105,7 @@ export interface LastMonth {
   so_far: boolean;
   /** Never marked sent, so not part of `pot`. */
   not_sent: number;
-  /** What each contributed, which decides their part of what is left. */
+  /** Who contributed. Money left and shortfalls are split equally between them. */
   contributed: Array<{ id: string; name: string; amount: number }>;
 }
 

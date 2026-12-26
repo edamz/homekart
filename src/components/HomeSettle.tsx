@@ -32,7 +32,7 @@ function Line({ label, amount, strong }: { label: string; amount: number; strong
 /**
  * Settles the month before, ahead of this month's budget. Unused grocery money
  * goes in, what people paid from their own pocket comes out. What is left is
- * paid back or forwarded by contribution, and a shortfall is shared out.
+ * paid back or forwarded, and a shortfall made up, split equally.
  */
 export default function HomeSettle({
   people,
@@ -143,12 +143,10 @@ export default function HomeSettle({
       ...shares.filter((share) => !people.some((person) => person.id === share.id)),
     ].map(({ id }) => ({ id, share: shares.find((share) => share.id === id) }));
     const contributed = lastMonth?.contributed ?? [];
-    // Money left goes by contribution, but a shortfall is split equally.
-    const equally = contributed.map((share) => ({ ...share, amount: 1 }));
     const values =
       entered ??
       Object.fromEntries(
-        Object.entries(shareOut(-left, equally)).map(([id, amount]) => [id, String(amount)])
+        Object.entries(shareOut(-left, contributed)).map(([id, amount]) => [id, String(amount)])
       );
     const missing = round(
       -left - rows.reduce((sum, row) => sum + (Number(values[row.id]) || 0), 0)
@@ -248,21 +246,19 @@ export default function HomeSettle({
 
   if (isOpen && lastMonth) {
     const parts = Object.entries(shareOut(left, lastMonth.contributed));
-    const total = lastMonth.contributed.reduce((sum, share) => sum + share.amount, 0);
     return card(
       <>
         {sums}
         {parts.length > 0 && (
           <>
-            <p className="mt-2 text-xs text-ui-600">Shared by what each contributed:</p>
+            <p className="mt-2 text-xs text-ui-600">
+              Split equally between everyone who contributed:
+            </p>
             <ul className="mt-1.5 space-y-1.5">
-              {lastMonth.contributed.map(({ id, amount }) => (
+              {parts.map(([id, amount]) => (
                 <li key={id} className="flex items-center gap-2 text-xs tabular-nums">
                   {pill(id)}
-                  <span className="text-ui-500">{Math.round((amount / total) * 100)}%</span>
-                  <strong className="ml-auto text-sm text-ui-900">
-                    {figure(parts.find(([key]) => key === id)?.[1] ?? 0)}
-                  </strong>
+                  <strong className="ml-auto text-sm text-ui-900">{figure(amount)}</strong>
                 </li>
               ))}
             </ul>
@@ -343,10 +339,13 @@ export default function HomeSettle({
                   </strong>
                   {carry.how === 'pay' && carry.back[id] > 0 && kept !== 0 && (
                     <span className="block text-[11px] text-ui-500 tabular-nums">
-                      {figure(carry.back[id])} share,{' '}
-                      {kept > 0
-                        ? `less ${figure(kept)} left from groceries`
-                        : `plus ${figure(-kept)} paid from own pocket`}
+                      {amount > 0
+                        ? `${figure(kept)} left from groceries, less ${figure(carry.back[id])} share`
+                        : `${figure(carry.back[id])} share, ${
+                            kept > 0
+                              ? `less ${figure(kept)} left from groceries`
+                              : `plus ${figure(-kept)} paid from own pocket`
+                          }`}
                     </span>
                   )}
                 </span>

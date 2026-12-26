@@ -72,25 +72,19 @@ export function homeMoney({
 }
 
 /**
- * Splits money by what each contributed, in whole amounts where it can. Cents
- * and the odd one over go to those whose part was rounded down the most.
+ * Splits money equally between everyone who contributed, in whole amounts where
+ * it can. The odd one over and any cents go to the first ones.
  */
 export function shareOut(
-  left: number,
+  total: number,
   contributed: LastMonth['contributed']
 ): Record<string, number> {
   const paying = contributed.filter((share) => share.amount > 0);
-  const total = paying.reduce((sum, share) => sum + share.amount, 0);
-  if (total === 0 || left <= 0) return {};
-  const parts = paying
-    .map(({ id, amount }) => {
-      const exact = (left * amount) / total;
-      return { id, whole: Math.floor(exact), rest: exact % 1 };
-    })
-    .sort((a, b) => b.rest - a.rest);
-  let over = round(left - parts.reduce((sum, part) => sum + part.whole, 0));
+  if (paying.length === 0 || total <= 0) return {};
+  const whole = Math.floor(total / paying.length);
+  let over = round(total - whole * paying.length);
   return Object.fromEntries(
-    parts.map(({ id, whole }) => {
+    paying.map(({ id }) => {
       const add = Math.min(1, over);
       over = round(over - add);
       return [id, round(whole + add)];
