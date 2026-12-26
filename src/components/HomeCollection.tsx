@@ -579,7 +579,7 @@ function Contributions({
       {canEdit && (
         <div className="px-4 pb-3">
           {form === 'pick' ? (
-            <div className="pt-1 pb-1" role="group" aria-label="Add Someone">
+            <div className="pt-1 pb-1" role="group" aria-label="Add Contributors">
               <p className="text-xs font-semibold text-ui-700">People in the App</p>
               <ul className="mt-1 divide-y divide-ui-100">
                 {choices.map(({ person, state }) => {
@@ -635,7 +635,7 @@ function Contributions({
                   onClick={() => openForm(null)}
                   className={`${smallButton} whitespace-nowrap`}
                 >
-                  Someone Not in the App
+                  Not in the App
                 </button>
                 <button type="button" onClick={() => setForm(null)} className={smallButton}>
                   Cancel
@@ -644,7 +644,7 @@ function Contributions({
             </div>
           ) : form === 'new' ? (
             <>
-              <p className="pb-1 text-xs font-semibold text-ui-700">Someone Not in the App</p>
+              <p className="pb-1 text-xs font-semibold text-ui-700">Contributor Not in the App</p>
               {editForm(null)}
             </>
           ) : adding ? (
@@ -661,7 +661,7 @@ function Contributions({
                 className="py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add Someone
+                Add Contributors
               </button>
               {money.contributed > 0 && (
                 <span className="text-[11px] text-ui-500">Tap a name to change it</span>
