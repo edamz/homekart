@@ -114,7 +114,7 @@ export default function AccountSection({
 
       {lists.length > 1 && (
         <div>
-          <span className="block text-xs font-bold text-ui-700 mb-1">Open list</span>
+          <span className="block text-xs font-bold text-ui-700 mb-1">Open List</span>
           <div className="flex flex-wrap gap-1.5">
             {lists.map((list) => (
               <button
@@ -138,7 +138,7 @@ export default function AccountSection({
 
       {others.length > 0 && current?.own && (
         <div>
-          <span className="block text-xs font-bold text-ui-700">{current.budget_of ? `Share ${current.name} with` : 'Share my list with'}</span>
+          <span className="block text-xs font-bold text-ui-700">{current.budget_of ? `Share ${current.name} With` : 'Share My List With'}</span>
           <p className="text-[11px] text-ui-500 mb-1.5">
             They can see and change everything in it, including To Buy and past months.
           </p>
@@ -181,10 +181,10 @@ export default function AccountSection({
         ) : confirmKey ? (
           <div className="mt-1 flex gap-2">
             <button type="button" onClick={makeKey} className={buttonClass}>
-              Replace old key
+              Replace Old Key
             </button>
             <button type="button" onClick={() => setConfirmKey(false)} className={buttonClass}>
-              Keep it
+              Keep It
             </button>
           </div>
         ) : (
@@ -193,7 +193,7 @@ export default function AccountSection({
             onClick={() => (hasKey ? setConfirmKey(true) : makeKey())}
             className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 underline underline-offset-2"
           >
-            {hasKey ? 'Make a new key' : 'Make my key'}
+            {hasKey ? 'Make a New Key' : 'Make My Key'}
           </button>
         )}
       </div>
@@ -216,7 +216,7 @@ export default function AccountSection({
               onClick={() => changePasskey(true)}
               className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 underline underline-offset-2 disabled:opacity-50"
             >
-              {passkeyOn ? 'Add this phone' : 'Set up'}
+              {passkeyOn ? 'Add This Phone' : 'Set Up'}
             </button>
             {passkeyOn && (
               <button
@@ -225,7 +225,7 @@ export default function AccountSection({
                 onClick={() => changePasskey(false)}
                 className="text-[11px] font-semibold text-ui-600 underline underline-offset-2 disabled:opacity-50"
               >
-                Turn off on all phones
+                Turn Off on All Phones
               </button>
             )}
           </div>
@@ -251,7 +251,7 @@ export default function AccountSection({
         </button>
         <button type="button" onClick={onSignOut} className={buttonClass}>
           <LogOut className="w-3.5 h-3.5" />
-          Sign out
+          Sign Out
         </button>
       </div>
     </div>

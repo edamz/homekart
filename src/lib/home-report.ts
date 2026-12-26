@@ -86,11 +86,11 @@ export function homeReport(
         ]
       : []),
     { label: 'Received', amount: money.sent },
-    ...(given > 0 ? [{ label: 'Given for groceries', amount: -given }] : []),
+    ...(given > 0 ? [{ label: 'Given for Groceries', amount: -given }] : []),
     ...(money.spentFromPot > 0
-      ? [{ label: 'Groceries without a budget', amount: -money.spentFromPot }]
+      ? [{ label: 'Groceries Without a Budget', amount: -money.spentFromPot }]
       : []),
-    ...(data.bills.paid > 0 ? [{ label: 'Bills paid', amount: -data.bills.paid }] : []),
+    ...(data.bills.paid > 0 ? [{ label: 'Bills Paid', amount: -data.bills.paid }] : []),
   ];
 
   const spentOnGroceries = sum(groceries.map((row) => row.amount));
@@ -102,9 +102,9 @@ export function homeReport(
         rows: contributions,
       },
       { title: 'Groceries', total: spentOnGroceries, rows: groceries },
-      { title: 'Bills paid', total: data.bills.paid, rows: billRows },
+      { title: 'Bills Paid', total: data.bills.paid, rows: billRows },
       {
-        title: holder ? `Left with ${holder.name}` : 'Left for bills and other',
+        title: holder ? `Left with ${holder.name}` : 'Left for Bills and Other',
         total: money.inPot,
         rows: contributions.length > 0 ? pot : [],
       },

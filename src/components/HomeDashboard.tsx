@@ -81,7 +81,7 @@ function Kpi({
         {value.toLocaleString()}
       </span>
       <span className="text-[11px] text-ui-500 break-words">
-        {of > 0 ? `of ${of.toLocaleString()}` : 'Not set up'}
+        {of > 0 ? `of ${of.toLocaleString()}` : 'Not Set Up'}
       </span>
       <span className="mt-1.5 block w-full h-1 bg-ui-200 rounded-full overflow-hidden">
         <span

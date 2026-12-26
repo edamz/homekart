@@ -161,7 +161,7 @@ export default function PracticeMode({
       <header className="sticky top-0 z-20 bg-red-700 px-4 pb-2.5 pt-3.5 text-white shadow-md">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-base font-extrabold">Practice mode</h1>
+            <h1 className="text-base font-extrabold">Practice Mode</h1>
             <p className="text-xs">Made-up figures. Nothing here is saved or sent.</p>
           </div>
           <button
@@ -185,7 +185,7 @@ export default function PracticeMode({
                 onClick={() => setAttempt((count) => count + 1)}
                 className="mt-3 rounded-xl border border-ui-300 px-4 py-2 font-semibold text-ui-700"
               >
-                Try again
+                Try Again
               </button>
             </>
           ) : (
@@ -201,14 +201,14 @@ export default function PracticeMode({
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-ui-700">
-                  How did {name(PRACTICE_MONTHS[0])} go?
+                  How Did {name(PRACTICE_MONTHS[0])} Go?
                 </h2>
                 <button
                   type="button"
                   onClick={() => start(example)}
                   className="-my-2 py-2 text-xs font-semibold text-red-700 dark:text-red-300"
                 >
-                  Start again
+                  Start Again
                 </button>
               </div>
               <div className="mt-2">
@@ -239,10 +239,10 @@ export default function PracticeMode({
             </div>
             {view === 'budget' && (
               <section
-                aria-label="Groceries bought"
+                aria-label="Groceries Bought"
                 className="rounded-xl border border-ui-200 bg-ui-0 p-4 shadow-sm"
               >
-                <h2 className="text-sm font-bold text-ui-700">Groceries bought in {name(month)}</h2>
+                <h2 className="text-sm font-bold text-ui-700">Groceries Bought in {name(month)}</h2>
                 <p className="mt-0.5 text-xs text-ui-500">
                   Type any total for each person, in place of their entries.
                   {before && ` To change what ${name(before)} came to, open ${name(before)}.`}

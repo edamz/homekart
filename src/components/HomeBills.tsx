@@ -238,7 +238,7 @@ export default function HomeBills({
         }}
       >
         <label className="block text-xs font-semibold text-ui-600">
-          Bill name
+          Bill Name
           <input
             type="text"
             placeholder="e.g. Electricity"
@@ -283,12 +283,12 @@ export default function HomeBills({
                 occasional === every ? 'bg-emerald-600 text-white' : 'text-ui-600'
               }`}
             >
-              {every ? 'Every few months' : 'Every month'}
+              {every ? 'Every Few Months' : 'Every Month'}
             </button>
           ))}
         </div>
         <label className="block text-xs font-semibold text-ui-600">
-          Amount <span className="font-normal">(optional)</span>
+          Amount <span className="font-normal">(Optional)</span>
           <input
             type="number"
             inputMode="decimal"
@@ -302,7 +302,7 @@ export default function HomeBills({
         </label>
         {!occasional && (
           <label className="block text-xs font-semibold text-ui-600">
-            Due day <span className="font-normal">(optional)</span>
+            Due Day <span className="font-normal">(Optional)</span>
             <input
               type="number"
               inputMode="numeric"
@@ -352,7 +352,7 @@ export default function HomeBills({
           ) : (
             <>
               <button type="submit" disabled={busy || !name.trim()} className={mainButton}>
-                Save bill
+                Save Bill
               </button>
               {id && (
                 <button
@@ -387,7 +387,7 @@ export default function HomeBills({
           <div className="flex-1 min-w-0">
             <h3 className="text-xs font-semibold text-ui-500 break-words">{shown.name}</h3>
             {cost === null ? (
-              <p className="py-1 text-lg font-bold text-ui-500">No amount yet</p>
+              <p className="py-1 text-lg font-bold text-ui-500">No Amount Yet</p>
             ) : (
               <p className="text-3xl font-extrabold text-ui-900 tabular-nums">
                 {cost.toLocaleString()}
@@ -421,12 +421,12 @@ export default function HomeBills({
               ? 'Paid'
               : due === null
                 ? shown.occasional
-                  ? 'Pay when it comes'
-                  : 'No due date'
+                  ? 'Pay When It Comes'
+                  : 'No Due Date'
                 : late
-                  ? `Overdue since ${shortDay(due)}`
+                  ? `Overdue Since ${shortDay(due)}`
                   : due === today
-                    ? 'Due today'
+                    ? 'Due Today'
                     : `Due ${shortDay(due)}`}
           </span>
         </p>
@@ -444,7 +444,7 @@ export default function HomeBills({
                 onClick={() => change({ action: 'unpay', id: shown.id })}
                 className="shrink-0 py-1 font-semibold underline underline-offset-2 disabled:opacity-50"
               >
-                Mark as not paid
+                Mark as Not Paid
               </button>
             )}
           </div>
@@ -464,7 +464,7 @@ export default function HomeBills({
         {past.length > 0 && (
           <div className="pt-2.5 border-t border-ui-100">
             <div className="flex items-baseline justify-between gap-2 text-[11px] text-ui-500">
-              <h4 className="font-semibold">Paid before</h4>
+              <h4 className="font-semibold">Paid Before</h4>
               {usual !== null && <span>Usually {usual.toLocaleString()}</span>}
             </div>
             <dl className="mt-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1">
@@ -494,7 +494,7 @@ export default function HomeBills({
                 onClick={() => setShowAllPast(!showAllPast)}
                 className="mt-1 py-1 text-xs font-semibold text-ui-600 underline underline-offset-2"
               >
-                {showAllPast ? 'Show less' : `Show all ${past.length}`}
+                {showAllPast ? 'Show Less' : `Show All ${past.length}`}
               </button>
             )}
           </div>
@@ -557,7 +557,7 @@ export default function HomeBills({
                         role="presentation"
                         className="block px-2 pt-3 pb-1 text-[11px] text-ui-500"
                       >
-                        Misc bills
+                        Misc Bills
                       </span>
                     )}
                     <button
@@ -595,7 +595,7 @@ export default function HomeBills({
                 className={`${tabClass(adding)} !text-emerald-700 dark:!text-emerald-300`}
               >
                 <Plus className={iconClass} />
-                Add bill
+                Add Bill
               </button>
             )}
           </div>
@@ -626,9 +626,9 @@ function Money({ left, total }: { left: number; total: number }) {
   const after = round(left - total);
   const short = after < 0;
   const figures = [
-    { label: 'Left for bills', value: left },
-    { label: 'Bills this month', value: total },
-    { label: short ? 'Short by' : 'After bills', value: Math.abs(after) },
+    { label: 'Left for Bills', value: left },
+    { label: 'Bills This Month', value: total },
+    { label: short ? 'Short By' : 'After Bills', value: Math.abs(after) },
   ];
   return (
     <dl
@@ -690,7 +690,7 @@ function PayForm({
       }}
     >
       <label className="block text-xs font-semibold text-ui-600">
-        Amount paid
+        Amount Paid
         <input
           type="number"
           inputMode="decimal"
@@ -708,7 +708,7 @@ function PayForm({
         disabled={busy || !amount}
         className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold"
       >
-        Mark as paid
+        Mark as Paid
       </button>
     </form>
   );

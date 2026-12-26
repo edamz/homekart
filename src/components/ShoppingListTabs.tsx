@@ -104,7 +104,7 @@ export default function ShoppingListTabs({
             className="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-dashed border-ui-300 text-ui-600 flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
-            New list
+            New List
           </button>
         )}
       </div>

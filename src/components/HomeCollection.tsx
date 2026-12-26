@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
 import HomeSettle from '@/components/HomeSettle';
@@ -20,6 +20,13 @@ const cardClass = 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm';
 const labelClass = 'block text-xs font-semibold text-ui-600';
 
 export type ChangePlan = (body: Record<string, unknown>) => Promise<boolean>;
+
+type DraftKey = 'estimate' | 'contribution';
+type SaveDraft = () => Promise<boolean>;
+interface DraftProps {
+  /** Hands over how to save what is typed, or null when there is nothing to save. */
+  onDraft: (key: DraftKey, save: SaveDraft | null) => void;
+}
 
 export interface HomeCollectionProps {
   /** Each person in the home budget. A person's own share has their id. */
@@ -50,11 +57,49 @@ export interface HomeCollectionProps {
 
 /** The month's budget: what it should cost, who contributes, and what is there for bills. */
 export default function HomeCollection(props: HomeCollectionProps) {
+  const { estimate, money, carriedFrom, canEdit, busy, onChange } = props;
+  /** What is typed in each open form and not saved yet. */
+  const drafts = useRef<Partial<Record<DraftKey, SaveDraft>>>({});
+  const [unsaved, setUnsaved] = useState<Partial<Record<DraftKey, boolean>>>({});
+  const draftProps = {
+    onDraft: (key: DraftKey, save: SaveDraft | null) => {
+      drafts.current[key] = save ?? undefined;
+      setUnsaved((now) => (Boolean(now[key]) === Boolean(save) ? now : { ...now, [key]: !!save }));
+    },
+  };
+  const hasDrafts = Boolean(unsaved.estimate || unsaved.contribution);
+  const isSaved = !hasDrafts && !carriedFrom;
+  const isEmpty = !hasDrafts && estimate === null && money.contributed === 0;
+
+  /** Saves everything typed. A month copied from an earlier one is kept as its own. */
+  const saveAll = async () => {
+    const saves = [drafts.current.estimate, drafts.current.contribution];
+    for (const save of saves) if (save && !(await save())) return;
+    if (!hasDrafts) await onChange({ action: 'estimate', amount: estimate ?? 0 });
+  };
+
   return (
     <div className="space-y-3">
       <HomeSettle {...props} />
-      <Estimate {...props} />
-      <Contributions {...props} />
+      <Estimate {...props} {...draftProps} />
+      <Contributions {...props} {...draftProps} />
+      {canEdit && (
+        <button
+          type="button"
+          disabled={busy || isSaved || isEmpty}
+          onClick={saveAll}
+          className={`w-full h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.99] ${
+            isEmpty
+              ? 'bg-ui-200 text-ui-500'
+              : isSaved
+                ? doneClass
+                : 'bg-emerald-600 text-white shadow-sm disabled:opacity-50'
+          }`}
+        >
+          {isSaved && !isEmpty && <Check className="w-4 h-4" />}
+          {isSaved && !isEmpty ? 'Budget Saved' : 'Save Budget'}
+        </button>
+      )}
       <Pot {...props} />
     </div>
   );
@@ -99,19 +144,26 @@ function Estimate({
   canEdit,
   busy,
   onChange,
-}: HomeCollectionProps) {
+  onDraft,
+}: HomeCollectionProps & DraftProps) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const total = estimate ?? money.contributed;
   const isEmpty = total === 0;
   const others = Math.max(0, round(total - money.groceries));
   const isOpen = canEdit && (editing || isEmpty);
+  const save = async () => {
+    const saved = await onChange({ action: 'estimate', amount: value });
+    if (saved) setEditing(false);
+    return saved;
+  };
+  useEffect(() => onDraft('estimate', isOpen && (editing || value) ? save : null));
 
   return (
-    <section aria-label="Estimated budget" className={`p-4 ${cardClass}`}>
+    <section aria-label="Estimated Budget" className={`p-4 ${cardClass}`}>
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold text-ui-700">
-          {isEmpty ? `Set up ${month}` : 'Estimated budget'}
+          {isEmpty ? `Set Up ${month}` : 'Estimated Budget'}
         </h2>
         {!isEmpty && (
           <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
@@ -133,7 +185,7 @@ function Estimate({
           <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-ui-600 tabular-nums">
             {[
               { label: 'Groceries', amount: money.groceries, dot: 'bg-emerald-500' },
-              { label: 'Bills and other', amount: others, dot: 'bg-violet-500' },
+              { label: 'Bills and Other', amount: others, dot: 'bg-violet-500' },
             ].map(({ label, amount, dot }) => (
               <span key={label} className="flex items-center gap-1.5">
                 <span className={`w-2 h-2 rounded-full ${dot}`} />
@@ -152,20 +204,20 @@ function Estimate({
       {isOpen ? (
         <form
           className="mt-2 space-y-2"
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             e.preventDefault();
-            if (await onChange({ action: 'estimate', amount: value })) setEditing(false);
+            save();
           }}
         >
           <AmountField
-            label="Estimated budget"
+            label="Estimated Budget"
             value={value}
             onChange={setValue}
             autoFocus={editing}
           />
           <div className="flex gap-2">
             <button type="submit" disabled={busy || (isEmpty && !value)} className={saveButton}>
-              Save estimate
+              Save Estimate
             </button>
             {!isEmpty && (
               <button type="button" onClick={() => setEditing(false)} className={smallButton}>
@@ -185,7 +237,7 @@ function Estimate({
             }}
             className="mt-1.5 -mb-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
           >
-            {estimate === null ? 'Set estimate' : 'Change estimate'}
+            {estimate === null ? 'Set Estimate' : 'Change Estimate'}
           </button>
         )
       )}
@@ -206,7 +258,8 @@ function Contributions({
   canEdit,
   busy,
   onChange,
-}: HomeCollectionProps) {
+  onDraft,
+}: HomeCollectionProps & DraftProps) {
   /** Who is being changed or added, by id, or 'new' for someone not in the app. */
   const [form, setForm] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -263,8 +316,16 @@ function Contributions({
     setKeep(toText(row?.keep ?? 0));
   };
   const save = async (body: Record<string, unknown>) => {
-    if (await onChange(body)) setForm(null);
+    const saved = await onChange(body);
+    if (saved) setForm(null);
+    return saved;
   };
+  const saveForm = () => {
+    if (form && isPerson(form)) return save({ action: 'member', id: form, amount, keep });
+    return save({ action: 'share', ...(form && form !== 'new' ? { id: form } : {}), name, amount });
+  };
+  const hasDraft = form !== null && (form !== 'new' || Boolean(name.trim() || amount));
+  useEffect(() => onDraft('contribution', hasDraft ? saveForm : null));
 
   /** Someone who isn't in the app has no groceries to keep money for. */
   const editForm = (id: string | null) => {
@@ -278,11 +339,7 @@ function Contributions({
         className="pt-1 pb-2 space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
-          save(
-            isMember
-              ? { action: 'member', id, amount, keep }
-              : { action: 'share', ...(id ? { id } : {}), name, amount }
-          );
+          saveForm();
         }}
       >
         <div className="grid grid-cols-2 gap-2">
@@ -306,14 +363,14 @@ function Contributions({
             onChange={setAmount}
             autoFocus={id !== null}
           />
-          {isMember && <AmountField label="Keeps for groceries" value={keep} onChange={setKeep} />}
+          {isMember && <AmountField label="Keeps for Groceries" value={keep} onChange={setKeep} />}
         </div>
         {isMember && sends !== 0 && (
           <p className="text-xs text-ui-600">
             {sends < 0
-              ? 'Gets from the bills and other money'
+              ? 'Gets from the Bills and Other Money'
               : isHolder
-                ? 'For bills and other'
+                ? 'For Bills and Other'
                 : `Sends to ${holder?.name ?? 'Home'}`}{' '}
             <strong className="text-sm text-ui-900 tabular-nums">
               {Math.abs(sends).toLocaleString()}
@@ -343,7 +400,7 @@ function Contributions({
                 confirmRemove ? '!border-rose-400 !text-rose-700 dark:!text-rose-300' : ''
               }`}
             >
-              {confirmRemove ? 'Yes, remove' : 'Remove'}
+              {confirmRemove ? 'Yes, Remove' : 'Remove'}
             </button>
           )}
           <button type="button" onClick={() => setForm(null)} className={smallButton}>
@@ -388,16 +445,16 @@ function Contributions({
           );
           const figures = [
             { label: 'Contributes', value: row.amount },
-            { label: 'Keeps for groceries', value: row.keep },
+            { label: 'Keeps for Groceries', value: row.keep },
             // Until anyone contributes there is nothing to split.
             ...(money.contributed > 0 || money.extra !== 0
               ? [
                   {
                     label:
                       sends < 0
-                        ? 'Gets from the rest'
+                        ? 'Gets from the Rest'
                         : isHolder
-                          ? 'Bills and other'
+                          ? 'Bills and Other'
                           : `Sends to ${holder?.name ?? 'Home'}`,
                     value: Math.abs(sends),
                   },
@@ -447,10 +504,8 @@ function Contributions({
                 )}
                 <span className="pointer-events-none absolute right-0 top-0 flex items-center gap-2 [&>button]:pointer-events-auto">
                   {!isSet ? (
-                    <span
-                      className={`text-xs text-ui-500 ${canEdit ? 'leading-8' : ''}`}
-                    >
-                      Not this month
+                    <span className={`text-xs text-ui-500 ${canEdit ? 'leading-8' : ''}`}>
+                      Not This Month
                     </span>
                   ) : (
                     sends > 0 &&
@@ -467,7 +522,7 @@ function Contributions({
                         className={`${pillButton} ${row.paid ? doneClass : 'bg-emerald-600 text-white'}`}
                       >
                         {row.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                        {row.paid ? 'Received' : 'Mark received'}
+                        {row.paid ? 'Received' : 'Mark Received'}
                       </button>
                     ) : (
                       <span
@@ -475,7 +530,7 @@ function Contributions({
                           row.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
                         }`}
                       >
-                        {row.paid ? 'Received' : 'Not received yet'}
+                        {row.paid ? 'Received' : 'Not Received Yet'}
                       </span>
                     ))
                   )}
@@ -545,7 +600,7 @@ function Contributions({
                 className="py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add someone
+                Add Someone
               </button>
               {money.contributed > 0 && (
                 <span className="text-[11px] text-ui-500">Tap a name to change it</span>
@@ -565,21 +620,21 @@ function Pot(props: HomeCollectionProps) {
   const short = round(billsTotal - money.forBills);
   const waiting = round(money.toSend - money.sent);
   const lines = [
-    { label: 'Received so far', value: money.sent },
+    { label: 'Received So Far', value: money.sent },
     {
       label: `${(carry?.amount ?? 0) < 0 ? 'Short in' : 'Forwarded from'} ${
         carry ? formatMonth(carry.from).split(' ')[0] : ''
       }`,
       value: carry?.amount ?? 0,
     },
-    { label: 'Groceries bought without a budget', value: -money.spentFromPot },
-    { label: 'Bills paid', value: round(money.inPot - money.forBills + waiting) },
+    { label: 'Groceries Bought Without a Budget', value: -money.spentFromPot },
+    { label: 'Bills Paid', value: round(money.inPot - money.forBills + waiting) },
   ].filter(({ value }, index) => index === 0 || value !== 0);
   return (
-    <section aria-label="Bills and other money" className={`p-4 ${cardClass}`}>
+    <section aria-label="Bills and Other Money" className={`p-4 ${cardClass}`}>
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold text-ui-700">
-          {holder ? `With ${holder.name} for bills and other` : 'For bills and other'}
+          {holder ? `With ${holder.name} for Bills and Other` : 'For Bills and Other'}
         </h2>
         <span
           className={`text-lg font-extrabold tabular-nums ${
