@@ -62,11 +62,17 @@ self.addEventListener('push', (event) => {
     // Fall through to the default text; iOS requires a visible notification.
   }
   event.waitUntil(
-    self.registration.showNotification(message.title || 'HomeKart', {
-      body: message.body || 'A new entry was added.',
-      icon: '/icon-192.png',
-      data: { url: message.url || '/' },
-    })
+    Promise.all([
+      self.registration.showNotification(message.title || 'HomeKart', {
+        body: message.body || 'A new entry was added.',
+        icon: '/icon-192.png',
+        data: { url: message.url || '/' },
+      }),
+      // So the bell of an open app counts it.
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((windows) => windows.forEach((client) => client.postMessage({ arrived: true }))),
+    ])
   );
 });
 

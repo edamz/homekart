@@ -5,8 +5,9 @@ import { readMonthResult } from '@/lib/home-month';
 import { readPlan } from '@/lib/home-plan';
 import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
-import { canSeeHome } from '@/lib/people-types';
-import { notifyPeople } from '@/lib/push';
+import { canSeeHome, type EnvKey } from '@/lib/people-types';
+import { saveToInbox } from '@/lib/inbox-store';
+import { notifyPeople, type PushMessage } from '@/lib/push';
 
 /** A few days for everyone to pay, then a few more to catch up if a run is missed. */
 const REMIND_FROM_DAY = 5;
@@ -19,6 +20,18 @@ const round = (value: number) => Math.round(value * 100) / 100;
 const money = (amount: number) => amount.toLocaleString('en-US');
 const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+
+/** On their phones, and in their inboxes. */
+async function tell(
+  ids: EnvKey[],
+  message: PushMessage & { url: string },
+  origin: string
+): Promise<void> {
+  await Promise.all([
+    notifyPeople(ids, message, origin),
+    saveToInbox(ids, { ...message, kind: 'month', about: {} }),
+  ]);
+}
 
 /** Tells those who see the Home dashboard how last month came out, once. */
 export async function sendHomeSummary(
@@ -49,7 +62,7 @@ export async function sendHomeSummary(
       ? [left > 0 ? `Tap to share out ${money(left)}` : `Tap to make up ${money(-left)}`]
       : []),
   ];
-  await notifyPeople(
+  await tell(
     people.filter((person) => person.active && canSeeHome(person.role)).map((person) => person.id),
     {
       title: `Home, ${monthName(month)}: ${money(spent)} spent${
@@ -78,7 +91,7 @@ export async function remindAboutCollection(
   if (!(await claimValue('home:collect_reminder', month, (sent) => sent !== month))) return;
 
   const total = round(waiting.reduce((sum, { amount }) => sum + amount, 0));
-  await notifyPeople(
+  await tell(
     [holder.id],
     {
       title: `${money(total)} still to come for ${monthName(month)}`,
@@ -108,7 +121,7 @@ export async function remindAboutNewMonth(
   if (!(await claimValue('home:month_reminder', next, (sent) => sent !== next))) return;
 
   const total = plan.estimate ?? round(plan.shares.reduce((sum, { amount }) => sum + amount, 0));
-  await notifyPeople(
+  await tell(
     [holder.id],
     {
       title: `Check ${monthName(next)}'s budget`,

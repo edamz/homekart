@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { saveToInbox } from '@/lib/inbox-store';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
 import type { Person } from '@/lib/people';
@@ -145,6 +146,19 @@ function readSpending(
 }
 
 /** Starts, changes, ends and deletes a short-term budget, and records what is spent on it. */
+/** Lets people find a budget they were just added to. */
+const tellAdded = (trip: Trip, me: Person, before: string[]) =>
+  saveToInbox(
+    trip.members.filter((id) => id !== me.id && !before.includes(id)),
+    {
+      kind: 'shared',
+      title: `${me.name} shared ${trip.name} with you`,
+      body: 'Tap to open it',
+      url: `/?trip=${trip.id}`,
+      about: { trip: trip.id },
+    }
+  );
+
 export async function POST(req: NextRequest) {
   const denied = await requireApp(req, true);
   if (denied) return denied;
@@ -170,7 +184,9 @@ export async function POST(req: NextRequest) {
         COLORS.find((option) => !used.includes(option)) ??
         COLORS.find((option) => option !== me.color) ??
         COLORS[0];
-      await addTrip({ id: body.id, ...details, color, end: null, owner: me.id });
+      const trip = { id: body.id, ...details, color, end: null, owner: me.id };
+      await addTrip(trip);
+      await tellAdded(trip, me, [me.id]);
       return done();
     }
 
@@ -244,7 +260,9 @@ export async function POST(req: NextRequest) {
     } else {
       return fail('Nothing to change.');
     }
-    return (await replaceTrip(next)) ? done() : gone();
+    if (!(await replaceTrip(next))) return gone();
+    await tellAdded(next, me, trip.members);
+    return done();
   } catch (err) {
     console.error('Changing a short-term budget failed', err);
     return fail('Could not save. Try again.', 500);

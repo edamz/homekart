@@ -23,6 +23,7 @@ import {
   RotateCcw,
   TrendingUp,
   Settings,
+  Bell,
   AlertTriangle,
   Users,
   ChevronsUpDown,
@@ -33,6 +34,7 @@ import {
   ReceiptText,
 } from 'lucide-react';
 import { capitalizeItems } from '@/lib/item-name';
+import { useInbox } from '@/lib/use-inbox';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '@/lib/saved-entries';
@@ -69,6 +71,7 @@ import MyPartCard from '@/components/MyPartCard';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
 import PracticeMode from '@/components/PracticeMode';
+import Inbox from '@/components/Inbox';
 import AppSettings from '@/components/AppSettings';
 import { ListSettings, TripSettings } from '@/components/BudgetSettings';
 import SettingsModal from '@/components/SettingsModal';
@@ -223,13 +226,15 @@ function resolveQuickDate(raw: string, monthKey: string): {
 }
 
 interface AppLink {
-  tab: 'shop' | 'export' | 'home' | 'part';
+  tab: 'shop' | 'export' | 'home' | 'part' | 'log' | 'short';
   env?: EnvKey;
   month?: string;
   /** Which part of Home. */
   view?: HomeView;
   /** Which To Buy list. */
   shop?: string;
+  /** Which short-term budget. */
+  trip?: string;
 }
 
 const LIST_ID = /^[a-z0-9]{1,32}$/;
@@ -256,12 +261,11 @@ function readAppLink(search: string): AppLink | null {
       month: MONTH_KEY.test(month) ? month : undefined,
     };
   }
-  return env &&
-    LIST_ID.test(env) &&
-    params.get('tab') === 'export' &&
-    MONTH_KEY.test(month)
-    ? { tab: 'export', env, month }
-    : null;
+  const trip = params.get('trip');
+  if (trip) return { tab: 'short', trip };
+  if (!env || !LIST_ID.test(env)) return null;
+  if (params.get('tab') === 'export' && MONTH_KEY.test(month)) return { tab: 'export', env, month };
+  return params.get('tab') ? null : { tab: 'log', env };
 }
 
 /** How long to hold an entry to repeat it. */
@@ -337,7 +341,7 @@ export default function HomeKartApp() {
   /** Whose entries, and for which month, are in `entries`. */
   const [loadedFor, setLoadedFor] = useState('');
   const [budgetLoadedFor, setBudgetLoadedFor] = useState('');
-  const [autoHideBinIcon, setAutoHideBinIcon] = useState(false);
+  const [autoHideBinIcon, setAutoHideBinIcon] = useState(true);
   /** Showing the saved copy while access is checked. */
   const [showingSaved, setShowingSaved] = useState(false);
   /** The report shows the whole home budget instead of the open list. */
@@ -354,6 +358,7 @@ export default function HomeKartApp() {
   const [settingsStart, setSettingsStart] = useState<string | null>(null);
   /** The list or short-term budget whose settings are open. They close if it does. */
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const closeInbox = useCallback(() => setInboxTop(null), []);
   const closeSettings = useCallback(() => {
     setShowSettingsModal(false);
     setSettingsFor(null);
@@ -517,6 +522,9 @@ export default function HomeKartApp() {
     apiFetch
   );
   const askForPart = myPart.ask;
+  const inbox = useInbox(access === 'ready' && me ? me.id : null, homeRefresh, apiFetch);
+  /** Where the bell ends while the inbox is open, or null. */
+  const [inboxTop, setInboxTop] = useState<number | null>(null);
 
   // Each person's own, and another list's while that is open.
   const push = useShortcutPush(me?.id ?? envKey, access === 'ready', apiFetch);
@@ -568,6 +576,7 @@ export default function HomeKartApp() {
         setTab(link.tab);
         // A link to a report is for that list.
         if (link.tab === 'export') setReportsHome(false);
+        if (link.trip) setShortOpen(link.trip);
         // Bills are part of the budget view for those who see that.
         if (link.view) setHomeView(link.view);
         if (link.month) setMonthKey(link.month);
@@ -581,10 +590,10 @@ export default function HomeKartApp() {
         setShowingSaved(true);
       }
       // The To Buy icon keeps its address, so a reload stays on To Buy.
-      if (link?.env || link?.tab === 'home' || link?.tab === 'part') {
+      if (link?.env || link?.trip || link?.tab === 'home' || link?.tab === 'part') {
         window.history.replaceState(null, '', '/');
       }
-      setAutoHideBinIcon(localStorage.getItem('homekart_autohide_bin') === 'true');
+      setAutoHideBinIcon(localStorage.getItem('homekart_autohide_bin') !== 'false');
       const kept = JSON.parse(localStorage.getItem('homekart_kept_in_month') ?? '[]');
       if (Array.isArray(kept)) setKeptInMonth(kept);
       const savedTheme = localStorage.getItem('homekart_export_theme') as ReportThemeKey | null;
@@ -1788,6 +1797,10 @@ export default function HomeKartApp() {
       return { ...current, themes: theme ? { ...others, [budget]: theme } : others };
     });
   };
+  const showBin = !shownTrip && (!autoHideBinIcon || trashedEntries.length > 0);
+  // Narrower where four would leave no room for the name.
+  const isTight = showBin && me !== null;
+  const headerButton = `${isTight ? 'w-7 min-[360px]:w-9 pc:w-7' : 'w-9'} h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition`;
   const openTrash = () => {
     fetchTrash();
     setConfirmDeleteId(null);
@@ -1949,6 +1962,23 @@ export default function HomeKartApp() {
       if (link.shop) {
         selectShoppingList(link.env ?? envKey, link.shop);
         setShopOpened((count) => count + 1);
+      }
+      if (link.trip) {
+        const { trip } = link;
+        // It may have been shared since these were last loaded.
+        trips.load().then(() => {
+          setShortOpen(trip);
+          setTab('short');
+        });
+        return;
+      }
+      const { env } = link;
+      if (link.tab === 'log' && env && me && !lists.some((list) => list.id === env)) {
+        checkAccess(envKey, true).then(() => {
+          setTab('log');
+          applyEnvSwitch(env);
+        });
+        return;
       }
       setTab(link.tab);
       if (link.tab === 'export') setReportsHome(false);
@@ -2199,7 +2229,11 @@ export default function HomeKartApp() {
         className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 pc:h-screen pc:overflow-y-auto pc:pt-5 pc:pb-20`}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div
+            className={`flex min-w-0 items-center ${
+              isTight ? 'gap-1.5 min-[360px]:gap-2.5' : 'gap-2.5'
+            }`}
+          >
             <h1 className={`shrink-0 text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
             {lists.length > 1 || hasPicker ? (
               <button
@@ -2234,16 +2268,16 @@ export default function HomeKartApp() {
                 fetchTrends(monthKey);
                 setHomeRefresh((count) => count + 1);
               }}
-              className="w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
+              className={headerButton}
               title="Refresh Entries"
             >
               <RefreshCw className={`w-[18px] h-[18px] ${loading ? 'animate-spin' : ''}`} />
             </button>
-            {!shownTrip && (!autoHideBinIcon || trashedEntries.length > 0) && (
+            {showBin && (
               <button
                 type="button"
                 onClick={openTrash}
-                className="relative w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
+                className={`relative ${headerButton}`}
                 title="Recycle Bin"
               >
                 <Trash2 className="w-[18px] h-[18px]" />
@@ -2256,10 +2290,30 @@ export default function HomeKartApp() {
                 )}
               </button>
             )}
+            {hasPicker && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={inbox.newCount > 0 ? `Inbox, ${inbox.newCount} new` : 'Inbox'}
+                onClick={(e) => {
+                  setInboxTop(e.currentTarget.getBoundingClientRect().bottom);
+                  inbox.open();
+                }}
+                className={`relative ${headerButton}`}
+                title="Inbox"
+              >
+                <Bell className="w-[18px] h-[18px]" />
+                {inbox.newCount > 0 && (
+                  <span className="absolute top-0.5 right-0 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                    {inbox.newCount > 9 ? '9+' : inbox.newCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openAppSettings()}
-              className="w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
+              className={headerButton}
               title="App Settings"
             >
               <Settings className="w-[18px] h-[18px]" />
@@ -3214,7 +3268,11 @@ entryGroups.map((group) => (
           mine={myPart.shown}
           ui={ui}
           formatMonth={formatMonthLabel}
-          onAnswer={myPart.answer}
+          onAnswer={async () => {
+            const problem = await myPart.answer();
+            if (!problem) setHomeRefresh((count) => count + 1);
+            return problem;
+          }}
           onClose={myPart.close}
         />
       )}
@@ -3347,6 +3405,20 @@ entryGroups.map((group) => (
           apiFetch={apiFetch}
           onRemoved={closeSettings}
           onClose={closeSettings}
+        />
+      )}
+
+      {inboxTop !== null && me && (
+        <Inbox
+          top={inboxTop}
+          data={inbox.data}
+          failed={inbox.failed}
+          today={getMaldivesDateKey()}
+          onOpen={(url) => {
+            setInboxTop(null);
+            openLinkRef.current(url);
+          }}
+          onClose={closeInbox}
         />
       )}
 

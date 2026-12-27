@@ -13,7 +13,8 @@ import {
 } from '@/lib/access';
 import { billsAccess } from '@/lib/bills';
 import { readHomeListSince } from '@/lib/home-list';
-import { canOpen, listName, readPeople, type Person } from '@/lib/people';
+import { saveToInbox, type Note } from '@/lib/inbox-store';
+import { canOpen, findBudget, listName, peopleOf, readPeople, type Person } from '@/lib/people';
 import { HOME_PUSH, HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
 
@@ -274,17 +275,24 @@ export async function notifyHomeToBuy(
   people: Person[],
   origin: string
 ): Promise<void> {
-  await notifyPeople(
-    people
-      .filter((person) => person.active && inHome(person) && person.id !== by)
-      .map((person) => person.id),
-    (id) => ({
-      title: `${listName(by, people)} added to the Home To Buy list`,
-      body: added.join(', '),
-      url: `/?list=${id}&tab=shop&shop=${HOME_TO_BUY}`,
-    }),
-    origin
-  );
+  const who = listName(by, people);
+  const others = people
+    .filter((person) => person.active && inHome(person) && person.id !== by)
+    .map((person) => person.id);
+  const message = (id: EnvKey) => ({
+    title: `${who} added to the Home To Buy list`,
+    body: added.join(', '),
+    url: `/?list=${id}&tab=shop&shop=${HOME_TO_BUY}`,
+  });
+  await Promise.all([
+    notifyPeople(others, message, origin),
+    saveToInbox(others, (id) => ({
+      ...message(id),
+      kind: 'added',
+      about: { list: id },
+      added: { who, where: 'Home To Buy list', count: added.length, total: 0 },
+    })),
+  ]);
 }
 
 /** Whether someone may hear about the shared Home list. */
@@ -295,19 +303,29 @@ export async function canHearHome(person: Person | null): Promise<boolean> {
 async function notifyHome(
   by: EnvKey,
   origin: string,
-  makeMessage: (people: Person[]) => PushMessage | null,
-  allow: (person: Person, row: PushRow, people: Person[]) => boolean
+  makeMessage: (people: Person[]) => (PushMessage & Pick<Note, 'about' | 'kind' | 'added'>) | null,
+  allow: (person: Person, people: Person[], device: string) => boolean
 ): Promise<void> {
   const [rows, since] = await Promise.all([readRows(HOME_PUSH), readHomeListSince()]);
-  if (rows.length === 0 || !since) return;
+  if (!since) return;
   const people = await readPeople();
-  const message = makeMessage(people);
-  if (!message) return;
-  await sendToRows(rows, { ...message, url: '/?tab=home&view=list' }, origin, (stored, row) => {
-    const person = personOn(stored, people);
-    // Nobody needs to hear about what they recorded themselves.
-    return person !== null && person.id !== by && inHome(person) && allow(person, row, people);
-  });
+  const made = makeMessage(people);
+  if (!made) return;
+  const { title, body } = made;
+  const url = '/?tab=home&view=list';
+  // Nobody needs to hear about what they recorded themselves.
+  const isFor = (person: Person, device: string) =>
+    person.id !== by && inHome(person) && allow(person, people, device);
+  await Promise.all([
+    sendToRows(rows, { title, body, url }, origin, (stored, row) => {
+      const person = personOn(stored, people);
+      return person !== null && isFor(person, row.key.split(':')[2]);
+    }),
+    saveToInbox(
+      people.filter((person) => isFor(person, '')).map((person) => person.id),
+      { ...made, url }
+    ),
+  ]);
 }
 
 /** Tells the others in the home budget what someone recorded. Never throws. */
@@ -337,6 +355,25 @@ export async function notifyHomeEntries({
     const total = Math.round(entries.reduce((sum, entry) => sum + entry.amount, 0) * 100) / 100;
     const named = entries.slice(0, MAX_NAMED).map((entry) => entry.items);
     const more = entries.length - named.length;
+    const body = `${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} — ${total.toLocaleString('en-US')}`;
+    const everyone = await readPeople();
+    const budget = findBudget(envKey, everyone);
+    if (budget) {
+      // Only for the others in it, and only in their inboxes.
+      const who = listName(by, everyone);
+      await saveToInbox(
+        peopleOf(envKey, everyone).filter((id) => id !== by),
+        {
+          kind: 'added',
+          title: `${who} added to ${budget.name}`,
+          body,
+          url: `/?list=${envKey}`,
+          about: { list: envKey },
+          added: { who, where: budget.name, count: entries.length, total },
+        }
+      );
+      return;
+    }
     await notifyHome(
       by,
       origin,
@@ -345,12 +382,21 @@ export async function notifyHomeEntries({
         // Separate budgets stay private.
         if (!owner || !inHome(owner)) return null;
         const where = by === envKey ? 'Home' : `${owner.name}'s list`;
+        const who = listName(by, people);
         return {
-          title: `${listName(by, people)} added to ${where}`,
-          body: `${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} — ${total.toLocaleString('en-US')}`,
+          title: `${who} added to ${where}`,
+          body,
+          kind: 'added',
+          about: { home: true },
+          added: {
+            who,
+            where: by === envKey ? 'Home list' : where,
+            count: entries.length,
+            total,
+          },
         };
       },
-      (person, row, people) => !(told.has(row.key.split(':')[2]) && canOpen(person, envKey, people))
+      (person, people, device) => !(told.has(device) && canOpen(person, envKey, people))
     );
   } catch (err) {
     console.error('Could not send Home notifications', err);
@@ -370,6 +416,8 @@ export async function notifyBillPaid(
       () => ({
         title: `${by.name} paid a bill`,
         body: `${bill.name} — ${bill.amount.toLocaleString('en-US')}`,
+        kind: 'bill',
+        about: { home: true, bills: true },
       }),
       (person) => billsAccess(person) !== 'none'
     );
@@ -388,13 +436,19 @@ export async function notifySharedList(
   const other = partnerOf(addedBy);
   if (!other) return;
   const people = await readPeople().catch(() => []);
-  await notifyEnv(
-    other,
-    {
-      title: `${listName(addedBy, people)} added to ${list.name}`,
-      body: added.join(', '),
-      url: `/?list=${other}&tab=shop&shop=${list.id}`,
-    },
-    origin
-  );
+  const who = listName(addedBy, people);
+  const message = {
+    title: `${who} added to ${list.name}`,
+    body: added.join(', '),
+    url: `/?list=${other}&tab=shop&shop=${list.id}`,
+  };
+  await Promise.all([
+    notifyEnv(other, message, origin),
+    saveToInbox([other], {
+      ...message,
+      kind: 'added',
+      about: { list: other },
+      added: { who, where: `${list.name}, To Buy`, count: added.length, total: 0 },
+    }),
+  ]);
 }

@@ -1,5 +1,6 @@
 import { readBudget } from '@/lib/home-plan';
-import { findBudget, readPeople } from '@/lib/people';
+import { saveToInbox } from '@/lib/inbox-store';
+import { findBudget, peopleOf, readPeople } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { notifyEnv } from '@/lib/push';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
@@ -94,16 +95,22 @@ export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise
 
     const spent = `${total.toLocaleString('en-US')} of ${budget.toLocaleString('en-US')} spent`;
     const gap = Math.abs(Math.round((budget - total) * 100) / 100).toLocaleString('en-US');
-    await notifyEnv(
-      envKey,
+    const message =
       level === 2
         ? { title: separate ? `Over the ${separate.name} budget` : 'Over your monthly budget', body: `${spent}, ${gap} over.` }
         : {
             title: `${Math.floor((total / budget) * 100)}% of ${separate ? `the ${separate.name}` : 'your'} budget used`,
             body: `${spent}, ${gap} left.`,
-          },
-      origin
-    );
+          };
+    await Promise.all([
+      notifyEnv(envKey, message, origin),
+      saveToInbox(peopleOf(envKey, people), {
+        ...message,
+        kind: 'budget',
+        url: `/?list=${envKey}`,
+        about: { list: envKey },
+      }),
+    ]);
   } catch (err) {
     console.error('Budget alert failed', err);
   }

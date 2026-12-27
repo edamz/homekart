@@ -122,6 +122,14 @@ export async function readTrips(
   );
 }
 
+/** Ids of the short-term budgets this person is part of. */
+export async function readTripIds(personId: string): Promise<string[]> {
+  return (await readRows(TRIP))
+    .map((row) => readStored(row.value))
+    .filter((trip) => trip.members.includes(personId))
+    .map((trip) => trip.id);
+}
+
 /** Adds a row. One that is there already came from the same tap, sent twice. */
 async function insertOnce(key: string, value: object): Promise<void> {
   const supabase = getSupabaseAdmin();
