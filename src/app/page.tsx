@@ -597,7 +597,6 @@ export default function HomeKartApp() {
   // A list that is no longer shared shouldn't stay on this device.
   useEffect(() => {
     if (access === 'ready' && me) forgetAllEntries(lists.map((list) => list.id));
-    if (access === 'ready' && me && !me.short_budgets) forgetTrips();
   }, [access, me, lists]);
 
   useEffect(() => {
@@ -1706,12 +1705,12 @@ export default function HomeKartApp() {
 
   const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
   const trips = useTrips(
-    access === 'ready' && me?.short_budgets ? me : null,
+    access === 'ready' ? me : null,
     homeRefresh,
     apiFetch
   );
   const ownColor = me?.color ?? lists.find((list) => list.own)?.color;
-  const shortTerm = (me?.short_budgets && trips.data?.trips) || [];
+  const shortTerm = (me && trips.data?.trips) || [];
   const budgets = budgetsOf(lists, shortTerm);
   const looks = me ? budgetLooks(me, budgets) : {};
   /** A separate budget is open. Nothing about the home budget belongs with it. */
@@ -1838,7 +1837,7 @@ export default function HomeKartApp() {
   // Two lists switch with one tap. More than that need a menu.
   const hasPicker =
     me !== null &&
-    (me.can_create_budgets || me.short_budgets || lists.length > 2 || lists.some((list) => list.budget_of));
+    (me.can_create_budgets || shortTerm.length > 0 || lists.length > 2 || lists.some((list) => list.budget_of));
 
   const handleSwitchEnv = async (next: EnvKey) => {
     if (next === envKey) return;

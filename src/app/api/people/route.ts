@@ -27,7 +27,7 @@ import {
 } from '@/lib/people';
 import { APP_THEMES, BILLS_ACCESS, COLORS, ROLES, type BillsAccess, type Role } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
-import { canUseTrips, isId, readTrip } from '@/lib/trips';
+import { isId, readTrip } from '@/lib/trips';
 
 export const dynamic = 'force-dynamic';
 
@@ -236,7 +236,7 @@ async function changeSelf(
     const id = String(body.budget);
     const isBudget = findBudget(id, people) !== null && canOpen(me, id, people);
     const isTrip =
-      !isBudget && isId(id) && canUseTrips(me) && (await readTrip(id))?.members.includes(me.id);
+      !isBudget && isId(id) && (await readTrip(id))?.members.includes(me.id);
     if (!isBudget && !isTrip) return fail('That budget was not found.', 404);
     await updatePerson(me.id, (latest) => {
       const { [id]: _, ...others } = latest.themes ?? {};

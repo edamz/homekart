@@ -8,7 +8,7 @@ import {
   addItem,
   addPayment,
   addTrip,
-  canUseTrips,
+  canStartTrips,
   isDay,
   isId,
   readAmount,
@@ -31,7 +31,7 @@ const done = () => NextResponse.json({ ok: true });
 // This code makes the app check again what the person may open.
 const noAccess = () =>
   NextResponse.json(
-    { error: 'An admin has not allowed short-term budgets for you.', code: 'not_your_list' },
+    { error: 'Ask an admin to turn on short-term budgets for you.', code: 'not_your_list' },
     { status: 403 }
   );
 
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   try {
     const me = await getPerson(req);
-    if (!me || !canUseTrips(me)) return noAccess();
+    if (!me) return noAccess();
     const [people, trips] = await Promise.all([getPeople(req), readTrips(me.id)]);
     const named = new Set(
       trips.flatMap(({ trip, items }) => [
@@ -62,12 +62,7 @@ export async function GET(req: NextRequest) {
         }))
         .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name)),
       people: people
-        .map(({ id, name, color, active, ...person }) => ({
-          id,
-          name,
-          color,
-          allowed: active && canUseTrips({ id, name, color, active, ...person }),
-        }))
+        .map(({ id, name, color, active }) => ({ id, name, color, allowed: active }))
         .filter((person) => person.allowed || named.has(person.id)),
     });
   } catch (err) {
@@ -98,8 +93,7 @@ function readDetails(
     .filter(
       (person) =>
         person.id === owner ||
-        (asked.includes(person.id) &&
-          (before.includes(person.id) || (person.active && canUseTrips(person))))
+        (asked.includes(person.id) && (before.includes(person.id) || person.active))
     )
     .map((person) => person.id);
   const split = TRIP_SPLITS.find((option) => option === body.split) ?? 'none';
@@ -157,12 +151,13 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) ?? {};
   try {
     const me = await getPerson(req);
-    if (!me || !canUseTrips(me)) return noAccess();
+    if (!me) return noAccess();
     if (!me.canRecord) return fail('You can look at this but not change it.', 403);
     if (!isId(body.id)) return fail('Nothing to change.');
     const people = await getPeople(req);
 
     if (body.action === 'start') {
+      if (!canStartTrips(me)) return noAccess();
       const details = readDetails(body, me.id, people, []);
       if (typeof details === 'string') return fail(details);
       // Not a colour they already have, so it isn't mistaken for another budget.

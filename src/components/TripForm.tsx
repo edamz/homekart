@@ -226,7 +226,7 @@ export default function TripForm({
           })}
         </div>
         <p className="mt-1.5 text-[11px] text-ui-500">
-          Only people an admin has put in the beta can be chosen.
+          They find it by tapping their name at the top.
         </p>
       </div>
       {members.length > 1 && (

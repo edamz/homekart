@@ -20,8 +20,11 @@ export const TRIP_BACKUP_LIST = '(Short-term budget)';
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MAX_AMOUNT = 1e9;
 
-/** Short-term budgets are part of the beta, which an admin turns on for each person. */
-export const canUseTrips = (person: Person) => person.betaBudgets === true;
+/**
+ * Starting short-term budgets is part of the beta, which an admin turns on for
+ * each person. Anyone can be added to one, and then sees it and adds to it.
+ */
+export const canStartTrips = (person: Person) => person.betaBudgets === true;
 
 export const isId = (value: unknown): value is string =>
   typeof value === 'string' && UUID.test(value);
