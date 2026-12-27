@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { saveToInbox } from '@/lib/inbox-store';
 import {
   claimAttempt,
   clearAttempts,
@@ -222,6 +223,17 @@ async function changeSelf(
             ),
           }
     );
+    const budget = me.budgets?.find((other) => other.id === list);
+    const before = budget?.sharedWith ?? me.sharedWith;
+    if (body.on === true && !before.includes(other.id)) {
+      await saveToInbox([other.id], {
+        kind: 'shared',
+        title: `${me.name} shared ${budget?.name ?? 'their list'} with you`,
+        body: 'Tap to open it',
+        url: `/?list=${list}`,
+        about: { list: String(list) },
+      });
+    }
     return NextResponse.json({ ok: true });
   }
   if (body.action === 'theme') {

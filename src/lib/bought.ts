@@ -1,3 +1,4 @@
+import { saveToInbox } from '@/lib/inbox-store';
 import { canOpen, listName, readPeople } from '@/lib/people';
 import { HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
 import { notifyEnv, notifyPerson } from '@/lib/push';
@@ -71,7 +72,16 @@ export async function tellBought(bought: Bought[], origin: string): Promise<void
           url: `/?list=${env}&tab=shop&shop=${item.list}`,
         };
         await (people.length > 0
-          ? notifyPerson(to, env, message, origin)
+          ? Promise.all([
+              notifyPerson(to, env, message, origin),
+              saveToInbox([to], {
+                kind: 'bought',
+                title: message.body,
+                body: message.title,
+                url: message.url,
+                about: { list: env },
+              }),
+            ])
           : notifyEnv(to, message, origin));
       })
     );

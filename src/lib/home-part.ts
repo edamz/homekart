@@ -22,6 +22,8 @@ export interface PartAnswer {
   total: number;
   /** The day, in the Maldives. */
   on: string;
+  /** The moment. Missing for answers from before this was kept. */
+  at?: string;
 }
 
 export interface SentPart {

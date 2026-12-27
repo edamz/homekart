@@ -145,6 +145,37 @@ export async function readMyParts(me: Person, today: string, people: Person[]): 
   );
 }
 
+/** What others say they sent, while whoever holds the money hasn't marked it received. */
+export async function readPartsToReceive(
+  me: Person,
+  today: string,
+  people: Person[]
+): Promise<Array<{ id: EnvKey; name: string; month: string; amount: number; at: string }>> {
+  if (findHolder(people.filter(inHome))?.id !== me.id) return [];
+  const current = today.slice(0, 7);
+  const sent = (await readSent()).filter(
+    ({ month, value }) =>
+      month >= current &&
+      month >= homeBudgetStart() &&
+      Object.values(value).some((other) => other.answer?.kind === 'sent')
+  );
+  const found = await Promise.all(
+    sent.map(async ({ month, value }) => {
+      const plan = await readPlan(month, people);
+      return people.flatMap(({ id, name }) => {
+        const answer = value[id]?.answer;
+        if (answer?.kind !== 'sent') return [];
+        const received = plan.shares.find((share) => share.id === id)?.paid === true;
+        const moved = plan.carry?.moves.find((move) => move.id === id)?.done === true;
+        const amount = partOwed(value[id].part, received, moved);
+        const at = answer.at ?? new Date(`${answer.on}T00:00:00+05:00`).toISOString();
+        return amount > 0 ? [{ id, name, month, amount, at }] : [];
+      });
+    })
+  );
+  return found.flat();
+}
+
 /** They sent the money, or have seen that there is none to send. */
 export async function answerPart(
   me: Person,
@@ -166,7 +197,12 @@ export async function answerPart(
       const last = sent[me.id];
       if (last?.at !== at) return 'Your part has changed. Open it again.';
       isNew = !last.answer;
-      const answer = last.answer ?? { kind, total: mine.owed, on: today };
+      const answer = last.answer ?? {
+        kind,
+        total: mine.owed,
+        on: today,
+        at: new Date().toISOString(),
+      };
       return { ...sent, [me.id]: { ...last, answer } };
     }
   );

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/access';
 import { claimValue, getMonthTotal } from '@/lib/budget';
 import { sendHomeSummary } from '@/lib/home-notices';
-import { activeLists, findBudget, readPeople, type Person } from '@/lib/people';
+import { saveToInbox } from '@/lib/inbox-store';
+import { activeLists, findBudget, peopleOf, readPeople, type Person } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { notifyEnv } from '@/lib/push';
 import { getMaldivesDateKey } from '@/lib/supabase';
@@ -43,15 +44,15 @@ async function sendSummary(
         ? ` Same as ${monthName(before)}.`
         : ` ${Math.abs(diff).toLocaleString('en-US')} ${diff < 0 ? 'less' : 'more'} than ${monthName(before)}.`;
   const budget = findBudget(envKey, people);
-  await notifyEnv(
-    envKey,
-    {
-      title: `${budget ? `${budget.name}, ` : ''}${monthName(month)}: ${current.total.toLocaleString('en-US')} spent`,
-      body: `${current.count} ${current.count === 1 ? 'entry' : 'entries'}.${comparison}`,
-      url: `/?list=${envKey}&tab=export&month=${month}`,
-    },
-    origin
-  );
+  const message = {
+    title: `${budget ? `${budget.name}, ` : ''}${monthName(month)}: ${current.total.toLocaleString('en-US')} spent`,
+    body: `${current.count} ${current.count === 1 ? 'entry' : 'entries'}.${comparison}`,
+    url: `/?list=${envKey}&tab=export&month=${month}`,
+  };
+  await Promise.all([
+    notifyEnv(envKey, message, origin),
+    saveToInbox(peopleOf(envKey, people), { ...message, kind: 'month', about: { list: envKey } }),
+  ]);
 }
 
 /**

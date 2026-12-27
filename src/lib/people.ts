@@ -112,6 +112,13 @@ export function canOpen(person: Person, envKey: EnvKey, people: Person[]): boole
   return people.find((other) => other.id === envKey)?.sharedWith.includes(person.id) ?? false;
 }
 
+/** Whose a list is: its owner, or everyone in a separate budget. */
+export function peopleOf(envKey: EnvKey, people: Person[]): EnvKey[] {
+  const budget = findBudget(envKey, people);
+  if (!budget) return [envKey];
+  return budget.removed ? [] : [budget.owner.id, ...budget.sharedWith];
+}
+
 export function findBudget(
   envKey: EnvKey,
   people: Person[]

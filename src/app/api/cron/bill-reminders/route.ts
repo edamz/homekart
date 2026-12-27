@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/access';
 import { remindAboutBills } from '@/lib/bill-reminders';
 import { remindAboutCollection, remindAboutNewMonth } from '@/lib/home-notices';
+import { clearOldNotes } from '@/lib/inbox-store';
 import { readPeople } from '@/lib/people';
 import { getMaldivesDateKey } from '@/lib/supabase';
 
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
         remindAboutBills(today, people, req.nextUrl.origin),
         remindAboutCollection(today, people, req.nextUrl.origin),
         remindAboutNewMonth(today, people, req.nextUrl.origin),
+        clearOldNotes(),
       ]);
       const failed = results.find((result) => result.status === 'rejected');
       if (failed) throw failed.reason;

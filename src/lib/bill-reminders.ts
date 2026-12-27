@@ -47,6 +47,14 @@ async function unpaidBills(months: string[]): Promise<DueBill[]> {
   return found.flat();
 }
 
+/** Every bill from this month and the last that is overdue, or due by tomorrow. */
+export async function billsToPay(today: string): Promise<DueBill[]> {
+  const month = today.slice(0, 7);
+  const tomorrow = shiftDay(today, 1);
+  const months = [...new Set([monthBefore(month), month, tomorrow.slice(0, 7)])];
+  return (await unpaidBills(months)).filter(({ due }) => due <= tomorrow);
+}
+
 function nameAndAmount({ bill }: DueBill): string {
   return bill.amount === null ? bill.name : `${bill.name} ${bill.amount.toLocaleString('en-US')}`;
 }
