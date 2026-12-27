@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Pencil, Plus, X } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
 import { fieldClass } from '@/components/SignIn';
+import SharePills from '@/components/SharePills';
 import TripForm from '@/components/TripForm';
 import type { Look } from '@/lib/budget-look';
 import { DOTS, THEMES } from '@/lib/themes';
@@ -78,6 +79,8 @@ export default function ListPicker({
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [people, setPeople] = useState<Array<{ id: string; name: string }>>([]);
+  const [sharedWith, setSharedWith] = useState<Record<string, string[]>>({});
   const [removed, setRemoved] = useState<Array<{ id: string; name: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,11 +88,20 @@ export default function ListPicker({
   const loadRemoved = useCallback(async () => {
     try {
       const res = await apiFetch('/api/people', { cache: 'no-store' });
-      if (res.ok) setRemoved((await res.json()).removed_budgets ?? []);
+      if (!res.ok) return;
+      const json = await res.json();
+      setRemoved(json.removed_budgets ?? []);
+      setSharedWith(json.shared_with ?? {});
+      setPeople(
+        json.people.filter(
+          (person: { id: string; active?: boolean }) =>
+            person.id !== me.id && person.active !== false
+        )
+      );
     } catch {
-      // Only the "Bring Back" buttons need this.
+      // Only sharing and the "Bring Back" buttons need this.
     }
-  }, [apiFetch]);
+  }, [apiFetch, me.id]);
 
   useEffect(() => {
     loadRemoved();
@@ -114,6 +126,14 @@ export default function ListPicker({
       await onChanged(result.id);
       if (!result.id) await loadRemoved();
     }
+    setBusy(false);
+  };
+
+  const share = async (list: string, id: string, on: boolean) => {
+    setBusy(true);
+    const result = await postPeople(apiFetch, { action: 'share', list, id, on });
+    setError(result.error ?? null);
+    if (!result.error) await loadRemoved();
     setBusy(false);
   };
 
@@ -190,6 +210,20 @@ export default function ListPicker({
                     onChange={(e) => setName(e.target.value)}
                     className={fieldClass}
                   />
+                  {people.length > 0 && !confirmRemove && (
+                    <div>
+                      <span className="block text-xs font-bold text-ui-700">Share With</span>
+                      <p className="mb-1.5 text-[11px] text-ui-500">
+                        They can see and change this budget only, not your list.
+                      </p>
+                      <SharePills
+                        people={people}
+                        sharedWith={sharedWith[list.id] ?? []}
+                        disabled={busy}
+                        onShare={(id, on) => share(list.id, id, on)}
+                      />
+                    </div>
+                  )}
                   {confirmRemove && (
                     <p className="text-xs text-ui-700">
                       Remove {list.name}? Its entries are kept, and you can bring it back from

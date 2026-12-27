@@ -3178,6 +3178,8 @@ entryGroups.map((group) => (
           themeTargets={themeTargets}
           openBudget={shownTrip?.id ?? (inSeparate ? envKey : null)}
           onSelectAppTheme={selectAppTheme}
+          trip={shownTrip ?? null}
+          onSendTrip={trips.send}
           part={myPart.latest && formatMonthLabel(myPart.latest.month).split(' ')[0]}
           onOpenPart={() => {
             setShowSettingsModal(false);

@@ -7,6 +7,8 @@ import BackupSection from '@/components/BackupSection';
 import ThemePicker, { type ThemeTarget } from '@/components/ThemePicker';
 import type { ReportThemeKey } from '@/lib/report-themes';
 import type { AppTheme, EnvKey, Me, OpenList } from '@/lib/people-types';
+import type { TripWithItems } from '@/lib/trip-types';
+import type { SendTrip } from '@/lib/use-trips';
 
 interface PushSetting {
   supported: boolean;
@@ -60,6 +62,9 @@ interface SettingsModalProps {
   themeTargets: ThemeTarget[];
   openBudget: string | null;
   onSelectAppTheme: (budget: string | null, theme: AppTheme | null) => void;
+  /** The short-term budget that is open, or null. */
+  trip: TripWithItems | null;
+  onSendTrip: SendTrip;
   /** The month they were last sent their own part of the home budget for. */
   part: string | null;
   onOpenPart: () => void;
@@ -109,6 +114,8 @@ export default function SettingsModal({
   themeTargets,
   openBudget,
   onSelectAppTheme,
+  trip,
+  onSendTrip,
   part,
   onOpenPart,
   onOpenPeople,
@@ -171,6 +178,8 @@ export default function SettingsModal({
               envKey={envKey}
               onSwitchEnv={onSwitchEnv}
               apiFetch={apiFetch}
+              trip={trip}
+              onSendTrip={onSendTrip}
               part={part}
               onOpenPart={onOpenPart}
               onOpenPeople={onOpenPeople}
