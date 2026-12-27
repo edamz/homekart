@@ -1,4 +1,5 @@
 import type { StoredItem } from '@/lib/bought';
+import { capitalizeItems } from '@/lib/item-name';
 import { inHome } from '@/lib/home-rules';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
@@ -245,7 +246,7 @@ export async function addShoppingItems(
   /** Who is adding, to tell them when someone else buys it. */
   by: EnvKey
 ): Promise<{ added: string[]; list: ShoppingListRow } | { error: string; status: number }> {
-  const texts = rawTexts.map((text) => text.trim().slice(0, 80)).filter(Boolean);
+  const texts = rawTexts.map((text) => capitalizeItems(text.trim().slice(0, 80))).filter(Boolean);
   if (texts.length === 0) return { error: 'Nothing to add.', status: 400 };
 
   const { lists, items } = await readShopping(envKey, home);

@@ -222,7 +222,7 @@ export function homeReport({
     title: HOME_BUDGET,
     period,
     spent,
-    spentNote: estimate > 0 ? `of ${figure(estimate)} estimated` : undefined,
+    spentNote: estimate > 0 ? `of ${figure(estimate)}` : undefined,
     side: sideFor(estimate, spent),
     parts: [
       { label: 'Groceries', amount: bought.total ?? 0, kind: 'bar' },
@@ -258,7 +258,7 @@ export function homeYearReport(
     title: HOME_BUDGET,
     period: year,
     spent,
-    spentNote: estimate > 0 ? `of ${figure(estimate)} estimated` : undefined,
+    spentNote: estimate > 0 ? `of ${figure(estimate)}` : undefined,
     side: sideFor(estimate, spent),
     parts: [
       { label: 'Groceries', amount: round(spent - billsTotal), kind: 'bar' },

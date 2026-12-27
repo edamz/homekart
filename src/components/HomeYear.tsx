@@ -6,7 +6,7 @@ import type { YearData } from '@/lib/people-types';
 const round = (value: number) => Math.round(value * 100) / 100;
 const sum = (values: number[]) => round(values.reduce((total, value) => total + value, 0));
 
-/** Each month's estimate beside what was spent, for admins and managers. */
+/** Each month's budget beside what was spent, for admins and managers. */
 export default function HomeYear({
   year,
   refreshCount,
@@ -60,7 +60,7 @@ export default function HomeYear({
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-0.5 h-3 bg-ui-900" />
-              Estimate
+              Budget
             </span>
           </span>
         )}

@@ -32,6 +32,7 @@ import {
   type LucideIcon,
   ReceiptText,
 } from 'lucide-react';
+import { capitalizeItems } from '@/lib/item-name';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '@/lib/saved-entries';
@@ -1075,7 +1076,7 @@ export default function HomeKartApp() {
     const parsed = parseSmartLine(cleaned);
     if (!parsed) return null;
     return {
-      items: parsed.items,
+      items: capitalizeItems(parsed.items),
       amount: parsed.amount,
       dateLabel: entryDate ? formatEntryDate(entryDate) : null,
     };
@@ -1195,7 +1196,7 @@ export default function HomeKartApp() {
       id: crypto.randomUUID(),
       env_key: envKey,
       month_key: entryMonth,
-      items: parsed.items,
+      items: capitalizeItems(parsed.items),
       amount: parsed.amount,
       entry_date: entryDate,
     };
@@ -1303,6 +1304,8 @@ export default function HomeKartApp() {
     if (!editItems.trim() || isNaN(num)) return;
     const original = [...entries, ...allEntries].find((entry) => entry.id === id);
     if (!original) return;
+    const typed = editItems.trim();
+    const items = typed === original.items ? typed : capitalizeItems(typed);
     // A new date in another month moves the entry there.
     const isRedated = editDate && editDate !== original.entry_date;
     const entryMonth = isRedated ? editDate.slice(0, 7) : original.month_key;
@@ -1313,7 +1316,7 @@ export default function HomeKartApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id,
-          items: editItems.trim(),
+          items,
           amount: num,
           entry_date: editDate || null,
           ...(isRedated ? { month_key: entryMonth } : {}),
@@ -1325,7 +1328,7 @@ export default function HomeKartApp() {
             item.id === id
               ? {
                   ...item,
-                  items: editItems.trim(),
+                  items,
                   amount: num,
                   entry_date: editDate || null,
                   month_key: entryMonth,

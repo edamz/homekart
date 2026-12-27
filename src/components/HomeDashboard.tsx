@@ -238,7 +238,69 @@ export default function HomeDashboard({
         : undefined,
     },
   ];
-  const budget = data?.estimate ?? money.contributed;
+  const keyFigures = (
+    <div role="group" aria-label="Key figures" className="grid grid-cols-3 gap-2">
+      {kpis.map((kpi) => (
+        <Kpi key={kpi.label} {...kpi} />
+      ))}
+    </div>
+  );
+  const personCards = (
+    <ul className="space-y-2">
+      {(people ?? []).map((person) => {
+        const canOpen = lists.some((list) => list.id === person.id);
+        const card = (
+          <>
+            <span className="flex items-center gap-2">
+              <span className={`shrink-0 w-2.5 h-2.5 rounded-full ${DOTS[person.color]}`} />
+              <span className="flex-1 min-w-0 truncate text-sm font-bold text-ui-900">
+                {person.name}
+                {!person.active && <span className="font-normal text-ui-500"> (turned off)</span>}
+              </span>
+              <span className="text-lg font-extrabold text-ui-900 tabular-nums">
+                {person.total.toLocaleString()}
+              </span>
+              {canOpen && <ChevronRight className="shrink-0 w-4 h-4 text-ui-400" />}
+            </span>
+            {person.budget > 0 ? (
+              <BudgetLine
+                monthKey={monthKey}
+                total={person.total}
+                budget={person.budget}
+                bar={DOTS[person.color]}
+              />
+            ) : (
+              <span className="mt-1 block text-[11px] text-ui-500">
+                {isPlanned && person.total > 0
+                  ? 'From the bills and other money'
+                  : 'No grocery budget this month'}
+              </span>
+            )}
+          </>
+        );
+        const cardClass = 'block w-full text-left';
+        return (
+          <li
+            key={person.id}
+            className="bg-ui-0 rounded-xl border border-ui-200 px-4 py-3 shadow-sm"
+          >
+            {canOpen ? (
+              <button
+                type="button"
+                aria-label={`Open ${person.name}'s list`}
+                onClick={() => onOpen(person.id)}
+                className={cardClass}
+              >
+                {card}
+              </button>
+            ) : (
+              <div className={cardClass}>{card}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <main className="flex-1 px-3 pt-3 space-y-3">
@@ -248,51 +310,45 @@ export default function HomeDashboard({
         </p>
       )}
       {!people && !error && <p className="py-8 text-center text-xs text-ui-500">Loading...</p>}
-      {people && (
+      {data && people && (
         <>
-          <section
-            aria-label="Home total"
-            className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
-          >
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-sm font-bold text-ui-700">Spent in {monthLabel}</h2>
-              <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
-                {total.toLocaleString()}
-              </span>
-            </div>
-            {budget > 0 && (
-              <BudgetLine monthKey={monthKey} total={total} budget={budget} bar="bg-emerald-500" />
-            )}
-          </section>
-
-          <div role="group" aria-label="Key figures" className="grid grid-cols-3 gap-2">
-            {kpis.map((kpi) => (
-              <Kpi key={kpi.label} {...kpi} />
-            ))}
-          </div>
-
-          <div className="space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
-          {data?.starts && (
-            <section
-              aria-label="Home budget"
-              className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
-            >
-              <h2 className="text-sm font-bold text-ui-700">
-                The home budget starts in {formatMonth(data.starts)}
-              </h2>
-              <p className="mt-0.5 text-xs text-ui-500">
-                Contributions and budgets from before then are not counted.
-              </p>
-              <button
-                type="button"
-                onClick={() => data.starts && onOpenMonth(data.starts)}
-                className="mt-2 w-full py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+          {data.starts ? (
+            <>
+              <section
+                aria-label="Home total"
+                className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
               >
-                Open {formatMonth(data.starts).split(' ')[0]}
-              </button>
-            </section>
-          )}
-          {data && !data.starts && (
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-sm font-bold text-ui-700">Spent in {monthLabel}</h2>
+                  <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
+                    {total.toLocaleString()}
+                  </span>
+                </div>
+              </section>
+              {keyFigures}
+              <div className="space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
+                <section
+                  aria-label="Home budget"
+                  className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
+                >
+                  <h2 className="text-sm font-bold text-ui-700">
+                    The home budget starts in {formatMonth(data.starts)}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-ui-500">
+                    Contributions and budgets from before then are not counted.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => data.starts && onOpenMonth(data.starts)}
+                    className="mt-2 w-full py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                  >
+                    Open {formatMonth(data.starts).split(' ')[0]}
+                  </button>
+                </section>
+                {personCards}
+              </div>
+            </>
+          ) : (
             <HomeCollection
               key={monthKey}
               people={people}
@@ -302,6 +358,10 @@ export default function HomeDashboard({
               gives={data.gives}
               money={money}
               billsTotal={bills.total}
+              billsPaid={bills.paid}
+              spent={total}
+              monthKey={monthKey}
+              keyFigures={keyFigures}
               holder={people.find((person) => person.id === data.holder) ?? null}
               month={monthLabel.split(' ')[0]}
               carriedFrom={
@@ -314,66 +374,10 @@ export default function HomeDashboard({
               canEdit={canEdit}
               busy={busy}
               onChange={change}
-            />
+            >
+              {personCards}
+            </HomeCollection>
           )}
-
-          <ul className="space-y-2 pc:only:col-span-2">
-            {people.map((person) => {
-              const canOpen = lists.some((list) => list.id === person.id);
-              const card = (
-                <>
-                  <span className="flex items-center gap-2">
-                    <span className={`shrink-0 w-2.5 h-2.5 rounded-full ${DOTS[person.color]}`} />
-                    <span className="flex-1 min-w-0 truncate text-sm font-bold text-ui-900">
-                      {person.name}
-                      {!person.active && (
-                        <span className="font-normal text-ui-500"> (turned off)</span>
-                      )}
-                    </span>
-                    <span className="text-lg font-extrabold text-ui-900 tabular-nums">
-                      {person.total.toLocaleString()}
-                    </span>
-                    {canOpen && <ChevronRight className="shrink-0 w-4 h-4 text-ui-400" />}
-                  </span>
-                  {person.budget > 0 ? (
-                    <BudgetLine
-                      monthKey={monthKey}
-                      total={person.total}
-                      budget={person.budget}
-                      bar={DOTS[person.color]}
-                    />
-                  ) : (
-                    <span className="mt-1 block text-[11px] text-ui-500">
-                      {isPlanned && person.total > 0
-                        ? 'From the bills and other money'
-                        : 'No grocery budget this month'}
-                    </span>
-                  )}
-                </>
-              );
-              const cardClass = 'block w-full text-left';
-              return (
-                <li
-                  key={person.id}
-                  className="bg-ui-0 rounded-xl border border-ui-200 px-4 py-3 shadow-sm"
-                >
-                  {canOpen ? (
-                    <button
-                      type="button"
-                      aria-label={`Open ${person.name}'s list`}
-                      onClick={() => onOpen(person.id)}
-                      className={cardClass}
-                    >
-                      {card}
-                    </button>
-                  ) : (
-                    <div className={cardClass}>{card}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          </div>
 
           {renderBills && (
             // Leaves room for the header, which stays at the top.
