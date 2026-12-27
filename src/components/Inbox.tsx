@@ -31,9 +31,10 @@ function timeText(at: string, today: string, dayOnly: boolean): string {
   const date = new Date(at);
   if (dayOnly && getMaldivesDateKey(date) === today) return 'Today';
   return getMaldivesDateKey(date) === today
-    ? date.toLocaleTimeString('en-US', {
-        hour: 'numeric',
+    ? date.toLocaleTimeString('en-GB', {
+        hour: '2-digit',
         minute: '2-digit',
+        hourCycle: 'h23',
         timeZone: 'Indian/Maldives',
       })
     : date.toLocaleDateString('en-GB', {
