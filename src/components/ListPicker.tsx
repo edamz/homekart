@@ -18,6 +18,8 @@ export function listLabel(list: OpenList): string {
 }
 
 interface ListPickerProps {
+  /** Where the button that opens this ends, so it opens right under it. */
+  top: number;
   me: Me;
   lists: OpenList[];
   trips: Trips;
@@ -53,6 +55,7 @@ const smallButton =
 
 /** Choosing a list, and making and changing separate budgets. */
 export default function ListPicker({
+  top,
   me,
   lists,
   trips,
@@ -144,11 +147,18 @@ export default function ListPicker({
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/60 flex items-start justify-center px-3 pb-3 pc:justify-start"
+      style={{ paddingTop: top + 8 }}
+      onClick={(e) => {
+        // Not while typing a new budget, which a stray tap would lose.
+        if (e.target === e.currentTarget && !form) onClose();
+      }}
+    >
       <div
         role="dialog"
         aria-label="Lists"
-        className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto"
+        className="bg-ui-0 w-full max-w-md max-h-full rounded-2xl p-4 shadow-2xl space-y-3 overflow-y-auto"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-ui-900">Open a List</h2>

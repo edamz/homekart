@@ -287,7 +287,8 @@ export default function HomeKartApp() {
   const [savedLook, setSavedLook] = useState<Look | null>(null);
   const [showPeople, setShowPeople] = useState(false);
   /** The lists, or straight to the form for a short-term budget. */
-  const [showLists, setShowLists] = useState(false);
+  /** How far down the list menu opens, which is just under the name, or null while closed. */
+  const [listsTop, setListsTop] = useState<number | null>(null);
   /** The short-term budget that was opened. */
   const [shortOpen, setShortOpen] = useState<string | null>(null);
   const [showChangeCode, setShowChangeCode] = useState(false);
@@ -2137,7 +2138,7 @@ export default function HomeKartApp() {
     <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-ui-50 pb-24 shadow-xl pc:max-w-none pc:grid pc:grid-cols-[20rem_minmax(0,1fr)] pc:items-start pc:pb-0 pc:shadow-none">
       {/* Across the top on a phone, down the side on a PC. */}
       <header
-        className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 pc:h-screen pc:overflow-y-auto pc:px-5 pc:pt-5 pc:pb-20`}
+        className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 pc:h-screen pc:overflow-y-auto pc:pt-5 pc:pb-20`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -2145,7 +2146,12 @@ export default function HomeKartApp() {
             {lists.length > 1 || hasPicker ? (
               <button
                 type="button"
-                onClick={() => (hasPicker ? setShowLists(true) : handleSwitchEnv(nextList.id))}
+                aria-haspopup={hasPicker ? 'dialog' : undefined}
+                onClick={(e) =>
+                  hasPicker
+                    ? setListsTop(e.currentTarget.getBoundingClientRect().bottom)
+                    : handleSwitchEnv(nextList.id)
+                }
                 className={`inline-flex min-w-0 items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${ui.pill}`}
                 title={`Switch list (${lists.map((list) => list.name).join(' / ')})`}
               >
@@ -3257,8 +3263,9 @@ entryGroups.map((group) => (
         />
       )}
 
-      {showLists && me && (
+      {listsTop !== null && me && (
         <ListPicker
+          top={listsTop}
           me={me}
           lists={lists}
           trips={trips}
@@ -3268,24 +3275,24 @@ entryGroups.map((group) => (
           openShort={shownTrip?.id ?? null}
           today={getMaldivesDateKey()}
           onOpenShort={(id) => {
-            setShowLists(false);
+            setListsTop(null);
             setShortOpen(id);
             setTab('short');
           }}
           onOpen={(id) => {
-            setShowLists(false);
+            setListsTop(null);
             if (shownTrip) setTab('log');
             handleSwitchEnv(id);
           }}
           onChanged={async (openId) => {
             await checkAccess(envKey, true);
             if (openId) {
-              setShowLists(false);
+              setListsTop(null);
               if (shownTrip) setTab('log');
               applyEnvSwitch(openId);
             }
           }}
-          onClose={() => setShowLists(false)}
+          onClose={() => setListsTop(null)}
         />
       )}
 
