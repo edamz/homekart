@@ -5,6 +5,7 @@ import { Check, Plus, X } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
 import HomeSettle from '@/components/HomeSettle';
 import type { HomeMoney } from '@/lib/home-money';
+import { budgetPacing } from '@/lib/pacing';
 import type { Carry, EnvKey, HomeShare, LastMonth, PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
 
@@ -33,13 +34,17 @@ export interface HomeCollectionProps {
   people: Array<{ id: EnvKey; name: string; color: PersonColor; active: boolean }>;
   /** Names of the people in the app who are kept out of the home budget. */
   separate: string[];
-  /** What the month is expected to cost, once that is entered. */
+  /** The home budget for the month, once that is entered. */
   estimate: number | null;
   shares: HomeShare[];
   /** What each person keeps for groceries. */
   gives: Record<EnvKey, number>;
   money: HomeMoney;
   billsTotal: number;
+  billsPaid: number;
+  /** Everything spent this month, bills included. */
+  spent: number;
+  monthKey: string;
   /** Who the money for bills is sent to. */
   holder: { id: EnvKey; name: string } | null;
   /** The month shown, such as January. */
@@ -55,9 +60,13 @@ export interface HomeCollectionProps {
   canEdit: boolean;
   busy: boolean;
   onChange: ChangePlan;
+  /** Shown under the budget, across the page. */
+  keyFigures: React.ReactNode;
+  /** Shown last, or on a PC beside the contributions. */
+  children: React.ReactNode;
 }
 
-/** The month's budget: what it should cost, who contributes, and what is there for bills. */
+/** The month's budget: how much of it is spent, who contributes, and what is there for bills. */
 export default function HomeCollection(props: HomeCollectionProps) {
   const { estimate, money, carriedFrom, canEdit, busy, onChange } = props;
   /** What is typed in each open form and not saved yet. */
@@ -81,29 +90,35 @@ export default function HomeCollection(props: HomeCollectionProps) {
   };
 
   return (
-    <div className="space-y-3">
-      <HomeSettle {...props} />
-      <Estimate {...props} {...draftProps} />
-      <Contributions {...props} {...draftProps} />
-      {canEdit && (
-        <button
-          type="button"
-          disabled={busy || isSaved || isEmpty}
-          onClick={saveAll}
-          className={`w-full h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.99] ${
-            isEmpty
-              ? 'bg-ui-200 text-ui-500'
-              : isSaved
-                ? doneClass
-                : 'bg-emerald-600 text-white shadow-sm disabled:opacity-50'
-          }`}
-        >
-          {isSaved && !isEmpty && <Check className="w-4 h-4" />}
-          {isSaved && !isEmpty ? 'Budget Saved' : 'Save Budget'}
-        </button>
-      )}
-      <Pot {...props} />
-    </div>
+    <>
+      <Budget {...props} {...draftProps} />
+      {props.keyFigures}
+      <div className="space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
+        <div className="space-y-3">
+          <HomeSettle {...props} />
+          <Contributions {...props} {...draftProps} />
+          {canEdit && (
+            <button
+              type="button"
+              disabled={busy || isSaved || isEmpty}
+              onClick={saveAll}
+              className={`w-full h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.99] ${
+                isEmpty
+                  ? 'bg-ui-200 text-ui-500'
+                  : isSaved
+                    ? doneClass
+                    : 'bg-emerald-600 text-white shadow-sm disabled:opacity-50'
+              }`}
+            >
+              {isSaved && !isEmpty && <Check className="w-4 h-4" />}
+              {isSaved && !isEmpty ? 'Budget Saved' : 'Save Budget'}
+            </button>
+          )}
+          <Pot {...props} />
+        </div>
+        {props.children}
+      </div>
+    </>
   );
 }
 
@@ -138,9 +153,13 @@ function AmountField({
 
 const toText = (amount: number | null) => (amount ? String(amount) : '');
 
-function Estimate({
+/** The month's budget with what is spent and left of it. */
+function Budget({
   estimate,
   money,
+  spent,
+  billsPaid,
+  monthKey,
   month,
   carriedFrom,
   canEdit,
@@ -153,6 +172,25 @@ function Estimate({
   const total = estimate ?? money.contributed;
   const isEmpty = total === 0;
   const others = Math.max(0, round(total - money.groceries));
+  const left = round(total - spent);
+  const pacing = budgetPacing(monthKey, total, left);
+  const spentOther = round(money.spentFromPot + billsPaid);
+  const parts = [
+    {
+      label: 'Groceries',
+      amount: money.groceries,
+      spent: round(spent - spentOther),
+      dot: 'bg-emerald-500',
+      track: 'bg-emerald-200 dark:bg-emerald-900',
+    },
+    {
+      label: 'Bills and Other',
+      amount: others,
+      spent: spentOther,
+      dot: 'bg-violet-500',
+      track: 'bg-violet-200 dark:bg-violet-900',
+    },
+  ];
   const isOpen = canEdit && (editing || isEmpty);
   const save = async () => {
     const saved = await onChange({ action: 'estimate', amount: value });
@@ -162,10 +200,10 @@ function Estimate({
   useEffect(() => onDraft('estimate', isOpen && (editing || value) ? save : null));
 
   return (
-    <section aria-label="Estimated Budget" className={`p-4 ${cardClass}`}>
+    <section aria-label="Home Budget" className={`p-4 ${cardClass}`}>
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold text-ui-700">
-          {isEmpty ? `Set Up ${month}` : 'Estimated Budget'}
+          {isEmpty ? `Set Up ${month}` : 'Home Budget'}
         </h2>
         {!isEmpty && (
           <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
@@ -174,21 +212,50 @@ function Estimate({
         )}
       </div>
       {isEmpty ? (
-        <p className="text-xs text-ui-500">Nothing is set yet.</p>
+        <p className="text-xs text-ui-500">
+          Nothing is set yet.
+          {spent > 0 && ` ${spent.toLocaleString()} is spent so far.`}
+        </p>
       ) : (
         <>
-          <div className="mt-1.5 flex gap-0.5 h-2 rounded-full bg-ui-100 overflow-hidden">
-            <div
-              className="bg-emerald-500"
-              style={{ width: `${Math.min(100, (money.groceries / total) * 100)}%` }}
-            />
-            <div className="bg-violet-500" style={{ width: `${(others / total) * 100}%` }} />
+          <div className="mt-0.5 flex items-baseline justify-between gap-2 text-xs text-ui-600 tabular-nums">
+            <span>
+              Spent{' '}
+              <strong className="text-lg font-extrabold text-ui-900">
+                {spent.toLocaleString()}
+              </strong>
+            </span>
+            <span>
+              {left < 0 ? 'Over' : 'Left'}{' '}
+              <strong
+                className={`text-lg font-extrabold ${
+                  left < 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
+                {Math.abs(left).toLocaleString()}
+              </strong>
+            </span>
+          </div>
+          <div className="mt-1.5 flex gap-0.5 h-2.5 rounded-full overflow-hidden">
+            {parts
+              .filter((part) => part.amount > 0)
+              .map((part) => (
+                <div
+                  key={part.label}
+                  className={part.track}
+                  style={{ width: `${Math.min(100, (part.amount / total) * 100)}%` }}
+                >
+                  <div
+                    className={`h-full ${part.spent > part.amount ? 'bg-rose-500' : part.dot}`}
+                    style={{ width: `${Math.min(100, (part.spent / part.amount) * 100)}%` }}
+                  />
+                </div>
+              ))}
           </div>
           <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-ui-600 tabular-nums">
-            {[
-              { label: 'Groceries', amount: money.groceries, dot: 'bg-emerald-500' },
-              { label: 'Bills and Other', amount: others, dot: 'bg-violet-500' },
-            ].map(({ label, amount, dot }) => (
+            {parts.map(({ label, amount, dot }) => (
               <span key={label} className="flex items-center gap-1.5">
                 <span className={`w-2 h-2 rounded-full ${dot}`} />
                 {label} <strong className="text-ui-900">{amount.toLocaleString()}</strong>
@@ -211,15 +278,10 @@ function Estimate({
             save();
           }}
         >
-          <AmountField
-            label="Estimated Budget"
-            value={value}
-            onChange={setValue}
-            autoFocus={editing}
-          />
+          <AmountField label="Home Budget" value={value} onChange={setValue} autoFocus={editing} />
           <div className="flex gap-2">
             <button type="submit" disabled={busy || (isEmpty && !value)} className={saveButton}>
-              Save Estimate
+              Save Amount
             </button>
             {!isEmpty && (
               <button type="button" onClick={() => setEditing(false)} className={smallButton}>
@@ -229,19 +291,22 @@ function Estimate({
           </div>
         </form>
       ) : (
-        canEdit && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setValue(toText(total));
-              setEditing(true);
-            }}
-            className="mt-1.5 -mb-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-          >
-            {estimate === null ? 'Set Estimate' : 'Change Estimate'}
-          </button>
-        )
+        <div className="mt-1.5 -mb-1 flex items-baseline justify-between gap-2 text-xs">
+          {canEdit && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setValue(toText(total));
+                setEditing(true);
+              }}
+              className="py-1 font-semibold text-emerald-700 dark:text-emerald-300"
+            >
+              {estimate === null ? 'Set Budget' : 'Change Budget'}
+            </button>
+          )}
+          {!isEmpty && pacing && <span className="ml-auto text-ui-500">{pacing}</span>}
+        </div>
       )}
     </section>
   );

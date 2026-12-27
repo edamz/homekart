@@ -73,7 +73,7 @@ function describe(key: string, value: unknown, names: Record<string, string>): s
     const spending = Object.entries(gives).map(
       ([id, amount]) => `${names[id] ?? 'Someone removed'} ${money(amount)}`
     );
-    const expected = estimate === undefined ? '' : `Estimated budget: ${money(estimate)}. `;
+    const expected = estimate === undefined ? '' : `Home budget: ${money(estimate)}. `;
     return `${expected}Collected: ${paying.join('; ') || 'nothing'}. Budgets: ${spending.join('; ') || 'none'}${
       carry ? `. ${carry.from} settled, ${SETTLED[carry.how]}: ${money(carry.left)}` : ''
     }`;
