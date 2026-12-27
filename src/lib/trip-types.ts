@@ -17,7 +17,7 @@ export type TripType = (typeof TRIP_TYPES)[number];
 /** Written out in full because Tailwind only finds complete class names. */
 export const TRIP_TYPE_INFO: Record<TripType, { label: string; dot: string }> = {
   travel: { label: 'Travel', dot: 'bg-sky-500' },
-  room: { label: 'Room Rent', dot: 'bg-violet-500' },
+  room: { label: 'Accommodation', dot: 'bg-violet-500' },
   food: { label: 'Food', dot: 'bg-emerald-500' },
   gifts: { label: 'Gifts', dot: 'bg-pink-500' },
   shopping: { label: 'Shopping', dot: 'bg-amber-500' },
