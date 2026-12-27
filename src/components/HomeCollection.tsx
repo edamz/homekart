@@ -62,13 +62,17 @@ export interface HomeCollectionProps {
   onChange: ChangePlan;
   /** Shown under the budget, across the page. */
   keyFigures: React.ReactNode;
-  /** Shown last, or on a PC beside the contributions. */
+  /** The PC layout, with what there is to do side by side. */
+  wide: boolean;
+  /** The bills, for those allowed to see them. */
+  bills: React.ReactNode;
+  /** What each person has spent. */
   children: React.ReactNode;
 }
 
 /** The month's budget: how much of it is spent, who contributes, and what is there for bills. */
 export default function HomeCollection(props: HomeCollectionProps) {
-  const { estimate, money, carriedFrom, canEdit, busy, onChange } = props;
+  const { estimate, money, carriedFrom, canEdit, busy, onChange, wide, bills, children } = props;
   /** What is typed in each open form and not saved yet. */
   const drafts = useRef<Partial<Record<DraftKey, SaveDraft>>>({});
   const [unsaved, setUnsaved] = useState<Partial<Record<DraftKey, boolean>>>({});
@@ -89,35 +93,56 @@ export default function HomeCollection(props: HomeCollectionProps) {
     if (!hasDrafts) await onChange({ action: 'estimate', amount: estimate ?? 0 });
   };
 
+  const contributions = (
+    <>
+      <HomeSettle {...props} />
+      <Contributions {...props} {...draftProps} />
+      {canEdit && (
+        <button
+          type="button"
+          disabled={busy || isSaved || isEmpty}
+          onClick={saveAll}
+          className={`w-full h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.99] ${
+            isEmpty
+              ? 'bg-ui-200 text-ui-500'
+              : isSaved
+                ? doneClass
+                : 'bg-emerald-600 text-white shadow-sm disabled:opacity-50'
+          }`}
+        >
+          {isSaved && !isEmpty && <Check className="w-4 h-4" />}
+          {isSaved && !isEmpty ? 'Budget Saved' : 'Save Budget'}
+        </button>
+      )}
+    </>
+  );
+
+  if (wide) {
+    return (
+      <>
+        <div className="grid grid-cols-2 items-start gap-3">
+          <div className="space-y-3">
+            <Budget {...props} {...draftProps} />
+            {contributions}
+          </div>
+          <div className="space-y-3">
+            {props.keyFigures}
+            {bills}
+            <Pot {...props} />
+          </div>
+        </div>
+        {children}
+      </>
+    );
+  }
   return (
     <>
       <Budget {...props} {...draftProps} />
       {props.keyFigures}
-      <div className="space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
-        <div className="space-y-3">
-          <HomeSettle {...props} />
-          <Contributions {...props} {...draftProps} />
-          {canEdit && (
-            <button
-              type="button"
-              disabled={busy || isSaved || isEmpty}
-              onClick={saveAll}
-              className={`w-full h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.99] ${
-                isEmpty
-                  ? 'bg-ui-200 text-ui-500'
-                  : isSaved
-                    ? doneClass
-                    : 'bg-emerald-600 text-white shadow-sm disabled:opacity-50'
-              }`}
-            >
-              {isSaved && !isEmpty && <Check className="w-4 h-4" />}
-              {isSaved && !isEmpty ? 'Budget Saved' : 'Save Budget'}
-            </button>
-          )}
-          <Pot {...props} />
-        </div>
-        {props.children}
-      </div>
+      {contributions}
+      <Pot {...props} />
+      {children}
+      {bills}
     </>
   );
 }

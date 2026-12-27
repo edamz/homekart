@@ -2241,7 +2241,7 @@ export default function HomeKartApp() {
         </nav>
       </header>
 
-      <div className="flex flex-1 flex-col pc:w-full pc:max-w-5xl pc:mx-auto pc:px-4 pc:pt-3 pc:pb-10">
+      <div className="flex flex-1 flex-col pc:w-full pc:max-w-6xl pc:mx-auto pc:px-4 pc:pt-3 pc:pb-10">
       {errorBanner && (
         <div
           role="alert"
