@@ -1,3 +1,5 @@
+import type { PartStates } from '@/lib/home-part';
+
 /**
  * Which list. 'mine' is Adam's and 'spouse' Amee's. Anyone added later, and each
  * separate budget, gets a random id.
@@ -172,6 +174,8 @@ export interface HomeData {
   carry: Carry | null;
   last_month: LastMonth | null;
   bills: { total: number; paid: number; overdue: number };
+  /** Whether each person was sent their part. Left out in practice mode, which sends nothing. */
+  parts?: PartStates;
 }
 
 /** A bill paid from the home budget. */

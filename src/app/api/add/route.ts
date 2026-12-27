@@ -2,6 +2,7 @@ import { capitalizeItems } from '@/lib/item-name';
 import { after, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
 import { notifyEnv, notifyHomeEntries } from '@/lib/push';
+import { databaseProblem } from '@/lib/problems';
 import { resolveShortcut } from '@/lib/shortcut-auth';
 import {
   getMaldivesDateKey,
@@ -54,7 +55,7 @@ async function saveEntry(
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return databaseProblem(error, 'add the entry');
   }
 
   // Amee's list never sent these, so it stays quiet.

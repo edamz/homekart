@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Fingerprint, KeyRound, LogOut, Users } from 'lucide-react';
+import { Fingerprint, KeyRound, LogOut, Users, Wallet } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
 import { addPasskey, canUsePasskey, removePasskeys } from '@/lib/passkey';
 import { DOTS } from '@/lib/themes';
@@ -14,6 +14,8 @@ interface AccountSectionProps {
   envKey: EnvKey;
   onSwitchEnv: (next: EnvKey) => void;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
+  part: string | null;
+  onOpenPart: () => void;
   onOpenPeople: () => void;
   onChangeCode: () => void;
   onSignOut: () => void;
@@ -29,6 +31,8 @@ export default function AccountSection({
   envKey,
   onSwitchEnv,
   apiFetch,
+  part,
+  onOpenPart,
   onOpenPeople,
   onChangeCode,
   onSignOut,
@@ -101,6 +105,12 @@ export default function AccountSection({
         <span className={`w-2.5 h-2.5 rounded-full ${DOTS[me.color]}`} />
         <span className="text-sm font-bold text-ui-900">Signed in as {me.name}</span>
       </div>
+      {part && (
+        <button type="button" onClick={onOpenPart} className={`w-full ${buttonClass}`}>
+          <Wallet className="w-3.5 h-3.5" />
+          My Part for {part}
+        </button>
+      )}
       {me.home_list && (
         <p className="text-[11px] text-ui-500">
           Everyone in the home budget can see new entries in your list. Separate budgets stay private.

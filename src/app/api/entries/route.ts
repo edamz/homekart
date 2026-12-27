@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
 import { capitalizeItems } from '@/lib/item-name';
 import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesDateKey, getMaldivesMonthKey } from '@/lib/supabase';
+import { databaseProblem } from '@/lib/problems';
 import { notifyHomeEntries } from '@/lib/push';
 import { getPerson, requireApp, requireList, findEntryEnv } from '@/lib/access';
 import type { EnvKey } from '@/lib/people-types';
@@ -135,7 +136,7 @@ export async function POST(req: NextRequest) {
       .select('id, env_key, month_key, items, amount, entry_date, deleted_at, created_at');
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return databaseProblem(error, 'add the entries');
     }
 
     checkBudgetAfter(req, envKey);
@@ -199,7 +200,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return databaseProblem(error, 'add the entry');
   }
 
   checkBudgetAfter(req, envKey);
@@ -221,7 +222,7 @@ export async function PATCH(req: NextRequest) {
 
   const target = await findEntryEnv(id);
   if (target.error) {
-    return NextResponse.json({ error: target.error }, { status: 500 });
+    return databaseProblem(target.error, 'find the entry');
   }
   if (!target.envKey) {
     return NextResponse.json({ error: 'Entry not found.' }, { status: 404 });
@@ -238,7 +239,7 @@ export async function PATCH(req: NextRequest) {
       .single();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return databaseProblem(error, 'bring the entry back');
     }
 
     checkBudgetAfter(req, target.envKey);
@@ -270,7 +271,7 @@ export async function PATCH(req: NextRequest) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return databaseProblem(error, 'save the change');
   }
 
   checkBudgetAfter(req, target.envKey);
@@ -299,7 +300,7 @@ export async function DELETE(req: NextRequest) {
       .not('deleted_at', 'is', null);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return databaseProblem(error, 'empty the Recycle Bin');
     }
 
     return NextResponse.json({ ok: true });
@@ -311,7 +312,7 @@ export async function DELETE(req: NextRequest) {
 
   const target = await findEntryEnv(id);
   if (target.error) {
-    return NextResponse.json({ error: target.error }, { status: 500 });
+    return databaseProblem(target.error, 'find the entry');
   }
   // Already gone, e.g. removed from another device.
   if (!target.envKey) return NextResponse.json({ ok: true });
@@ -325,7 +326,7 @@ export async function DELETE(req: NextRequest) {
       .eq('id', id);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return databaseProblem(error, 'delete the entry');
     }
 
     return NextResponse.json({ ok: true });
@@ -337,7 +338,7 @@ export async function DELETE(req: NextRequest) {
     .eq('id', id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return databaseProblem(error, 'delete the entry');
   }
 
   return NextResponse.json({ ok: true });

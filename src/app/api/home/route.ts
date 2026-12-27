@@ -6,6 +6,7 @@ import { readLastMonth } from '@/lib/home-month';
 import { changePlan, readPlan } from '@/lib/home-plan';
 import { homeChange, homeData, inHome, settleHow } from '@/lib/home-rules';
 import { homeBudgetStart } from '@/lib/month-store';
+import { readPartStates, sendParts } from '@/lib/parts';
 import { canSeeHome } from '@/lib/people-types';
 import {
   fetchAllRows,
@@ -80,7 +81,8 @@ export async function GET(req: NextRequest) {
     const separate = everyone
       .filter((person) => person.active && !inHome(person))
       .map((person) => person.name);
-    return NextResponse.json({ ...data, separate });
+    const parts = data.starts ? {} : await readPartStates(monthKey, plan, everyone);
+    return NextResponse.json({ ...data, separate, parts });
   } catch (err) {
     console.error('Loading Home failed', err);
     return NextResponse.json({ error: 'Could not load Home.' }, { status: 500 });
@@ -101,6 +103,12 @@ export async function POST(req: NextRequest) {
     if (!me.canRecord) return fail('You can look at Home but not change it.', 403);
     if (body.month < homeBudgetStart()) return fail('The home budget had not started yet.');
     const people = await getPeople(req);
+    if (body.action === 'send_parts') {
+      const result = await sendParts(body.month, me, people, req.nextUrl.origin);
+      if (typeof result === 'string') return fail(result);
+      after(result);
+      return NextResponse.json({ ok: true });
+    }
     const last = settleHow(body)
       ? await readLastMonth(body.month, getMaldivesMonthKey(), people)
       : null;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/access';
 import { remindAboutBills } from '@/lib/bill-reminders';
-import { remindAboutCollection } from '@/lib/home-notices';
+import { remindAboutCollection, remindAboutNewMonth } from '@/lib/home-notices';
 import { readPeople } from '@/lib/people';
 import { getMaldivesDateKey } from '@/lib/supabase';
 
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 const MORNING_HOUR = 8;
 
 /**
- * Bills due or overdue, and shares still to collect.
+ * Bills due or overdue, shares still to collect, and a new month's budget to check.
  * Called by Vercel every day at 9am Maldives time (see vercel.json). It returns
  * no data and sends at most once a day, so it is safe without a secret, but
  * CRON_SECRET is checked when set.
@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
       const results = await Promise.allSettled([
         remindAboutBills(today, people, req.nextUrl.origin),
         remindAboutCollection(today, people, req.nextUrl.origin),
+        remindAboutNewMonth(today, people, req.nextUrl.origin),
       ]);
       const failed = results.find((result) => result.status === 'rejected');
       if (failed) throw failed.reason;

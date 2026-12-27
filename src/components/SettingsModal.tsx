@@ -60,6 +60,9 @@ interface SettingsModalProps {
   themeTargets: ThemeTarget[];
   openBudget: string | null;
   onSelectAppTheme: (budget: string | null, theme: AppTheme | null) => void;
+  /** The month they were last sent their own part of the home budget for. */
+  part: string | null;
+  onOpenPart: () => void;
   onOpenPeople: () => void;
   /** For admins, to try the home budget with made-up figures. */
   onPractice: () => void;
@@ -106,6 +109,8 @@ export default function SettingsModal({
   themeTargets,
   openBudget,
   onSelectAppTheme,
+  part,
+  onOpenPart,
   onOpenPeople,
   onPractice,
   onChangeCode,
@@ -166,6 +171,8 @@ export default function SettingsModal({
               envKey={envKey}
               onSwitchEnv={onSwitchEnv}
               apiFetch={apiFetch}
+              part={part}
+              onOpenPart={onOpenPart}
               onOpenPeople={onOpenPeople}
               onChangeCode={onChangeCode}
               onSignOut={onSignOut}

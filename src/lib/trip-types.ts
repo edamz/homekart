@@ -1,4 +1,5 @@
 import type { EnvKey, PersonColor } from '@/lib/people-types';
+import { settleTrip } from '@/lib/trip-settle';
 import { round, sideFor, sum, type Report } from '@/lib/report';
 
 /** What short-term spending can go on, in the order it is shown. */
@@ -24,6 +25,15 @@ export const TRIP_TYPE_INFO: Record<TripType, { label: string; dot: string }> = 
   misc: { label: 'Misc', dot: 'bg-slate-500' },
 };
 
+export const TRIP_SPLITS = ['none', 'person', 'family'] as const;
+export type TripSplit = (typeof TRIP_SPLITS)[number];
+
+/** What the app counts in. */
+export const HOME_CURRENCY = 'MVR';
+
+/** What an amount in other money is at home. */
+export const convert = (amount: number, rate: number) => round(amount * rate);
+
 /**
  * A budget for a trip or an event. It runs from when it is started until it is
  * ended, across months and years, and is never part of a monthly budget.
@@ -42,6 +52,11 @@ export interface Trip {
   owner: EnvKey;
   /** Who can see it and add to it, the owner included. */
   members: EnvKey[];
+  /** How the cost is shared, or 'none' when it isn't. */
+  split: TripSplit;
+  /** Money used there, and how much one of it is at home. */
+  currency: string | null;
+  rate: number | null;
 }
 
 export interface TripItem {
@@ -53,10 +68,24 @@ export interface TripItem {
   /** Who paid. */
   by: EnvKey;
   added: string;
+  /** Who shares it, when that isn't everyone. */
+  for?: EnvKey[];
+  /** What was really paid, when it was in other money. `amount` is what that is at home. */
+  foreign?: { currency: string; amount: number; rate: number };
+}
+
+/** Money sent between people to settle up. */
+export interface TripPayment {
+  id: string;
+  from: EnvKey;
+  to: EnvKey;
+  amount: number;
+  added: string;
 }
 
 export interface TripWithItems extends Trip {
   items: TripItem[];
+  payments: TripPayment[];
   /** Whether the person asking may change, end or delete it. */
   can_manage: boolean;
 }
@@ -132,6 +161,8 @@ export function tripReport(
   const { spent, types, months, people: paid } = sumTrip(trip.items);
   const most = Math.max(1, ...types.map(({ amount }) => amount));
   const budget = trip.budget ?? 0;
+  const transfers =
+    trip.split === 'none' || trip.members.length < 2 ? [] : settleTrip(trip, people).transfers;
   return {
     title: trip.name,
     period: trip.end
@@ -170,6 +201,17 @@ export function tripReport(
                   amount,
                 };
               }),
+            },
+          ]
+        : []),
+      ...(transfers.length > 0
+        ? [
+            {
+              title: 'Settle Up',
+              rows: transfers.map(({ from, to, amount }) => ({
+                label: `${from.name} to ${to.name}`,
+                amount,
+              })),
             },
           ]
         : []),

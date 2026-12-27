@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Plus, X } from 'lucide-react';
+import { Check, Plus, Send, X } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
 import HomeSettle from '@/components/HomeSettle';
+import type { PartStates } from '@/lib/home-part';
 import type { HomeMoney } from '@/lib/home-money';
 import { budgetPacing } from '@/lib/pacing';
 import type { Carry, EnvKey, HomeShare, LastMonth, PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
+import { formatTripDate } from '@/lib/trip-types';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const smallButton =
@@ -60,6 +62,8 @@ export interface HomeCollectionProps {
   canEdit: boolean;
   busy: boolean;
   onChange: ChangePlan;
+  /** Whether each person was sent their part, or null where nothing is ever sent. */
+  parts: PartStates | null;
   /** Shown under the budget, across the page. */
   keyFigures: React.ReactNode;
   /** The PC layout, with what there is to do side by side. */
@@ -114,6 +118,7 @@ export default function HomeCollection(props: HomeCollectionProps) {
           {isSaved && !isEmpty ? 'Budget Saved' : 'Save Budget'}
         </button>
       )}
+      {canEdit && !isEmpty && <SendParts {...props} isSaved={isSaved} />}
     </>
   );
 
@@ -144,6 +149,46 @@ export default function HomeCollection(props: HomeCollectionProps) {
       {children}
       {bills}
     </>
+  );
+}
+
+/** Tells each person what they contribute, keep and send. */
+function SendParts({
+  people,
+  parts,
+  busy,
+  onChange,
+  isSaved,
+}: HomeCollectionProps & { isSaved: boolean }) {
+  const all = Object.entries(parts ?? {});
+  if (all.length === 0) return null;
+  const waiting = all.filter(([, { state }]) => state !== 'sent');
+  const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? '';
+  const isFirst = all.every(([, { state }]) => state === 'new');
+  const isDone = isSaved && waiting.length === 0;
+  return (
+    <div>
+      <button
+        type="button"
+        disabled={busy || !isSaved || isDone}
+        onClick={() => onChange({ action: 'send_parts' })}
+        className={`w-full h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.99] ${
+          isDone
+            ? doneClass
+            : 'border border-emerald-600 bg-ui-0 text-emerald-700 dark:text-emerald-300 disabled:opacity-50'
+        }`}
+      >
+        {isDone ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+        {isDone
+          ? 'Everyone Has Their Part'
+          : isFirst || !isSaved
+            ? 'Send Everyone Their Part'
+            : `Send Changes to ${waiting.map(([id]) => nameOf(id)).join(' and ')}`}
+      </button>
+      <p className="mt-1 text-center text-[11px] text-ui-500">
+        {isSaved ? 'Each person sees only their own part.' : 'Save the budget first, then send it.'}
+      </p>
+    </div>
   );
 }
 
@@ -352,6 +397,7 @@ function Contributions({
   busy,
   onChange,
   onDraft,
+  parts,
 }: HomeCollectionProps & DraftProps) {
   /** Who is being changed or added, by id, 'pick' to choose who, or 'new' for someone not in the app. */
   const [form, setForm] = useState<string | null>(null);
@@ -537,6 +583,7 @@ function Contributions({
           const sends = round(row.amount - row.keep + row.extra);
           const isSet = row.amount > 0 || row.keep > 0 || row.extra !== 0;
           const isHolder = row.id === holder?.id;
+          const answer = parts?.[row.id]?.answer;
           const pill = (
             <span
               className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
@@ -577,6 +624,13 @@ function Contributions({
                       </span>
                     </span>
                   ))}
+                </span>
+              )}
+              {answer?.kind === 'sent' && !row.paid && (
+                <span className="mt-1 block text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  {row.name} sent {answer.total.toLocaleString()} on{' '}
+                  {formatTripDate(answer.on, false)}
+                  {answer.total !== sends && ', with the month before settled'}
                 </span>
               )}
               {row.extra !== 0 && (

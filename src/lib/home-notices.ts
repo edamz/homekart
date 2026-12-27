@@ -2,6 +2,7 @@ import { inHome, monthAfter, settledWith } from '@/lib/home-rules';
 import { claimValue } from '@/lib/budget';
 import { findHolder } from '@/lib/home-money';
 import { readMonthResult } from '@/lib/home-month';
+import { readPlan } from '@/lib/home-plan';
 import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import { canSeeHome } from '@/lib/people-types';
@@ -10,6 +11,9 @@ import { notifyPeople } from '@/lib/push';
 /** A few days for everyone to pay, then a few more to catch up if a run is missed. */
 const REMIND_FROM_DAY = 5;
 const REMIND_UNTIL_DAY = 9;
+
+/** The days before a month ends when its next budget should be checked. */
+const NEW_MONTH_DAYS = 5;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const money = (amount: number) => amount.toLocaleString('en-US');
@@ -80,6 +84,38 @@ export async function remindAboutCollection(
       title: `${money(total)} still to come for ${monthName(month)}`,
       body: `Not marked received: ${waiting.map(({ name, amount }) => `${name} ${money(amount)}`).join(', ')}`,
       url: `/?tab=home&view=budget&month=${month}`,
+    },
+    origin
+  );
+}
+
+/**
+ * Tells the manager near the end of a month that the next one will be copied
+ * from it, once, unless they have saved it already.
+ */
+export async function remindAboutNewMonth(
+  today: string,
+  people: Person[],
+  origin: string
+): Promise<void> {
+  const next = monthAfter(today.slice(0, 7));
+  const daysLeft = (Date.parse(`${next}-01`) - Date.parse(today)) / 86400000;
+  if (daysLeft > NEW_MONTH_DAYS || next < homeBudgetStart()) return;
+  const holder = findHolder(people.filter(inHome));
+  if (!holder) return;
+  const plan = await readPlan(next, people);
+  if (plan.from === next) return;
+  if (!(await claimValue('home:month_reminder', next, (sent) => sent !== next))) return;
+
+  const total = plan.estimate ?? round(plan.shares.reduce((sum, { amount }) => sum + amount, 0));
+  await notifyPeople(
+    [holder.id],
+    {
+      title: `Check ${monthName(next)}'s budget`,
+      body: plan.from
+        ? `It will be the same as ${monthName(plan.from)}${total > 0 ? `, ${money(total)}` : ''}, unless you change it. Save it, then send everyone their part.`
+        : 'It is not set yet. Tap to set it up, then send everyone their part.',
+      url: `/?tab=home&view=budget&month=${next}`,
     },
     origin
   );

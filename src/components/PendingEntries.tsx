@@ -2,13 +2,12 @@
 
 import React from 'react';
 import { CloudOff, X } from 'lucide-react';
-import type { PendingEntry } from '@/lib/use-pending-entries';
 
 export default function PendingEntries({
   entries,
   onDiscard,
 }: {
-  entries: PendingEntry[];
+  entries: Array<{ id: string; items: string; amount: number; error?: string }>;
   onDiscard: (id: string) => void;
 }) {
   if (entries.length === 0) return null;
@@ -23,7 +22,9 @@ export default function PendingEntries({
           <li key={entry.id} className="flex items-center justify-between gap-2 pt-1.5">
             <span className="min-w-0 break-words">
               {entry.items} · <strong>{entry.amount.toLocaleString()}</strong>
-              {entry.error && <span className="block text-rose-700 dark:text-rose-300">{entry.error}</span>}
+              {entry.error && (
+                <span className="block text-rose-700 dark:text-rose-300">{entry.error}</span>
+              )}
             </span>
             <button
               type="button"

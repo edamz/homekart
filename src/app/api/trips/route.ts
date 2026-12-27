@@ -3,18 +3,22 @@ import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
 import type { Person } from '@/lib/people';
 import { COLORS } from '@/lib/people-types';
-import { TRIP_TYPES, type Trip, type TripItem } from '@/lib/trip-types';
+import { convert, TRIP_SPLITS, TRIP_TYPES, type Trip, type TripItem } from '@/lib/trip-types';
 import {
   addItem,
+  addPayment,
   addTrip,
   canUseTrips,
   isDay,
   isId,
   readAmount,
+  readCurrency,
+  readForeign,
   readItem,
   readTrip,
   readTrips,
   removeItem,
+  removePayment,
   removeTrip,
   replaceItem,
   replaceTrip,
@@ -50,7 +54,12 @@ export async function GET(req: NextRequest) {
     );
     return NextResponse.json({
       trips: trips
-        .map(({ trip, items }) => ({ ...trip, items, can_manage: canManage(trip, me) }))
+        .map(({ trip, items, payments }) => ({
+          ...trip,
+          items,
+          payments,
+          can_manage: canManage(trip, me),
+        }))
         .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name)),
       people: people
         .map(({ id, name, color, active, ...person }) => ({
@@ -73,7 +82,7 @@ function readDetails(
   owner: string,
   people: Person[],
   before: string[]
-): Pick<Trip, 'name' | 'budget' | 'start' | 'members'> | string {
+): Pick<Trip, 'name' | 'budget' | 'start' | 'members' | 'split' | 'currency' | 'rate'> | string {
   const name = String(body.name ?? '')
     .trim()
     .replace(/\s+/g, ' ')
@@ -93,25 +102,52 @@ function readDetails(
           (before.includes(person.id) || (person.active && canUseTrips(person))))
     )
     .map((person) => person.id);
-  return { name: capitalizeItems(name), budget, start: body.start, members };
+  const split = TRIP_SPLITS.find((option) => option === body.split) ?? 'none';
+  const money = body.currency ? readCurrency(body.currency, body.rate) : null;
+  if (body.currency && !money) return `Enter how much 1 ${body.currency} is.`;
+  return {
+    name: capitalizeItems(name),
+    budget,
+    start: body.start,
+    members,
+    split,
+    currency: money?.currency ?? null,
+    rate: money?.rate ?? null,
+  };
 }
 
 /** What was bought, or what is wrong with it. */
 function readSpending(
   body: Record<string, unknown>,
   trip: Trip
-): (Pick<TripItem, 'items' | 'amount' | 'type' | 'date'> & { by?: string }) | string {
+): (Omit<TripItem, 'id' | 'by' | 'added'> & { by?: string }) | string {
   const items = String(body.items ?? '')
     .trim()
     .replace(/\s+/g, ' ')
     .slice(0, 200);
-  const amount = readAmount(body.amount);
+  const foreign = body.currency
+    ? readForeign({ currency: body.currency, amount: body.amount, rate: body.rate })
+    : null;
+  const amount = foreign ? convert(foreign.amount, foreign.rate) : readAmount(body.amount);
+  if (body.currency && !foreign) return `Enter an amount in ${body.currency}.`;
   if (!items || amount === null) return 'Enter what it was and the amount, such as Taxi 150.';
   const type = TRIP_TYPES.find((option) => option === body.type);
   if (!type) return 'Choose what it was for.';
   if (!isDay(body.date)) return 'Choose the day.';
   const by = trip.members.find((id) => id === body.by);
-  return { items: capitalizeItems(items), amount, type, date: body.date, by };
+  const asked: unknown[] = Array.isArray(body.for) ? body.for : [];
+  const sharing = trip.members.filter((id) => asked.includes(id));
+  if (Array.isArray(body.for) && sharing.length === 0) return 'Choose who shares it.';
+  return {
+    items: capitalizeItems(items),
+    amount,
+    type,
+    date: body.date,
+    by,
+    // Left out of what is stored when undefined, so everyone shares it.
+    for: sharing.length > 0 && sharing.length < trip.members.length ? sharing : undefined,
+    foreign: foreign ?? undefined,
+  };
 }
 
 /** Starts, changes, ends and deletes a short-term budget, and records what is spent on it. */
@@ -170,6 +206,26 @@ export async function POST(req: NextRequest) {
     if (body.action === 'remove_item') {
       if (!isId(body.item_id)) return fail('Nothing to change.');
       await removeItem(trip.id, body.item_id);
+      return done();
+    }
+
+    if (body.action === 'pay') {
+      if (!isId(body.payment_id)) return fail('Nothing to change.');
+      const amount = readAmount(body.amount);
+      // Someone taken out of it since can still be paid back.
+      const known = (id: unknown): id is string =>
+        trip.members.some((other) => other === id) || people.some((person) => person.id === id);
+      if (amount === null || !known(body.from) || !known(body.to) || body.from === body.to) {
+        return fail('That has changed. Check it again.');
+      }
+      const { from, to } = body;
+      const added = new Date().toISOString();
+      await addPayment(trip.id, { id: body.payment_id, from, to, amount, added });
+      return done();
+    }
+    if (body.action === 'unpay') {
+      if (!isId(body.payment_id)) return fail('Nothing to change.');
+      await removePayment(trip.id, body.payment_id);
       return done();
     }
 
