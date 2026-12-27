@@ -1,0 +1,176 @@
+import type { EnvKey, PersonColor } from '@/lib/people-types';
+import { round, sideFor, sum, type Report } from '@/lib/report';
+
+/** What short-term spending can go on, in the order it is shown. */
+export const TRIP_TYPES = [
+  'travel',
+  'room',
+  'food',
+  'gifts',
+  'shopping',
+  'medical',
+  'misc',
+] as const;
+export type TripType = (typeof TRIP_TYPES)[number];
+
+/** Written out in full because Tailwind only finds complete class names. */
+export const TRIP_TYPE_INFO: Record<TripType, { label: string; dot: string }> = {
+  travel: { label: 'Travel', dot: 'bg-sky-500' },
+  room: { label: 'Room Rent', dot: 'bg-violet-500' },
+  food: { label: 'Food', dot: 'bg-emerald-500' },
+  gifts: { label: 'Gifts', dot: 'bg-pink-500' },
+  shopping: { label: 'Shopping', dot: 'bg-amber-500' },
+  medical: { label: 'Medical', dot: 'bg-red-500' },
+  misc: { label: 'Misc', dot: 'bg-slate-500' },
+};
+
+/**
+ * A budget for a trip or an event. It runs from when it is started until it is
+ * ended, across months and years, and is never part of a monthly budget.
+ */
+export interface Trip {
+  id: string;
+  name: string;
+  /** Null when no amount was set. */
+  budget: number | null;
+  start: string;
+  /** Null while it is running. */
+  end: string | null;
+  /** Who started it. */
+  owner: EnvKey;
+  /** Who can see it and add to it, the owner included. */
+  members: EnvKey[];
+}
+
+export interface TripItem {
+  id: string;
+  items: string;
+  amount: number;
+  type: TripType;
+  date: string;
+  /** Who paid. */
+  by: EnvKey;
+  added: string;
+}
+
+export interface TripWithItems extends Trip {
+  items: TripItem[];
+  /** Whether the person asking may change, end or delete it. */
+  can_manage: boolean;
+}
+
+export interface TripPerson {
+  id: EnvKey;
+  name: string;
+  color: PersonColor;
+  /** Whether an admin lets them use short-term budgets. */
+  allowed: boolean;
+}
+
+export interface TripsData {
+  trips: TripWithItems[];
+  people: TripPerson[];
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How many days it covers, counting the first and the last. */
+export function daysBetween(start: string, end: string): number {
+  return Math.round((Date.parse(end) - Date.parse(start)) / DAY_MS) + 1;
+}
+
+export function formatTripDate(iso: string, withYear = true): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  })
+    .format(new Date(`${iso}T00:00:00Z`))
+    .replace('Sept', 'Sep');
+}
+
+/** "28 Dec 2026 – 8 Jan 2027", or "14 Nov – 19 Nov 2026" within a year. */
+export function formatTripDates(start: string, end: string): string {
+  if (start === end) return formatTripDate(start);
+  return `${formatTripDate(start, start.slice(0, 4) !== end.slice(0, 4))} – ${formatTripDate(end)}`;
+}
+
+/** Adds up amounts under a name, such as each month's. */
+function totals<K extends string>(items: TripItem[], keyOf: (item: TripItem) => K): Map<K, number> {
+  const found = new Map<K, number>();
+  for (const item of items) {
+    const key = keyOf(item);
+    found.set(key, round((found.get(key) ?? 0) + item.amount));
+  }
+  return found;
+}
+
+/** What it came to, by what it went on, by month and by who paid. */
+export function sumTrip(items: TripItem[]) {
+  const types = totals(items, (item) => item.type);
+  return {
+    spent: sum(items.map((item) => item.amount)),
+    types: TRIP_TYPES.map((type) => ({ type, amount: types.get(type) ?? 0 })).filter(
+      ({ amount }) => amount > 0
+    ),
+    months: [...totals(items, (item) => item.date.slice(0, 7))].sort(([a], [b]) =>
+      a.localeCompare(b)
+    ),
+    people: [...totals(items, (item) => item.by)].sort(([, a], [, b]) => b - a),
+  };
+}
+
+/** The trip as a picture to keep or send. */
+export function tripReport(
+  trip: TripWithItems,
+  people: TripPerson[],
+  formatMonth: (monthKey: string) => string
+): Report {
+  const { spent, types, months, people: paid } = sumTrip(trip.items);
+  const most = Math.max(1, ...types.map(({ amount }) => amount));
+  const budget = trip.budget ?? 0;
+  return {
+    title: trip.name,
+    period: trip.end
+      ? formatTripDates(trip.start, trip.end)
+      : `${formatTripDate(trip.start)} – Now`,
+    spent,
+    side: sideFor(budget, spent),
+    parts: budget > 0 ? [{ amount: spent, kind: 'bar' }] : undefined,
+    of: budget,
+    sections: [
+      {
+        title: 'Where It Went',
+        rows: types.map(({ type, amount }) => ({
+          label: TRIP_TYPE_INFO[type].label,
+          amount,
+          bar: amount / most,
+        })),
+      },
+      ...(months.length > 1
+        ? [
+            {
+              title: 'By Month',
+              rows: months.map(([month, amount]) => ({ label: formatMonth(month), amount })),
+            },
+          ]
+        : []),
+      ...(trip.members.length > 1
+        ? [
+            {
+              title: 'Who Paid',
+              rows: paid.map(([id, amount]) => {
+                const person = people.find((other) => other.id === id);
+                return {
+                  label: person?.name ?? 'Someone Removed',
+                  color: person?.color ?? null,
+                  amount,
+                };
+              }),
+            },
+          ]
+        : []),
+    ],
+  };
+}

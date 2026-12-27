@@ -4,8 +4,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Pencil, Plus, X } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
 import { fieldClass } from '@/components/SignIn';
+import TripForm from '@/components/TripForm';
 import { DOTS } from '@/lib/themes';
 import type { EnvKey, Me, OpenList } from '@/lib/people-types';
+import { formatTripDate } from '@/lib/trip-types';
+import { useTrips } from '@/lib/use-trips';
 
 /** A budget someone else shared says whose it is. */
 export function listLabel(list: OpenList): string {
@@ -17,11 +20,28 @@ interface ListPickerProps {
   lists: OpenList[];
   envKey: EnvKey;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
+  /** Opens straight on the form for a short-term budget. */
+  startShort: boolean;
+  /** Today's date in the Maldives. */
+  today: string;
   onOpen: (id: EnvKey) => void;
+  onOpenShort: (id: string) => void;
   /** Reloads the lists, then opens the one named, if any. */
   onChanged: (openId?: EnvKey) => Promise<void>;
   onClose: () => void;
 }
+
+/** What the form for a new budget needs to match the rest of this window. */
+const FORM_LOOK = {
+  btnPrimary: 'bg-emerald-600 text-white',
+  btnIcon: '',
+  focusBorder: 'focus:border-emerald-600',
+  activeText: '',
+};
+const BUDGET_TYPES = [
+  ['monthly', 'Monthly'],
+  ['short', 'Short Term'],
+] as const;
 
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
@@ -32,11 +52,17 @@ export default function ListPicker({
   lists,
   envKey,
   apiFetch,
+  startShort,
+  today,
   onOpen,
+  onOpenShort,
   onChanged,
   onClose,
 }: ListPickerProps) {
-  const [form, setForm] = useState<'new' | EnvKey | null>(null);
+  const [form, setForm] = useState<'new' | EnvKey | null>(startShort ? 'new' : null);
+  const [type, setType] = useState<'monthly' | 'short'>(startShort ? 'short' : 'monthly');
+  const trips = useTrips(me.short_budgets, 0, apiFetch);
+  const running = (trips.data?.trips ?? []).filter((trip) => !trip.end);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -202,6 +228,28 @@ export default function ListPicker({
           ))}
         </ul>
 
+        {running.length > 0 && (
+          <section aria-label="Short-Term Budgets">
+            <h3 className="px-1 pb-1 text-xs font-bold text-ui-600">Short Term</h3>
+            <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100">
+              {running.map((trip) => (
+                <li key={trip.id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenShort(trip.id)}
+                    className="w-full flex items-center justify-between gap-2.5 px-3 py-3 text-left"
+                  >
+                    <span className="truncate text-sm font-semibold text-ui-900">{trip.name}</span>
+                    <span className="shrink-0 text-[11px] text-ui-500">
+                      Since {formatTripDate(trip.start)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {me.can_record &&
           removed.map((budget) => (
             <div key={budget.id} className="flex items-center justify-between gap-2 px-3">
@@ -220,8 +268,52 @@ export default function ListPicker({
 
         {me.can_create_budgets &&
           (form === 'new' ? (
+            <div className="space-y-3 rounded-xl border border-ui-200 p-3">
+              {me.short_budgets && (
+                <div
+                  role="group"
+                  aria-label="Type of Budget"
+                  className="grid grid-cols-2 gap-1 rounded-xl bg-ui-100 p-1"
+                >
+                  {BUDGET_TYPES.map(([option, label]) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={type === option}
+                      onClick={() => setType(option)}
+                      className={`py-1.5 rounded-lg text-xs font-semibold ${
+                        type === option ? 'bg-emerald-600 text-white' : 'text-ui-600'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {type === 'short' ? (
+                <>
+                  <p className="text-xs text-ui-500">
+                    For a trip or an event. Not part of any monthly budget. It runs across months
+                    until you end it.
+                  </p>
+                  {trips.data ? (
+                    <TripForm
+                      trip={null}
+                      people={trips.data.people}
+                      myId={me.id}
+                      today={today}
+                      ui={FORM_LOOK}
+                      onSend={trips.send}
+                      onDone={(id) => id && onOpenShort(id)}
+                      onCancel={null}
+                    />
+                  ) : (
+                    <p className="text-xs text-ui-500">{trips.error ?? 'Loading...'}</p>
+                  )}
+                </>
+              ) : (
             <form
-              className="space-y-3 rounded-xl border border-ui-200 p-3"
+              className="space-y-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 change({ action: 'create_budget', name, amount });
@@ -266,6 +358,8 @@ export default function ListPicker({
                 {busy ? 'Creating...' : 'Create Budget'}
               </button>
             </form>
+              )}
+            </div>
           ) : (
             <button
               type="button"
@@ -273,7 +367,7 @@ export default function ListPicker({
               className="w-full py-2.5 px-3 rounded-xl border border-ui-300 text-sm font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              New Separate Budget
+              New Budget
               <span className="rounded bg-ui-200 px-1.5 py-0.5 text-[10px] font-bold text-ui-600">
                 BETA
               </span>

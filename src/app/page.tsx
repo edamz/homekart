@@ -47,6 +47,7 @@ import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
 import HomeYear from '@/components/HomeYear';
 import SeparateBudget from '@/components/SeparateBudget';
+import ShortTerm from '@/components/ShortTerm';
 import PeopleModal from '@/components/PeopleModal';
 import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
 import { budgetPacing } from '@/lib/pacing';
@@ -78,7 +79,7 @@ interface Entry {
 }
 
 type Tab = 'home' | 'log' | 'shop' | 'trends' | 'export';
-type HomeView = 'budget' | 'bills' | 'list';
+type HomeView = 'budget' | 'bills' | 'list' | 'short';
 /** What supports the entries and the budget, shown smaller beside them. */
 const SERVICE_TABS: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
   { id: 'shop', label: 'To Buy', Icon: ShoppingBasket },
@@ -89,6 +90,7 @@ const HOME_VIEW_NAMES: Record<HomeView, string> = {
   budget: 'Overview',
   bills: 'Bill Pay',
   list: 'Everyone’s List',
+  short: 'Short Term',
 };
 const HOME_LIST_SEEN_KEY = 'homekart_home_list_seen';
 type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'signin' | 'choose_code' | 'ready';
@@ -280,7 +282,10 @@ export default function HomeKartApp() {
   const [lists, setLists] = useState<OpenList[]>(HOUSEHOLD_LISTS);
   const [savedTheme, setSavedTheme] = useState<AppTheme | null>(null);
   const [showPeople, setShowPeople] = useState(false);
-  const [showLists, setShowLists] = useState(false);
+  /** The lists, or straight to the form for a short-term budget. */
+  const [showLists, setShowLists] = useState<boolean | 'short'>(false);
+  /** The short-term budget that was opened. */
+  const [shortOpen, setShortOpen] = useState<string | null>(null);
   const [showChangeCode, setShowChangeCode] = useState(false);
   const [isMineShared, setIsMineShared] = useState<boolean>(false);
   const [access, setAccess] = useState<Access>('checking');
@@ -1722,17 +1727,19 @@ export default function HomeKartApp() {
   const seesHome = me !== null && canSeeHome(me.role) && !inSeparate;
   const seesBills = me !== null && me.bills !== 'none' && !inSeparate;
   const seesList = me?.home_list === true && !inSeparate;
+  const seesShort = me?.short_budgets === true && !inSeparate;
   const homeViews: HomeView[] = [
     ...(seesHome ? (['budget'] as const) : seesBills ? (['bills'] as const) : []),
     ...(seesList ? (['list'] as const) : []),
+    ...(seesShort ? (['short'] as const) : []),
   ];
   const shownView = homeViews.find((view) => view === homeView) ?? homeViews[0];
   // Someone allowed only the bills gets a tab with just those.
-  const onlyBills = seesBills && !seesHome && !seesList;
+  const onlyBills = seesBills && !seesHome && !seesList && !seesShort;
   const showHomeTab = homeViews.length > 0 || inSeparate;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
-  const homeTabName = showHomeTab ? (seesHome || inSeparate ? 'Budget' : onlyBills ? 'Bill Pay' : 'Home') : null;
+  const homeTabName = showHomeTab ? (seesHome || seesShort || inSeparate ? 'Budget' : onlyBills ? 'Bill Pay' : 'Home') : null;
   /** Until the sign-in is checked, the tab this phone had last time keeps its place. */
   const homeTabShown = access === 'checking' && me === null ? savedHomeTab : homeTabName;
   const homeOpening = access === 'checking' && tab === 'home' && !showHomeTab;
@@ -2109,7 +2116,12 @@ export default function HomeKartApp() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 mt-1 pc:mt-5 pc:block">
+        {/* A short-term budget isn't kept by month. */}
+        <div
+          className={`items-center justify-between gap-2 mt-1 pc:mt-5 ${
+            onHome && shownView === 'short' ? 'hidden' : 'flex pc:block'
+          }`}
+        >
           <div className="flex items-center min-w-0 -ml-2 text-slate-300">
             <button
               type="button"
@@ -2705,7 +2717,9 @@ entryGroups.map((group) => (
         <div
           role="group"
           aria-label="Home view"
-          className="mx-3 mt-3 grid grid-cols-2 gap-1 pc:w-80 rounded-xl bg-ui-200 p-1"
+          className={`mx-3 mt-3 grid gap-1 rounded-xl bg-ui-200 p-1 ${
+            homeViews.length > 2 ? 'grid-cols-3 pc:w-[30rem]' : 'grid-cols-2 pc:w-80'
+          }`}
         >
           {homeViews.map((view) => (
             <button
@@ -2713,7 +2727,7 @@ entryGroups.map((group) => (
               type="button"
               aria-pressed={view === shownView}
               onClick={() => setHomeView(view)}
-              className={`rounded-lg py-1.5 text-xs font-semibold ${
+              className={`rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap ${
                 view === shownView ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
               }`}
             >
@@ -2726,6 +2740,22 @@ entryGroups.map((group) => (
         <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">
           <HomeList monthKey={monthKey} refreshCount={homeRefresh} apiFetch={apiFetch} />
         </main>
+      )}
+      {onHome && shownView === 'short' && me && (
+        <ShortTerm
+          myId={me.id}
+          canEdit={canAdd}
+          openId={shortOpen}
+          onOpen={setShortOpen}
+          onNew={() => setShowLists('short')}
+          refreshCount={homeRefresh}
+          apiFetch={apiFetch}
+          today={getMaldivesDateKey()}
+          themeKey={exportTheme}
+          ui={ui}
+          formatMonth={formatMonthLabel}
+          formatDay={formatDayHeading}
+        />
       )}
       {onHome && shownView === 'bills' && (
         <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">{renderBills(null)}</main>
@@ -3101,6 +3131,17 @@ entryGroups.map((group) => (
           lists={lists}
           envKey={envKey}
           apiFetch={apiFetch}
+          startShort={showLists === 'short'}
+          today={getMaldivesDateKey()}
+          onOpenShort={(id) => {
+            setShowLists(false);
+            setShortOpen(id);
+            setHomeRefresh((count) => count + 1);
+            setHomeView('short');
+            setTab('home');
+            // Nothing else shows while a separate budget is open.
+            if (inSeparate) handleSwitchEnv(me.id);
+          }}
           onOpen={(id) => {
             setShowLists(false);
             handleSwitchEnv(id);

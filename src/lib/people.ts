@@ -31,7 +31,10 @@ export interface Person {
   active: boolean;
   /** People who may open and change this person's list. */
   sharedWith: EnvKey[];
-  /** Beta: may make separate budgets. Turning it off keeps the ones they have. */
+  /**
+   * Beta: may make separate budgets and short-term ones. Turning it off keeps the
+   * separate budgets they have, and hides the short-term ones.
+   */
   betaBudgets?: boolean;
   budgets?: SeparateBudget[];
   /** Set by an admin. Admins can always do everything. */

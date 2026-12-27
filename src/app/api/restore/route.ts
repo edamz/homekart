@@ -4,6 +4,7 @@ import { HOME_BACKUP_LIST, restoreHome } from '@/lib/home-backup';
 import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { restoreTrips, TRIP_BACKUP_LIST } from '@/lib/trips';
 
 export const dynamic = 'force-dynamic';
 
@@ -118,12 +119,20 @@ export async function POST(req: NextRequest) {
       }
     }
     const home = await restoreHome(homeRows, people, body.confirm === true);
+    const trips = await restoreTrips(
+      person?.id === envKey ? lines.filter((cells) => cells[0] === TRIP_BACKUP_LIST) : [],
+      people,
+      envKey,
+      body.confirm === true
+    );
     return NextResponse.json({
       in_file: mine.length,
       missing,
-      unreadable: unreadable + home.unreadable,
+      unreadable: unreadable + home.unreadable + trips.unreadable,
       home_in_file: homeRows.length,
       home_missing: home.missing,
+      trips_in_file: trips.in_file,
+      trips_missing: trips.missing,
     });
   } catch (err) {
     console.error('Restore failed', err);

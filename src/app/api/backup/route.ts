@@ -4,6 +4,7 @@ import { homeBackupRows } from '@/lib/home-backup';
 import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
+import { tripBackupRows } from '@/lib/trips';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,6 +81,12 @@ export async function GET(req: NextRequest) {
     const person = envKey ? await getPerson(req) : null;
     if (!envKey || (person?.role === 'admin' && person.id === envKey)) {
       for (const row of await homeBackupRows(people)) lines.push(row.map(csvCell).join(','));
+    }
+    // Short-term budgets go with the backup of each person who is in them.
+    if (!envKey || person?.id === envKey) {
+      for (const row of await tripBackupRows(people, envKey)) {
+        lines.push(row.map(csvCell).join(','));
+      }
     }
   } catch (err) {
     console.error('Backup failed', err);

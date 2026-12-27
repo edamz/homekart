@@ -383,8 +383,8 @@ export default function PeopleModal({
                       <div className="px-3 pb-3">
                         <Switch
                           on={person.beta_budgets}
-                          label="Separate Budgets (Beta)"
-                          about="Can make extra budgets. Off keeps the ones they have."
+                          label="Extra Budgets (Beta)"
+                          about="Can make separate budgets, and short-term ones for a trip or event. Off keeps separate budgets and hides short-term ones."
                           onChange={(on) =>
                             change({ action: 'beta_budgets', id: person.id, on })
                           }

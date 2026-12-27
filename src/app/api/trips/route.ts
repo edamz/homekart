@@ -1,0 +1,190 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getPeople, getPerson, requireApp } from '@/lib/access';
+import { capitalizeItems } from '@/lib/item-name';
+import type { Person } from '@/lib/people';
+import { TRIP_TYPES, type Trip, type TripItem } from '@/lib/trip-types';
+import {
+  addItem,
+  addTrip,
+  canUseTrips,
+  isDay,
+  isId,
+  readAmount,
+  readItem,
+  readTrip,
+  readTrips,
+  removeItem,
+  removeTrip,
+  replaceItem,
+  replaceTrip,
+} from '@/lib/trips';
+
+export const dynamic = 'force-dynamic';
+
+const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
+const done = () => NextResponse.json({ ok: true });
+// This code makes the app check again what the person may open.
+const noAccess = () =>
+  NextResponse.json(
+    { error: 'An admin has not allowed short-term budgets for you.', code: 'not_your_list' },
+    { status: 403 }
+  );
+
+const canManage = (trip: Trip, me: Person) => trip.owner === me.id || me.role === 'admin';
+
+/** The short-term budgets this person is part of, with everything spent on them. */
+export async function GET(req: NextRequest) {
+  const denied = await requireApp(req);
+  if (denied) return denied;
+  try {
+    const me = await getPerson(req);
+    if (!me || !canUseTrips(me)) return noAccess();
+    const [people, trips] = await Promise.all([getPeople(req), readTrips(me.id)]);
+    const named = new Set(
+      trips.flatMap(({ trip, items }) => [
+        trip.owner,
+        ...trip.members,
+        ...items.map((item) => item.by),
+      ])
+    );
+    return NextResponse.json({
+      trips: trips
+        .map(({ trip, items }) => ({ ...trip, items, can_manage: canManage(trip, me) }))
+        .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name)),
+      people: people
+        .map(({ id, name, color, active, ...person }) => ({
+          id,
+          name,
+          color,
+          allowed: active && canUseTrips({ id, name, color, active, ...person }),
+        }))
+        .filter((person) => person.allowed || named.has(person.id)),
+    });
+  } catch (err) {
+    console.error('Loading short-term budgets failed', err);
+    return fail('Could not load short-term budgets.', 500);
+  }
+}
+
+/** What a budget is called, how much it is, when it starts and who is in it, or what is wrong. */
+function readDetails(
+  body: Record<string, unknown>,
+  owner: string,
+  people: Person[],
+  before: string[]
+): Pick<Trip, 'name' | 'budget' | 'start' | 'members'> | string {
+  const name = String(body.name ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 30);
+  if (!name) return 'Enter a name, such as Trip to India.';
+  const isBlank = body.budget === null || body.budget === undefined || body.budget === '';
+  const budget = isBlank || Number(body.budget) === 0 ? null : readAmount(body.budget);
+  if (budget === null && !isBlank && Number(body.budget) !== 0)
+    return 'Enter the budget as a number.';
+  if (!isDay(body.start)) return 'Choose the day it starts.';
+  const asked = Array.isArray(body.members) ? body.members : [];
+  const members = people
+    .filter(
+      (person) =>
+        person.id === owner ||
+        (asked.includes(person.id) &&
+          (before.includes(person.id) || (person.active && canUseTrips(person))))
+    )
+    .map((person) => person.id);
+  return { name: capitalizeItems(name), budget, start: body.start, members };
+}
+
+/** What was bought, or what is wrong with it. */
+function readSpending(
+  body: Record<string, unknown>,
+  trip: Trip
+): (Pick<TripItem, 'items' | 'amount' | 'type' | 'date'> & { by?: string }) | string {
+  const items = String(body.items ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 200);
+  const amount = readAmount(body.amount);
+  if (!items || amount === null) return 'Enter what it was and the amount, such as Taxi 150.';
+  const type = TRIP_TYPES.find((option) => option === body.type);
+  if (!type) return 'Choose what it was for.';
+  if (!isDay(body.date)) return 'Choose the day.';
+  const by = trip.members.find((id) => id === body.by);
+  return { items: capitalizeItems(items), amount, type, date: body.date, by };
+}
+
+/** Starts, changes, ends and deletes a short-term budget, and records what is spent on it. */
+export async function POST(req: NextRequest) {
+  const denied = await requireApp(req, true);
+  if (denied) return denied;
+  const body = (await req.json().catch(() => null)) ?? {};
+  try {
+    const me = await getPerson(req);
+    if (!me || !canUseTrips(me)) return noAccess();
+    if (!me.canRecord) return fail('You can look at this but not change it.', 403);
+    if (!isId(body.id)) return fail('Nothing to change.');
+    const people = await getPeople(req);
+
+    if (body.action === 'start') {
+      const details = readDetails(body, me.id, people, []);
+      if (typeof details === 'string') return fail(details);
+      await addTrip({ id: body.id, ...details, end: null, owner: me.id });
+      return done();
+    }
+
+    const trip = await readTrip(body.id);
+    if (!trip?.members.includes(me.id)) return fail('That budget was not found.', 404);
+    const gone = () => fail('That was removed on another phone.', 404);
+
+    if (body.action === 'add_item' || body.action === 'change_item') {
+      if (!isId(body.item_id)) return fail('Nothing to change.');
+      const spending = readSpending(body, trip);
+      if (typeof spending === 'string') return fail(spending);
+      if (body.action === 'add_item') {
+        if (trip.end) return fail('This budget has ended. Open it again to add to it.');
+        const added = new Date().toISOString();
+        await addItem(trip.id, {
+          id: body.item_id,
+          ...spending,
+          by: spending.by ?? me.id,
+          added,
+        });
+        return done();
+      }
+      const item = await readItem(trip.id, body.item_id);
+      if (!item) return gone();
+      const next = { ...item, ...spending, by: spending.by ?? item.by };
+      return (await replaceItem(trip.id, next)) ? done() : gone();
+    }
+    if (body.action === 'remove_item') {
+      if (!isId(body.item_id)) return fail('Nothing to change.');
+      await removeItem(trip.id, body.item_id);
+      return done();
+    }
+
+    if (!canManage(trip, me)) return fail('Only who started it can do that.', 403);
+    if (body.action === 'remove') {
+      await removeTrip(trip.id);
+      return done();
+    }
+    let next: Trip;
+    if (body.action === 'change') {
+      const details = readDetails(body, trip.owner, people, trip.members);
+      if (typeof details === 'string') return fail(details);
+      if (trip.end && details.start > trip.end) return fail('It can’t start after it ended.');
+      next = { ...trip, ...details };
+    } else if (body.action === 'end') {
+      if (!isDay(body.end)) return fail('Choose the day it ended.');
+      if (body.end < trip.start) return fail('It can’t end before it started.');
+      next = { ...trip, end: body.end };
+    } else if (body.action === 'open_again') {
+      next = { ...trip, end: null };
+    } else {
+      return fail('Nothing to change.');
+    }
+    return (await replaceTrip(next)) ? done() : gone();
+  } catch (err) {
+    console.error('Changing a short-term budget failed', err);
+    return fail('Could not save. Try again.', 500);
+  }
+}

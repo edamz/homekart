@@ -24,6 +24,7 @@ import { readHomeListSince } from '@/lib/home-list';
 import { canOpen, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
 import { HOME_PUSH, type OpenList } from '@/lib/people-types';
 import { removeSubscription } from '@/lib/push';
+import { canUseTrips } from '@/lib/trips';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,7 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
       role: person.role,
       can_record: person.canRecord,
       can_create_budgets: person.betaBudgets === true && person.canRecord,
+      short_budgets: canUseTrips(person),
       bills: billsAccess(person),
       has_pin: person.hasPin === true,
       home_list: inHome(person) && homeListSince !== null,

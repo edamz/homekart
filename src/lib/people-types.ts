@@ -51,6 +51,8 @@ export interface Me extends OpenList {
   can_record: boolean;
   /** Beta: may make separate budgets. */
   can_create_budgets: boolean;
+  /** Beta: may use short-term budgets. */
+  short_budgets: boolean;
   /** False for a longer code from before 4-digit PINs. */
   has_pin: boolean;
   /** Whether the shared Home list is on and open to them. */
