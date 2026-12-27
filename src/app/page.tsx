@@ -2934,7 +2934,6 @@ entryGroups.map((group) => (
           themeKey={exportTheme}
           onSelectTheme={handleSelectTheme}
           ui={ui}
-          wide={wide}
           onError={setErrorBanner}
         />
       )}

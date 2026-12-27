@@ -34,8 +34,7 @@ function subscribe(onChange: () => void) {
 export function useWide(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () =>
-      window.matchMedia(WIDE).matches && document.documentElement.dataset.layout !== 'phone',
+    () => window.matchMedia(WIDE).matches && document.documentElement.dataset.layout !== 'phone',
     () => false
   );
 }
@@ -50,4 +49,21 @@ export function setLayout(layout: Layout) {
     // Ignore storage errors
   }
   window.dispatchEvent(new Event(CHANGED));
+}
+
+const TOUCH = '(pointer: coarse)';
+
+function subscribeTouch(onChange: () => void) {
+  const query = window.matchMedia(TOUCH);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+/** Whether this is a phone or tablet, whichever layout it shows. */
+export function useTouch(): boolean {
+  return useSyncExternalStore(
+    subscribeTouch,
+    () => window.matchMedia(TOUCH).matches,
+    () => true
+  );
 }

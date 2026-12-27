@@ -1,29 +1,32 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, MoreHorizontal, Share, Sheet } from 'lucide-react';
+import { Copy, Download, MoreHorizontal, Share, Sheet } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import ReportCard from '@/components/ReportCard';
 import { listReport, listYearReport, type ReportEntry } from '@/lib/list-report';
 import { reportAsCsv, reportAsText, type ReportOptions } from '@/lib/report';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import { useHomeReport } from '@/lib/use-home-report';
+import { useTouch } from '@/lib/use-wide';
 
 const OPTIONS_KEY = 'homekart_report_options';
 const DEFAULT_OPTIONS: ReportOptions = { dates: true, numbers: false, bills: true };
 
-/** Opens the phone's share sheet, or saves the file where there is none. */
-async function shareFile(file: File, title: string) {
-  if (navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title });
-    return;
-  }
+/** Saves a file wherever the browser is set to. */
+function saveFile(file: File) {
   const url = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.download = file.name;
   link.href = url;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/** Opens a phone's share sheet. With only the file in it, iPhones offer Save Image. */
+async function shareFile(file: File) {
+  if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+  else saveFile(file);
 }
 
 function Choice<T extends string>({
@@ -84,7 +87,6 @@ export default function ReportTab({
   themeKey,
   onSelectTheme,
   ui,
-  wide,
   onError,
 }: {
   /** Shows the home budget instead of the open list. */
@@ -109,7 +111,6 @@ export default function ReportTab({
   themeKey: ReportThemeKey;
   onSelectTheme: (key: ReportThemeKey) => void;
   ui: { btnPrimary: string; toggleOn: string };
-  wide: boolean;
   onError: (message: string | null) => void;
 }) {
   const [period, setPeriod] = useState<'month' | 'year'>('month');
@@ -117,6 +118,8 @@ export default function ReportTab({
   const [showOptions, setShowOptions] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const onPhone = useTouch();
+  const ImageIcon = onPhone ? Share : Download;
   const [yearEntries, setYearEntries] = useState<{ env: string; entries: ReportEntry[] } | null>(
     null
   );
@@ -229,12 +232,14 @@ export default function ReportTab({
       onError('Could not copy to clipboard.');
     }
   };
-  const share = async (makeFile: () => Promise<File>, problem: string) => {
+  const send = async (makeFile: () => Promise<File>, direct: boolean, problem: string) => {
     if (!report) return;
     setBusy(true);
     onError(null);
     try {
-      await shareFile(await makeFile(), `HomeKart, ${report.title}, ${report.period}`);
+      const file = await makeFile();
+      if (direct) saveFile(file);
+      else await shareFile(file);
     } catch (err) {
       // Closing the share sheet isn't a problem.
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
@@ -245,19 +250,24 @@ export default function ReportTab({
       setBusy(false);
     }
   };
-  const shareImage = () =>
-    share(async () => {
-      if (!cardRef.current) throw new Error('No report');
-      const image = await fetch(await toPng(cardRef.current, { pixelRatio: 3 }));
-      return new File([await image.blob()], `${fileName}.png`, { type: 'image/png' });
-    }, 'Could not make the picture.');
-  const shareSheet = () =>
-    share(
+  const sendImage = (direct: boolean) =>
+    send(
+      async () => {
+        if (!cardRef.current) throw new Error('No report');
+        const image = await fetch(await toPng(cardRef.current, { pixelRatio: 3 }));
+        return new File([await image.blob()], `${fileName}.png`, { type: 'image/png' });
+      },
+      direct,
+      'Could not make the picture.'
+    );
+  const sendSheet = () =>
+    send(
       // The mark at the start tells Excel how to read names with accents.
       async () =>
         new File([report ? `\uFEFF${reportAsCsv(report)}` : ''], `${fileName}.csv`, {
           type: 'text/csv',
         }),
+      !onPhone,
       'Could not make the spreadsheet.'
     );
 
@@ -298,12 +308,12 @@ export default function ReportTab({
         <div className="flex gap-1.5">
           <button
             type="button"
-            onClick={shareImage}
+            onClick={() => sendImage(!onPhone)}
             disabled={busy || !canShare}
             className={`flex-1 min-w-0 h-11 px-1.5 rounded-xl ${ui.btnPrimary} disabled:opacity-50 text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5`}
           >
-            <Share className="shrink-0 w-3.5 h-3.5 max-[379px]:hidden" />
-            {wide ? 'Save Image' : 'Share Image'}
+            <ImageIcon className="shrink-0 w-3.5 h-3.5 max-[379px]:hidden" />
+            {onPhone ? 'Share Image' : 'Save Image'}
           </button>
           <button type="button" onClick={copy} disabled={!canShare} className={plainButton}>
             <Copy className="shrink-0 w-3 h-3 max-[379px]:hidden pc:hidden" />
@@ -311,7 +321,7 @@ export default function ReportTab({
           </button>
           <button
             type="button"
-            onClick={shareSheet}
+            onClick={sendSheet}
             disabled={busy || !canShare}
             className={plainButton}
           >
@@ -351,6 +361,17 @@ export default function ReportTab({
                 </button>
               ))}
             </div>
+            {onPhone && /Android/.test(navigator.userAgent) && (
+              <button
+                type="button"
+                onClick={() => sendImage(true)}
+                disabled={busy || !canShare}
+                className="w-full min-h-10 flex items-center justify-between gap-3 text-xs font-semibold text-ui-700 disabled:opacity-40"
+              >
+                Save Image to Phone
+                <Download className="w-4 h-4" />
+              </button>
+            )}
             {switches.map(([key, name]) => (
               <button
                 key={key}
