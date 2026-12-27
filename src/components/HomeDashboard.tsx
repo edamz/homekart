@@ -6,6 +6,7 @@ import HomeCollection, { type ChangePlan } from '@/components/HomeCollection';
 import { homeMoney } from '@/lib/home-money';
 import { budgetPacing } from '@/lib/pacing';
 import { DOTS } from '@/lib/themes';
+import { useWide } from '@/lib/use-wide';
 import type { EnvKey, HomeData, OpenList } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
@@ -42,7 +43,7 @@ function BudgetLine({
           {remaining >= 0
             ? `${remaining.toLocaleString()} left`
             : `${Math.abs(remaining).toLocaleString()} over`}
-          {pacing && <span className="text-ui-500 font-normal"> · {pacing}</span>}
+          {pacing && <span className="text-ui-500 font-normal pc:max-xl:hidden"> · {pacing}</span>}
         </span>
       </div>
       <div className="w-full h-1.5 bg-ui-200 rounded-full overflow-hidden">
@@ -142,6 +143,7 @@ export default function HomeDashboard({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const billsRef = useRef<HTMLDivElement>(null);
+  const wide = useWide();
   /** Goes up with each change, so an older answer can't bring back old figures. */
   const changesRef = useRef(0);
 
@@ -245,8 +247,20 @@ export default function HomeDashboard({
       ))}
     </div>
   );
+  const billsCard = renderBills && (
+    // Leaves room for the header, which stays at the top.
+    <div ref={billsRef} className="scroll-mt-52 pc:scroll-mt-3">
+      {renderBills(isPlanned ? money.forBills : null)}
+    </div>
+  );
   const personCards = (
-    <ul className="space-y-2">
+    <ul
+      aria-label="Groceries by person"
+      className={`space-y-2 pc:grid pc:gap-3 pc:space-y-0 ${
+        // Two or four people fill their rows two by two.
+        [2, 4].includes(people?.length ?? 0) ? 'pc:grid-cols-2' : 'pc:grid-cols-3'
+      }`}
+    >
       {(people ?? []).map((person) => {
         const canOpen = lists.some((list) => list.id === person.id);
         const card = (
@@ -302,6 +316,40 @@ export default function HomeDashboard({
     </ul>
   );
 
+  const spentCard = (
+    <section
+      aria-label="Home total"
+      className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-bold text-ui-700">Spent in {monthLabel}</h2>
+        <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
+          {total.toLocaleString()}
+        </span>
+      </div>
+    </section>
+  );
+  const startNotice = data?.starts && (
+    <section
+      aria-label="Home budget"
+      className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
+    >
+      <h2 className="text-sm font-bold text-ui-700">
+        The home budget starts in {formatMonth(data.starts)}
+      </h2>
+      <p className="mt-0.5 text-xs text-ui-500">
+        Contributions and budgets from before then are not counted.
+      </p>
+      <button
+        type="button"
+        onClick={() => data.starts && onOpenMonth(data.starts)}
+        className="mt-2 w-full py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+      >
+        Open {formatMonth(data.starts).split(' ')[0]}
+      </button>
+    </section>
+  );
+
   return (
     <main className="flex-1 px-3 pt-3 space-y-3">
       {(saveError || error) && (
@@ -313,41 +361,29 @@ export default function HomeDashboard({
       {data && people && (
         <>
           {data.starts ? (
-            <>
-              <section
-                aria-label="Home total"
-                className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-sm font-bold text-ui-700">Spent in {monthLabel}</h2>
-                  <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
-                    {total.toLocaleString()}
-                  </span>
+            wide ? (
+              <>
+                <div className="grid grid-cols-2 items-start gap-3">
+                  <div className="space-y-3">
+                    {spentCard}
+                    {startNotice}
+                  </div>
+                  <div className="space-y-3">
+                    {keyFigures}
+                    {billsCard}
+                  </div>
                 </div>
-              </section>
-              {keyFigures}
-              <div className="space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
-                <section
-                  aria-label="Home budget"
-                  className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
-                >
-                  <h2 className="text-sm font-bold text-ui-700">
-                    The home budget starts in {formatMonth(data.starts)}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-ui-500">
-                    Contributions and budgets from before then are not counted.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => data.starts && onOpenMonth(data.starts)}
-                    className="mt-2 w-full py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
-                  >
-                    Open {formatMonth(data.starts).split(' ')[0]}
-                  </button>
-                </section>
                 {personCards}
-              </div>
-            </>
+              </>
+            ) : (
+              <>
+                {spentCard}
+                {keyFigures}
+                {startNotice}
+                {personCards}
+                {billsCard}
+              </>
+            )
           ) : (
             <HomeCollection
               key={monthKey}
@@ -362,6 +398,8 @@ export default function HomeDashboard({
               spent={total}
               monthKey={monthKey}
               keyFigures={keyFigures}
+              wide={wide}
+              bills={billsCard}
               holder={people.find((person) => person.id === data.holder) ?? null}
               month={monthLabel.split(' ')[0]}
               carriedFrom={
@@ -377,13 +415,6 @@ export default function HomeDashboard({
             >
               {personCards}
             </HomeCollection>
-          )}
-
-          {renderBills && (
-            // Leaves room for the header, which stays at the top.
-            <div ref={billsRef} className="scroll-mt-52 pc:scroll-mt-3">
-              {renderBills(isPlanned ? money.forBills : null)}
-            </div>
           )}
         </>
       )}

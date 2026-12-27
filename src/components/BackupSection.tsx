@@ -13,6 +13,8 @@ interface BackupSectionProps {
 }
 
 const entryCount = (count: number) => `${count} ${count === 1 ? 'entry' : 'entries'}`;
+const tripCount = (count: number) =>
+  `${count} short-term budget ${count === 1 ? 'record' : 'records'}`;
 const homeCount = (count: number) => `${count} home budget ${count === 1 ? 'record' : 'records'}`;
 
 export default function BackupSection({
@@ -26,7 +28,7 @@ export default function BackupSection({
   const [message, setMessage] = useState<string | null>(null);
   const readyRef = useRef<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [restore, setRestore] = useState<{ csv: string; missing: number; home: number } | null>(
+  const [restore, setRestore] = useState<{ csv: string; missing: number; others: number } | null>(
     null
   );
 
@@ -47,23 +49,26 @@ export default function BackupSection({
       }
       const skipped = json.unreadable > 0 ? ` ${json.unreadable} damaged rows were skipped.` : '';
       const home: number = json.home_missing ?? 0;
+      const trips: number = json.trips_missing ?? 0;
+      const others = home + trips;
       const found = [
-        ...(json.missing > 0 || home === 0 ? [entryCount(json.missing)] : []),
+        ...(json.missing > 0 || others === 0 ? [entryCount(json.missing)] : []),
         ...(home > 0 ? [homeCount(home)] : []),
-      ].join(' and ');
+        ...(trips > 0 ? [tripCount(trips)] : []),
+      ].join(', ');
       if (confirm) {
         setMessage(`Restored ${found}.${skipped}`);
         onRestored();
-      } else if (json.in_file === 0 && !json.home_in_file) {
+      } else if (json.in_file === 0 && !json.home_in_file && !json.trips_in_file) {
         setMessage(`That file has no entries from ${name}'s list.`);
-      } else if (json.missing === 0 && home === 0) {
+      } else if (json.missing === 0 && others === 0) {
         setMessage(
           `Nothing is missing from ${name}'s list${json.home_in_file ? ' or the home budget' : ''}.${skipped}`
         );
       } else {
-        setRestore({ csv, missing: json.missing, home });
+        setRestore({ csv, missing: json.missing, others });
         setMessage(
-          home === 0
+          others === 0
             ? `${json.missing} of ${json.in_file} entries in this file are missing from ${name}'s list. Restoring adds them back and changes nothing else.${skipped}`
             : `Missing from the app: ${found}. Restoring adds them back and changes nothing else.${skipped}`
         );
@@ -169,7 +174,7 @@ export default function BackupSection({
           onClick={() => sendBackup(restore.csv, true)}
           className="w-full mt-1.5 py-2 px-3 rounded-xl bg-slate-900 dark:bg-slate-600 text-white text-xs font-semibold"
         >
-          {restore.home > 0
+          {restore.others > 0
             ? 'Restore What Is Missing'
             : `Restore ${restore.missing} ${restore.missing === 1 ? 'Entry' : 'Entries'}`}
         </button>

@@ -7,27 +7,12 @@ import ReportCard from '@/components/ReportCard';
 import { listReport, listYearReport, type ReportEntry } from '@/lib/list-report';
 import { reportAsCsv, reportAsText, type ReportOptions } from '@/lib/report';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
+import { saveFile, shareFile } from '@/lib/save-file';
 import { useHomeReport } from '@/lib/use-home-report';
 import { useTouch } from '@/lib/use-wide';
 
 const OPTIONS_KEY = 'homekart_report_options';
 const DEFAULT_OPTIONS: ReportOptions = { dates: true, numbers: false, bills: true };
-
-/** Saves a file wherever the browser is set to. */
-function saveFile(file: File) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.download = file.name;
-  link.href = url;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-
-/** Opens a phone's share sheet. With only the file in it, iPhones offer Save Image. */
-async function shareFile(file: File) {
-  if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-  else saveFile(file);
-}
 
 function Choice<T extends string>({
   label,
