@@ -6,6 +6,7 @@ import { toPng } from 'html-to-image';
 import ReportCard from '@/components/ReportCard';
 import { listReport, listYearReport, type ReportEntry } from '@/lib/list-report';
 import { reportAsCsv, reportAsText, type ReportOptions } from '@/lib/report';
+import ColorCircles from '@/components/ColorCircles';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import { saveFile, shareFile } from '@/lib/save-file';
 import { useHomeReport } from '@/lib/use-home-report';
@@ -328,24 +329,16 @@ export default function ReportTab({
             aria-label="Report Options"
             className="rounded-xl border border-ui-200 bg-ui-0 px-3 py-2 shadow-sm"
           >
-            <div role="group" aria-label="Style" className="grid grid-cols-4 gap-1">
-              {(Object.keys(REPORT_THEMES) as ReportThemeKey[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={key === themeKey}
-                  onClick={() => onSelectTheme(key)}
-                  className={`min-w-0 h-9 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1 ${
-                    key === themeKey
-                      ? 'border-ui-500 bg-ui-100 text-ui-900'
-                      : 'border-transparent text-ui-600'
-                  }`}
-                >
-                  <span className={`shrink-0 w-2.5 h-2.5 rounded-full ${REPORT_THEMES[key].dot}`} />
-                  <span className="truncate">{REPORT_THEMES[key].name}</span>
-                </button>
-              ))}
-            </div>
+            <ColorCircles
+              label="Style"
+              options={(Object.keys(REPORT_THEMES) as ReportThemeKey[]).map((key) => ({
+                key,
+                name: REPORT_THEMES[key].name,
+                className: `${REPORT_THEMES[key].dot} text-white`,
+              }))}
+              value={themeKey}
+              onChange={onSelectTheme}
+            />
             {onPhone && /Android/.test(navigator.userAgent) && (
               <button
                 type="button"

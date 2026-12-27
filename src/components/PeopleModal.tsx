@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, UserPlus, X } from 'lucide-react';
+import { Toggle } from '@/components/SettingsParts';
 import { digitsOnly, fieldClass, pinInput } from '@/components/SignIn';
 import { DOTS } from '@/lib/themes';
 import type { BillsAccess, PersonColor, Role } from '@/lib/people-types';
@@ -111,21 +112,7 @@ function Switch({
         <span className="block text-xs font-semibold text-ui-700">{label}</span>
         <span className="text-[11px] text-ui-500">{about}</span>
       </div>
-      <button
-        type="button"
-        aria-label={label}
-        aria-pressed={on}
-        onClick={() => onChange(!on)}
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
-          on ? 'bg-emerald-600' : 'bg-ui-300'
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 rounded-full bg-white transition ${
-            on ? 'translate-x-6' : 'translate-x-1'
-          }`}
-        />
-      </button>
+      <Toggle label={label} on={on} onToggle={() => onChange(!on)} />
     </div>
   );
 }

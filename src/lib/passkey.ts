@@ -37,7 +37,7 @@ export async function signInWithPasskey(): Promise<string | null> {
     await post(fetch, { action: 'signin', response });
     return null;
   } catch (err) {
-    return explain(err, "That didn't work. Sign in with your PIN, then set it up in Settings.");
+    return explain(err, "That didn't work. Sign in with your PIN, then set it up in App Settings.");
   }
 }
 

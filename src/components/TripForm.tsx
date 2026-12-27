@@ -1,16 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check } from 'lucide-react';
-import { NAME_PILLS } from '@/lib/themes';
+import SharePills from '@/components/SharePills';
 import { partnerOf } from '@/lib/people-types';
-import {
-  convert,
-  HOME_CURRENCY,
-  type TripPerson,
-  type TripSplit,
-  type TripWithItems,
-} from '@/lib/trip-types';
+import { convert, HOME_CURRENCY, type TripPerson, type TripSplit } from '@/lib/trip-types';
 import type { SendTrip } from '@/lib/use-trips';
 
 export interface Look {
@@ -30,7 +23,7 @@ export const plainButton =
   'rounded-xl border border-ui-300 bg-ui-0 px-3 py-2.5 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 export const mainButton = 'rounded-xl px-3 py-2.5 text-sm font-semibold disabled:opacity-50';
 
-const SPLITS: Array<{ id: TripSplit; label: string }> = [
+export const SPLITS: Array<{ id: TripSplit; label: string }> = [
   { id: 'none', label: 'Don’t Split' },
   { id: 'person', label: 'Each Person' },
   { id: 'family', label: 'Each Family' },
@@ -94,9 +87,127 @@ export function DeleteButton({
   );
 }
 
-/** Starts a budget, or changes one. */
+/** How the cost is split, saved or sent by whoever shows it. */
+export function SplitPicker({
+  members,
+  people,
+  value,
+  disabled = false,
+  onChange,
+}: {
+  members: string[];
+  people: TripPerson[];
+  value: TripSplit;
+  disabled?: boolean;
+  onChange: (split: TripSplit) => void;
+}) {
+  const couple = coupleIn(members);
+  const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? '';
+  return (
+    <div role="group" aria-label="Split the Cost">
+      <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-ui-100 p-1">
+        {SPLITS.filter(({ id }) => id !== 'family' || couple.length > 0).map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={value === id}
+            disabled={disabled}
+            onClick={() => onChange(id)}
+            className={`rounded-lg px-1 py-1.5 text-xs font-semibold ${
+              value === id ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[11px] text-ui-500">
+        {value === 'none'
+          ? 'Nobody owes anybody.'
+          : value === 'person'
+            ? 'Everyone pays an equal share. Settle Up shows who owes whom.'
+            : `${couple.map(nameOf).join(' and ')} pay one share together. Everyone else pays one each.`}
+      </p>
+    </div>
+  );
+}
+
+/** Only a couple in it makes a family any different from a person. */
+const coupleIn = (members: string[]) =>
+  members.filter((id) => members.includes(partnerOf(id) ?? ''));
+
+/** How it can be split between these people. */
+export const splitFor = (members: string[], split: TripSplit): TripSplit =>
+  members.length < 2
+    ? 'none'
+    : split === 'family' && coupleIn(members).length === 0
+      ? 'person'
+      : split;
+
+/** Other money to add amounts in, and what it is worth at home. */
+export function CurrencyFields({
+  currency,
+  rate,
+  isNew,
+  onChange,
+}: {
+  currency: string;
+  rate: string;
+  /** Nothing was added at an earlier rate. */
+  isNew: boolean;
+  onChange: (currency: string, rate: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <div className="grid grid-cols-2 gap-2.5">
+        <label className={labelClass}>
+          Foreign Currency
+          <select
+            value={currency}
+            onChange={(e) => onChange(e.target.value, '')}
+            className={`mt-1 ${fieldClass} focus:border-emerald-600`}
+          >
+            <option value="">None</option>
+            {CURRENCIES.map(([code, label]) => (
+              <option key={code} value={code}>
+                {code} – {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {currency && (
+          <label className={labelClass}>
+            1 {currency} in {HOME_CURRENCY}
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              required
+              value={rate}
+              onChange={(e) => onChange(currency, e.target.value)}
+              placeholder={currency === 'INR' ? 'e.g. 0.18' : 'e.g. 15.42'}
+              className={`mt-1 ${fieldClass} focus:border-emerald-600`}
+            />
+          </label>
+        )}
+      </div>
+      {currency && (
+        <p className="text-[11px] text-ui-500">
+          {Number(rate) > 0
+            ? `100 ${currency} is ${convert(100, Number(rate)).toLocaleString()} ${HOME_CURRENCY}. `
+            : ''}
+          {isNew
+            ? `You can still add amounts in ${HOME_CURRENCY} too.`
+            : 'A new rate is for what you add from now on.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Starts a budget. It is changed in its settings. */
 export default function TripForm({
-  trip,
   people,
   myId,
   today,
@@ -105,64 +216,45 @@ export default function TripForm({
   onDone,
   onCancel,
 }: {
-  /** The one to change, or null to start one. */
-  trip: TripWithItems | null;
   people: TripPerson[];
   myId: string;
   today: string;
   ui: Look;
   onSend: SendTrip;
-  /** Called with the budget's id, or null once it is deleted. */
-  onDone: (id: string | null) => void;
+  /** Called with the budget's id. */
+  onDone: (id: string) => void;
   onCancel: (() => void) | null;
 }) {
-  const [id] = useState(() => trip?.id ?? crypto.randomUUID());
-  const owner = trip?.owner ?? myId;
-  const [name, setName] = useState(trip?.name ?? '');
-  const [budget, setBudget] = useState(trip?.budget ? String(trip.budget) : '');
-  const [start, setStart] = useState(trip?.start ?? today);
-  const [members, setMembers] = useState<string[]>(trip?.members ?? [myId]);
+  /** Kept until it is saved, so sending twice cannot start two. */
+  const [id] = useState(() => crypto.randomUUID());
+  const [name, setName] = useState('');
+  const [budget, setBudget] = useState('');
+  const [start, setStart] = useState(today);
+  const [members, setMembers] = useState<string[]>([myId]);
+  const [split, setSplit] = useState<TripSplit>('none');
+  const [currency, setCurrency] = useState('');
+  const [rate, setRate] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [split, setSplit] = useState<TripSplit>(trip?.split ?? 'none');
-  const [currency, setCurrency] = useState(trip?.currency ?? '');
-  const [rate, setRate] = useState(trip?.rate ? String(trip.rate) : '');
-  // Only a couple in it makes a family any different from a person.
-  const couple = members.filter((other) => members.includes(partnerOf(other) ?? ''));
-  const splits = SPLITS.filter(({ id: option }) => option !== 'family' || couple.length > 0);
-  const chosenSplit = splits.some(({ id: option }) => option === split) ? split : 'person';
-  const nameOf = (other: string) => people.find((person) => person.id === other)?.name ?? '';
-  const choices = people.filter((person) => person.allowed || trip?.members.includes(person.id));
 
-  const send = async (body: Record<string, unknown>, next: string | null) => {
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
     setBusy(true);
-    const problem = await onSend({ id, ...body });
+    const details = { name, budget, start, members, currency, rate };
+    const problem = await onSend({
+      action: 'start',
+      id,
+      ...details,
+      split: splitFor(members, split),
+    });
     setBusy(false);
     setError(problem);
-    if (!problem) onDone(next);
+    if (!problem) onDone(id);
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (busy) return;
-        send(
-          {
-            action: trip ? 'change' : 'start',
-            name,
-            budget,
-            start,
-            members,
-            split: members.length > 1 ? chosenSplit : 'none',
-            currency,
-            rate,
-          },
-          id
-        );
-      }}
-      className="space-y-3"
-    >
+    <form onSubmit={submit} className="space-y-3">
       <label className={labelClass}>
         Name
         <input
@@ -199,109 +291,39 @@ export default function TripForm({
           />
         </label>
       </div>
-      <div role="group" aria-label="Who Can See and Add">
-        <span className={labelClass}>Who Can See and Add</span>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {choices.map((person) => {
-            const on = members.includes(person.id);
-            return (
-              <button
-                key={person.id}
-                type="button"
-                aria-pressed={on}
-                disabled={person.id === owner}
-                onClick={() =>
-                  setMembers(
-                    on ? members.filter((other) => other !== person.id) : [...members, person.id]
-                  )
-                }
-                className={`flex max-w-full items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                  on ? NAME_PILLS[person.color] : 'bg-ui-100 text-ui-500'
-                }`}
-              >
-                {on && <Check className="h-3.5 w-3.5 shrink-0" />}
-                <span className="truncate">{person.name}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-1.5 text-[11px] text-ui-500">
-          They find it by tapping their name at the top.
+      <div>
+        <span className={labelClass}>Share With</span>
+        <p className="mb-1.5 text-[11px] text-ui-500">
+          They can see and add to this budget only. They find it by tapping their name at the top.
         </p>
+        <SharePills
+          people={people.filter((person) => person.allowed && person.id !== myId)}
+          sharedWith={members}
+          onShare={(other, on) =>
+            setMembers(on ? [...members, other] : members.filter((member) => member !== other))
+          }
+        />
       </div>
       {members.length > 1 && (
-        <div role="group" aria-label="Split the Cost">
+        <div className="space-y-1.5">
           <span className={labelClass}>Split the Cost</span>
-          <div className="mt-1.5 grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-ui-100 p-1">
-            {splits.map(({ id: option, label }) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={chosenSplit === option}
-                onClick={() => setSplit(option)}
-                className={`rounded-lg px-1 py-1.5 text-xs font-semibold ${
-                  chosenSplit === option ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 text-[11px] text-ui-500">
-            {chosenSplit === 'none'
-              ? 'Nobody owes anybody.'
-              : chosenSplit === 'person'
-                ? 'Everyone pays an equal share. Settle Up shows who owes whom.'
-                : `${couple.map(nameOf).join(' and ')} pay one share together. Everyone else pays one each.`}
-          </p>
+          <SplitPicker
+            members={members}
+            people={people}
+            value={splitFor(members, split)}
+            onChange={setSplit}
+          />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2.5">
-        <label className={labelClass}>
-          Foreign Currency
-          <select
-            value={currency}
-            onChange={(e) => {
-              setCurrency(e.target.value);
-              setRate('');
-            }}
-            className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
-          >
-            <option value="">None</option>
-            {CURRENCIES.map(([code, label]) => (
-              <option key={code} value={code}>
-                {code} – {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {currency && (
-          <label className={labelClass}>
-            1 {currency} in {HOME_CURRENCY}
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="any"
-              required
-              value={rate}
-              onChange={(e) => setRate(e.target.value)}
-              placeholder={currency === 'INR' ? 'e.g. 0.18' : 'e.g. 15.42'}
-              className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
-            />
-          </label>
-        )}
-      </div>
-      {currency && (
-        <p className="!mt-1.5 text-[11px] text-ui-500">
-          {Number(rate) > 0
-            ? `100 ${currency} is ${convert(100, Number(rate)).toLocaleString()} ${HOME_CURRENCY}. `
-            : ''}
-          {trip?.rate
-            ? 'A new rate is for what you add from now on.'
-            : `You can still add amounts in ${HOME_CURRENCY} too.`}
-        </p>
-      )}
+      <CurrencyFields
+        currency={currency}
+        rate={rate}
+        isNew
+        onChange={(nextCurrency, nextRate) => {
+          setCurrency(nextCurrency);
+          setRate(nextRate);
+        }}
+      />
       <Problem text={error} />
       <div className="flex gap-2">
         <button
@@ -309,7 +331,7 @@ export default function TripForm({
           disabled={busy || !name.trim()}
           className={`flex-1 ${mainButton} ${ui.btnPrimary}`}
         >
-          {busy ? 'Saving...' : trip ? 'Save' : 'Start'}
+          {busy ? 'Saving...' : 'Start'}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className={plainButton}>
@@ -317,15 +339,6 @@ export default function TripForm({
           </button>
         )}
       </div>
-      {trip && (
-        <div className="border-t border-ui-100 pt-1 text-center">
-          <DeleteButton
-            label="Delete This Budget"
-            busy={busy}
-            onDelete={() => send({ action: 'remove' }, null)}
-          />
-        </div>
-      )}
     </form>
   );
 }

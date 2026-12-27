@@ -4,6 +4,8 @@ import React, { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 
 interface BackupSectionProps {
+  /** Inside a settings row, which already has a title. */
+  inRow?: boolean;
   envKey: string;
   name: string;
   /** The admin's own backup also holds the home budget. */
@@ -18,6 +20,7 @@ const tripCount = (count: number) =>
 const homeCount = (count: number) => `${count} home budget ${count === 1 ? 'record' : 'records'}`;
 
 export default function BackupSection({
+  inRow = false,
   envKey,
   name,
   withHome,
@@ -127,8 +130,8 @@ export default function BackupSection({
   };
 
   return (
-    <div className="pt-2 border-t border-ui-100">
-      <span className="block text-xs font-bold text-ui-700">Backup ({name})</span>
+    <div className={inRow ? '' : 'pt-2 border-t border-ui-100'}>
+      {!inRow && <span className="block text-xs font-bold text-ui-700">Backup ({name})</span>}
       <p className="text-[11px] text-ui-500 mb-2">
         Every month in one file that opens in Google Sheets or Excel
         {withHome ? ', with the home collection, budgets and bills' : ''}.

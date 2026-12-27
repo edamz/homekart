@@ -1,14 +1,10 @@
 'use client';
 
 import React from 'react';
-import { FlaskConical, X, Lock, Trash2, Users } from 'lucide-react';
-import AccountSection from '@/components/AccountSection';
+import { X, Lock, Trash2, Users } from 'lucide-react';
 import BackupSection from '@/components/BackupSection';
-import ThemePicker, { type ThemeTarget } from '@/components/ThemePicker';
 import type { ReportThemeKey } from '@/lib/report-themes';
-import type { AppTheme, EnvKey, Me, OpenList } from '@/lib/people-types';
-import type { TripWithItems } from '@/lib/trip-types';
-import type { SendTrip } from '@/lib/use-trips';
+import type { EnvKey } from '@/lib/people-types';
 
 interface PushSetting {
   supported: boolean;
@@ -55,24 +51,7 @@ interface SettingsModalProps {
     toggleOn: string;
   };
   envKey: EnvKey;
-  /** Who is signed in, or null while personal sign-ins are off. */
-  me: Me | null;
-  lists: OpenList[];
-  /** What a theme can be chosen for, and which budget is open. */
-  themeTargets: ThemeTarget[];
-  openBudget: string | null;
-  onSelectAppTheme: (budget: string | null, theme: AppTheme | null) => void;
-  /** The short-term budget that is open, or null. */
-  trip: TripWithItems | null;
-  onSendTrip: SendTrip;
-  /** The month they were last sent their own part of the home budget for. */
-  part: string | null;
-  onOpenPart: () => void;
   onOpenPeople: () => void;
-  /** For admins, to try the home budget with made-up figures. */
-  onPractice: () => void;
-  onChangeCode: () => void;
-  onSignOut: () => void;
   onSwitchEnv: (next: EnvKey) => void;
   isMineShared: boolean;
   setIsMineShared: React.Dispatch<React.SetStateAction<boolean>>;
@@ -96,8 +75,6 @@ interface SettingsModalProps {
   exportThemes: Record<ReportThemeKey, { name: string }>;
   onSelectTheme: (key: ReportThemeKey) => void;
   push: PushSetting;
-  /** For the shared Home list. Null while that is off. */
-  homePush: PushSetting | null;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onRestored: () => void;
   savingBudget: boolean;
@@ -106,22 +83,14 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+/**
+ * Everything in one form, as it was before each person had their own sign-in. With
+ * those on, AppSettings and BudgetSettings take its place.
+ */
 export default function SettingsModal({
   ui,
   envKey,
-  me,
-  lists,
-  themeTargets,
-  openBudget,
-  onSelectAppTheme,
-  trip,
-  onSendTrip,
-  part,
-  onOpenPart,
   onOpenPeople,
-  onPractice,
-  onChangeCode,
-  onSignOut,
   onSwitchEnv,
   isMineShared,
   setIsMineShared,
@@ -144,7 +113,6 @@ export default function SettingsModal({
   exportThemes,
   onSelectTheme,
   push,
-  homePush,
   apiFetch,
   onRestored,
   savingBudget,
@@ -170,31 +138,6 @@ export default function SettingsModal({
           </button>
         </div>
 
-        {me ? (
-          <>
-            <AccountSection
-              me={me}
-              lists={lists}
-              envKey={envKey}
-              onSwitchEnv={onSwitchEnv}
-              apiFetch={apiFetch}
-              trip={trip}
-              onSendTrip={onSendTrip}
-              part={part}
-              onOpenPart={onOpenPart}
-              onOpenPeople={onOpenPeople}
-              onChangeCode={onChangeCode}
-              onSignOut={onSignOut}
-            />
-            <ThemePicker
-              me={me}
-              targets={themeTargets}
-              openId={openBudget}
-              onChange={onSelectAppTheme}
-              apiFetch={apiFetch}
-            />
-          </>
-        ) : (
           <div className="pb-2 border-b border-ui-100 space-y-2.5">
             <span className="block text-xs font-bold text-ui-700">
               Active Environment
@@ -305,7 +248,6 @@ export default function SettingsModal({
               </div>
             )}
           </div>
-        )}
 
         {!budgetManaged && (
           <div>
@@ -352,10 +294,8 @@ export default function SettingsModal({
               </span>
               <span className="block pr-3 text-[11px] leading-snug text-ui-500">
                 {push.supported
-                  ? me || envKey === 'mine'
-                    ? `Shortcut entries, budget alerts, ${
-                        me?.bills === 'pay' || me?.bills === 'manage' ? 'bill reminders, ' : ''
-                      }shared lists and a summary each month`
+                  ? envKey === 'mine'
+                    ? 'Shortcut entries, budget alerts, shared lists and a summary each month'
                     : 'When Adam adds to a shared list'
                   : 'On iPhone, add HomeKart to your Home Screen and open it from there to use this.'}
               </span>
@@ -367,49 +307,7 @@ export default function SettingsModal({
               {push.error}
             </p>
           )}
-          {homePush?.supported && (
-            <>
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <div>
-                  <span className="block text-xs font-bold text-ui-700">
-                    When Someone Buys Something
-                  </span>
-                  <span className="text-[11px] text-ui-500">
-                    When anyone else adds to the Home list, or buys what you added to To Buy. Each person
-                    chooses for their own phone.
-                  </span>
-                </div>
-                <PushSwitch label="When Someone Buys Something" push={homePush} ui={ui} />
-              </div>
-              {homePush.error && (
-                <p
-                  role="alert"
-                  className="mt-1.5 text-xs font-semibold text-rose-600 dark:text-rose-300"
-                >
-                  {homePush.error}
-                </p>
-              )}
-            </>
-          )}
         </div>
-
-        {me?.role === 'admin' && (
-          <div className="pt-2 border-t border-ui-100">
-            <span className="block text-xs font-bold text-ui-700">Practice Mode</span>
-            <p className="mt-0.5 mb-1.5 text-[11px] leading-snug text-ui-500">
-              Try the home budget with made-up figures. Nothing is saved, and nobody is notified.
-              Only admins see this.
-            </p>
-            <button
-              type="button"
-              onClick={onPractice}
-              className="w-full py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 flex items-center justify-center gap-1.5"
-            >
-              <FlaskConical className="w-3.5 h-3.5" />
-              Open Practice Mode
-            </button>
-          </div>
-        )}
 
         <div className="pt-2 border-t border-ui-100">
           <span className="block text-xs font-bold text-ui-700">To Buy on your Home Screen</span>
@@ -455,7 +353,7 @@ export default function SettingsModal({
         <BackupSection
           envKey={envKey}
           name={ui.name}
-          withHome={me?.role === 'admin' && me.id === envKey}
+          withHome={false}
           apiFetch={apiFetch}
           onRestored={onRestored}
         />

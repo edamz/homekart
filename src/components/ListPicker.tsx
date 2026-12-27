@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Pencil, Plus, X } from 'lucide-react';
+import { Check, Plus, Settings, X } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
 import { fieldClass } from '@/components/SignIn';
-import SharePills from '@/components/SharePills';
 import TripForm from '@/components/TripForm';
 import type { Look } from '@/lib/budget-look';
 import { DOTS, THEMES } from '@/lib/themes';
@@ -33,6 +32,8 @@ interface ListPickerProps {
   today: string;
   onOpen: (id: EnvKey) => void;
   onOpenShort: (id: string) => void;
+  /** Opens the settings of what is open. */
+  onOpenSettings: () => void;
   /** Reloads the lists, then opens the one named, if any. */
   onChanged: (openId?: EnvKey) => Promise<void>;
   onClose: () => void;
@@ -53,7 +54,7 @@ const BUDGET_TYPES = [
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 
-/** Choosing a list, and making and changing separate budgets. */
+/** Choosing a list, and making separate budgets. */
 export default function ListPicker({
   top,
   me,
@@ -66,10 +67,11 @@ export default function ListPicker({
   today,
   onOpen,
   onOpenShort,
+  onOpenSettings,
   onChanged,
   onClose,
 }: ListPickerProps) {
-  const [form, setForm] = useState<'new' | EnvKey | null>(null);
+  const [form, setForm] = useState<'new' | null>(null);
   const [type, setType] = useState<'monthly' | 'short'>('monthly');
   const [showEnded, setShowEnded] = useState(false);
   const allTrips = trips.data?.trips ?? [];
@@ -81,9 +83,6 @@ export default function ListPicker({
   }, [loadTrips]);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const [people, setPeople] = useState<Array<{ id: string; name: string }>>([]);
-  const [sharedWith, setSharedWith] = useState<Record<string, string[]>>({});
   const [removed, setRemoved] = useState<Array<{ id: string; name: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,30 +90,20 @@ export default function ListPicker({
   const loadRemoved = useCallback(async () => {
     try {
       const res = await apiFetch('/api/people', { cache: 'no-store' });
-      if (!res.ok) return;
-      const json = await res.json();
-      setRemoved(json.removed_budgets ?? []);
-      setSharedWith(json.shared_with ?? {});
-      setPeople(
-        json.people.filter(
-          (person: { id: string; active?: boolean }) =>
-            person.id !== me.id && person.active !== false
-        )
-      );
+      if (res.ok) setRemoved((await res.json()).removed_budgets ?? []);
     } catch {
-      // Only sharing and the "Bring Back" buttons need this.
+      // Only the "Bring Back" buttons need this.
     }
-  }, [apiFetch, me.id]);
+  }, [apiFetch]);
 
   useEffect(() => {
     loadRemoved();
   }, [loadRemoved]);
 
-  const openForm = (next: 'new' | EnvKey | null, currentName = '') => {
+  const openForm = (next: 'new' | null) => {
     setForm(next);
-    setName(currentName);
+    setName('');
     setAmount('');
-    setConfirmRemove(false);
     setError(null);
   };
 
@@ -132,18 +121,22 @@ export default function ListPicker({
     setBusy(false);
   };
 
-  const share = async (list: string, id: string, on: boolean) => {
-    setBusy(true);
-    const result = await postPeople(apiFetch, { action: 'share', list, id, on });
-    setError(result.error ?? null);
-    if (!result.error) await loadRemoved();
-    setBusy(false);
-  };
-
   const errorText = error && (
     <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
       {error}
     </p>
+  );
+
+  /** Next to the one that is open, since its settings are for that one only. */
+  const settingsButton = (
+    <button
+      type="button"
+      onClick={onOpenSettings}
+      className="mr-2 flex shrink-0 items-center gap-1 rounded-full border border-emerald-600 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+    >
+      <Settings className="h-3.5 w-3.5" />
+      Settings
+    </button>
   );
 
   return (
@@ -191,98 +184,8 @@ export default function ListPicker({
                   </span>
                   {!openShort && list.id === envKey && <Check className="shrink-0 w-4 h-4 text-ui-500" />}
                 </button>
-                {list.own && list.budget_of && me.can_record && (
-                  <button
-                    type="button"
-                    aria-label={`Change ${list.name}`}
-                    onClick={() =>
-                      form === list.id ? openForm(null) : openForm(list.id, list.name)
-                    }
-                    className="shrink-0 p-3 text-ui-400 hover:text-ui-600"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                )}
+                {!openShort && list.id === envKey && settingsButton}
               </div>
-              {form === list.id && (
-                <form
-                  className="px-3 pb-3 space-y-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    change({ action: 'update_budget', id: list.id, name });
-                  }}
-                >
-                  <input
-                    type="text"
-                    aria-label="Budget name"
-                    maxLength={20}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className={fieldClass}
-                  />
-                  {people.length > 0 && !confirmRemove && (
-                    <div>
-                      <span className="block text-xs font-bold text-ui-700">Share With</span>
-                      <p className="mb-1.5 text-[11px] text-ui-500">
-                        They can see and change this budget only, not your list.
-                      </p>
-                      <SharePills
-                        people={people}
-                        sharedWith={sharedWith[list.id] ?? []}
-                        disabled={busy}
-                        onShare={(id, on) => share(list.id, id, on)}
-                      />
-                    </div>
-                  )}
-                  {confirmRemove && (
-                    <p className="text-xs text-ui-700">
-                      Remove {list.name}? Its entries are kept, and you can bring it back from
-                      here.
-                    </p>
-                  )}
-                  {errorText}
-                  <div className="flex gap-2">
-                    {confirmRemove ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            change({ action: 'update_budget', id: list.id, removed: true })
-                          }
-                          className="flex-1 py-2 rounded-xl bg-rose-600 disabled:opacity-50 text-white text-xs font-semibold"
-                        >
-                          Remove
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRemove(false)}
-                          className={smallButton}
-                        >
-                          Keep
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="submit"
-                          disabled={busy || !name.trim()}
-                          className={smallButton}
-                        >
-                          Save Name
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRemove(true)}
-                          className={smallButton}
-                        >
-                          Remove Budget
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </form>
-              )}
             </li>
           ))}
         </ul>
@@ -293,11 +196,12 @@ export default function ListPicker({
             <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100 empty:hidden">
               {shownTrips.map((trip) => (
                 <li key={trip.id}>
+                  <div className="flex items-center">
                   <button
                     type="button"
                     aria-current={trip.id === openShort}
                     onClick={() => onOpenShort(trip.id)}
-                    className="w-full flex items-center justify-between gap-2.5 px-3 py-3 text-left"
+                    className="min-w-0 flex-1 flex items-center justify-between gap-2.5 px-3 py-3 text-left"
                   >
                     <span
                       className={`shrink-0 w-2.5 h-2.5 rounded-full ${THEMES[looks[trip.id]].bar}`}
@@ -305,15 +209,19 @@ export default function ListPicker({
                     <span className="flex-1 truncate text-sm font-semibold text-ui-900">
                       {trip.name}
                     </span>
-                    <span className="shrink-0 text-[11px] text-ui-500">
-                      {trip.end
-                        ? formatTripDates(trip.start, trip.end)
-                        : `Since ${formatTripDate(trip.start)}`}
-                    </span>
+                    {trip.id !== openShort && (
+                      <span className="shrink-0 text-[11px] text-ui-500">
+                        {trip.end
+                          ? formatTripDates(trip.start, trip.end)
+                          : `Since ${formatTripDate(trip.start)}`}
+                      </span>
+                    )}
                     {trip.id === openShort && (
                       <Check className="shrink-0 w-4 h-4 text-ui-500" />
                     )}
                   </button>
+                  {trip.id === openShort && settingsButton}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -376,7 +284,6 @@ export default function ListPicker({
                   </p>
                   {trips.data ? (
                     <TripForm
-                      trip={null}
                       people={trips.data.people}
                       myId={me.id}
                       today={today}
