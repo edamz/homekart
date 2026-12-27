@@ -13,6 +13,10 @@ create table if not exists homekart_entries (
 );
 
 alter table homekart_entries add column if not exists env_key text not null default 'mine';
+
+-- The live table once allowed only 'mine' and 'spouse'. People and separate budgets added in the
+-- app have their own keys, which the app checks before saving.
+alter table homekart_entries drop constraint if exists homekart_entries_env_key_check;
 alter table homekart_entries add column if not exists entry_date date;
 alter table homekart_entries add column if not exists deleted_at timestamptz;
 
