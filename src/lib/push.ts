@@ -238,6 +238,35 @@ export async function notifyPeople(
   }
 }
 
+/**
+ * Notifies one person once on each of their devices, whether they turned on
+ * notifications there for their own list, for Home, or for `list`. Never throws.
+ */
+export async function notifyPerson(
+  id: EnvKey,
+  list: EnvKey,
+  message: PushMessage,
+  origin: string
+): Promise<void> {
+  try {
+    const [people, ...signUps] = await Promise.all([
+      readPeople(),
+      ...[...new Set([id, HOME_PUSH, list])].map(readRows),
+    ]);
+    const devices = new Map<string, PushRow>();
+    for (const row of signUps.flat()) {
+      const device = row.key.split(':')[2];
+      // One sign-up can be out of date while another on the same device still works.
+      if (!devices.has(device) && personOn(JSON.parse(row.value), people)?.id === id) {
+        devices.set(device, row);
+      }
+    }
+    await sendToRows([...devices.values()], message, origin, () => true);
+  } catch (err) {
+    console.error('Could not send notifications', err);
+  }
+}
+
 /** Tells everyone else in the home budget what was added to the Home To Buy list. */
 export async function notifyHomeToBuy(
   by: EnvKey,
@@ -321,8 +350,7 @@ export async function notifyHomeEntries({
           body: `${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} — ${total.toLocaleString('en-US')}`,
         };
       },
-      (person, row, people) =>
-        !(told.has(row.key.split(':')[2]) && canOpen(person, envKey, people))
+      (person, row, people) => !(told.has(row.key.split(':')[2]) && canOpen(person, envKey, people))
     );
   } catch (err) {
     console.error('Could not send Home notifications', err);

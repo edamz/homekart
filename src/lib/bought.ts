@@ -1,6 +1,6 @@
 import { canOpen, listName, readPeople } from '@/lib/people';
 import { HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
-import { notifyEnv, notifyPeople } from '@/lib/push';
+import { notifyEnv, notifyPerson } from '@/lib/push';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 /** How an item is stored. */
@@ -71,7 +71,7 @@ export async function tellBought(bought: Bought[], origin: string): Promise<void
           url: `/?list=${env}&tab=shop&shop=${item.list}`,
         };
         await (people.length > 0
-          ? notifyPeople([to], message, origin)
+          ? notifyPerson(to, env, message, origin)
           : notifyEnv(to, message, origin));
       })
     );

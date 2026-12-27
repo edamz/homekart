@@ -348,7 +348,8 @@ export default function SettingsModal({
                     When Someone Buys Something
                   </span>
                   <span className="text-[11px] text-ui-500">
-                    When anyone else adds to the Home list. Each person chooses for their own phone.
+                    When anyone else adds to the Home list, or buys what you added to To Buy. Each person
+                    chooses for their own phone.
                   </span>
                 </div>
                 <PushSwitch label="When Someone Buys Something" push={homePush} ui={ui} />
