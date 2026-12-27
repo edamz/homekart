@@ -69,6 +69,8 @@ import MyPartCard from '@/components/MyPartCard';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
 import PracticeMode from '@/components/PracticeMode';
+import AppSettings from '@/components/AppSettings';
+import { ListSettings, TripSettings } from '@/components/BudgetSettings';
 import SettingsModal from '@/components/SettingsModal';
 import TrashModal from '@/components/TrashModal';
 import PasteModal from '@/components/PasteModal';
@@ -348,6 +350,14 @@ export default function HomeKartApp() {
   /** The month whose home budget hasn't been set yet, if it is the open one. */
   const [waitingMonth, setWaitingMonth] = useState<string | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  /** The row of App Settings that is open to begin with. */
+  const [settingsStart, setSettingsStart] = useState<string | null>(null);
+  /** The list or short-term budget whose settings are open. They close if it does. */
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const closeSettings = useCallback(() => {
+    setShowSettingsModal(false);
+    setSettingsFor(null);
+  }, []);
   const [practicing, setPracticing] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
@@ -508,7 +518,13 @@ export default function HomeKartApp() {
   );
   const askForPart = myPart.ask;
 
-  const push = useShortcutPush(envKey, access === 'ready', apiFetch);
+  // Each person's own, and another list's while that is open.
+  const push = useShortcutPush(me?.id ?? envKey, access === 'ready', apiFetch);
+  const listPush = useShortcutPush(
+    envKey,
+    access === 'ready' && me !== null && envKey !== me.id,
+    apiFetch
+  );
   const homePush = useShortcutPush(
     HOME_PUSH,
     access === 'ready' && me?.home_list === true,
@@ -1743,13 +1759,6 @@ export default function HomeKartApp() {
   };
   /** What the header says is open. */
   const openName = shownTrip?.name ?? currentList.name;
-  const themeTargets = [
-    ...(me ? [{ id: null, name: 'Main', look: mainLook(me) }] : []),
-    // Ended ones keep their look, but there is no need to choose another.
-    ...budgets
-      .filter(({ id }) => id === shownTrip?.id || !shortTerm.some((t) => t.id === id && t.end))
-      .map(({ id, name }) => ({ id, name, look: looks[id] })),
-  ];
   useEffect(() => {
     if (access !== 'ready' || !me) return;
     try {
@@ -1758,6 +1767,19 @@ export default function HomeKartApp() {
       // Ignore storage errors
     }
   }, [access, me, listLook]);
+  /** What else has the same colours, so whoever chooses them can tell. */
+  const twinOf = (id: string | null) => {
+    if (!me) return undefined;
+    const look = id === null ? mainLook(me) : looks[id];
+    if (id !== null && mainLook(me) === look) return 'The app';
+    // Ended ones keep their look, but are seldom opened.
+    return budgets.find(
+      (other) =>
+        other.id !== id &&
+        looks[other.id] === look &&
+        !shortTerm.some((trip) => trip.id === other.id && trip.end)
+    )?.name;
+  };
   const selectAppTheme = (budget: string | null, theme: AppTheme | null) => {
     setMe((current) => {
       if (!current) return current;
@@ -1766,7 +1788,45 @@ export default function HomeKartApp() {
       return { ...current, themes: theme ? { ...others, [budget]: theme } : others };
     });
   };
-  const saveSeparateBudget = async (amount: number): Promise<string | null> => {
+  const openTrash = () => {
+    fetchTrash();
+    setConfirmDeleteId(null);
+    setConfirmEmptyTrash(false);
+    setShowTrashModal(true);
+  };
+  const openAppSettings = (row: string | null = null) => {
+    // Clear these before the window shows, so nothing typed is lost.
+    setPinInput('');
+    setRemovePin(false);
+    setSettingsError(null);
+    setPinnedStaplesInput(pinnedStaples.join(', '));
+    setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
+    fetchTrash();
+    setSettingsStart(row);
+    setShowSettingsModal(true);
+  };
+  const openBudgetSettings = () => {
+    if (!shownTrip) fetchTrash();
+    setSettingsFor(shownTrip?.id ?? envKey);
+  };
+  const saveStaples = async (staples: string[]): Promise<string | null> => {
+    try {
+      const res = await apiFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ env_key: envKey, pinned_staples: staples }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => null);
+        return json?.error || 'Could not save the pinned items.';
+      }
+      setPinnedStaples(staples);
+      return null;
+    } catch {
+      return 'Could not save the pinned items. Check your connection.';
+    }
+  };
+  const saveMonthlyBudget = async (amount: number): Promise<string | null> => {
     try {
       const res = await apiFetch('/api/settings', {
         method: 'POST',
@@ -1835,10 +1895,9 @@ export default function HomeKartApp() {
       // Ignore storage errors
     }
   };
-  // Two lists switch with one tap. More than that need a menu.
-  const hasPicker =
-    me !== null &&
-    (me.can_create_budgets || shortTerm.length > 0 || lists.length > 2 || lists.some((list) => list.budget_of));
+  // The menu also leads to the settings of what is open.
+  // It keeps its shape while the sign-in is checked, so nothing moves.
+  const hasPicker = me !== null || (access === 'checking' && savedLook !== null);
 
   const handleSwitchEnv = async (next: EnvKey) => {
     if (next === envKey) return;
@@ -2071,7 +2130,6 @@ export default function HomeKartApp() {
                   ui={ui}
                   formatMonth={formatMonthLabel}
                   formatDay={formatDayHeading}
-                  onRemoved={() => undefined}
                 />
                 <button
                   type="button"
@@ -2184,12 +2242,7 @@ export default function HomeKartApp() {
             {!shownTrip && (!autoHideBinIcon || trashedEntries.length > 0) && (
               <button
                 type="button"
-                onClick={() => {
-                  fetchTrash();
-                  setConfirmDeleteId(null);
-                  setConfirmEmptyTrash(false);
-                  setShowTrashModal(true);
-                }}
+                onClick={openTrash}
                 className="relative w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
                 title="Recycle Bin"
               >
@@ -2205,18 +2258,9 @@ export default function HomeKartApp() {
             )}
             <button
               type="button"
-              onClick={() => {
-                // Clear these before the window shows, so nothing typed is lost.
-                setPinInput('');
-                setRemovePin(false);
-                setSettingsError(null);
-                setPinnedStaplesInput(pinnedStaples.join(', '));
-                setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
-                fetchTrash();
-                setShowSettingsModal(true);
-              }}
+              onClick={() => openAppSettings()}
               className="w-9 h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition"
-              title="Settings"
+              title="App Settings"
             >
               <Settings className="w-[18px] h-[18px]" />
             </button>
@@ -2830,7 +2874,7 @@ entryGroups.map((group) => (
             }
             canEdit={canAdd}
             ui={ui}
-            onSave={saveSeparateBudget}
+            onSave={saveMonthlyBudget}
           />
         </main>
       )}
@@ -2872,7 +2916,7 @@ entryGroups.map((group) => (
           ui={ui}
           formatMonth={formatMonthLabel}
           formatDay={formatDayHeading}
-          onRemoved={() => setTab('log')}
+          onOpenSettings={openBudgetSettings}
         />
       )}
       {onHome && shownView === 'bills' && (
@@ -3175,35 +3219,14 @@ entryGroups.map((group) => (
         />
       )}
 
-      {showSettingsModal && (
+      {showSettingsModal && !me && (
         <SettingsModal
           ui={ui}
           envKey={envKey}
-          me={me}
-          lists={lists}
-          themeTargets={themeTargets}
-          openBudget={shownTrip?.id ?? (inSeparate ? envKey : null)}
-          onSelectAppTheme={selectAppTheme}
-          trip={shownTrip ?? null}
-          onSendTrip={trips.send}
-          part={myPart.latest && formatMonthLabel(myPart.latest.month).split(' ')[0]}
-          onOpenPart={() => {
-            setShowSettingsModal(false);
-            myPart.ask(myPart.latest?.month ?? null);
-          }}
           onOpenPeople={() => {
             setShowSettingsModal(false);
             setShowPeople(true);
           }}
-          onPractice={() => {
-            setShowSettingsModal(false);
-            setPracticing(true);
-          }}
-          onChangeCode={() => {
-            setShowSettingsModal(false);
-            setShowChangeCode(true);
-          }}
-          onSignOut={signOut}
           onSwitchEnv={handleSwitchEnv}
           isMineShared={isMineShared}
           setIsMineShared={setIsMineShared}
@@ -3221,16 +3244,12 @@ entryGroups.map((group) => (
           trashedCount={trashedEntries.length}
           onOpenTrash={() => {
             setShowSettingsModal(false);
-            fetchTrash();
-            setConfirmDeleteId(null);
-            setConfirmEmptyTrash(false);
-            setShowTrashModal(true);
+            openTrash();
           }}
           exportTheme={exportTheme}
           exportThemes={REPORT_THEMES}
           onSelectTheme={handleSelectTheme}
           push={push}
-          homePush={me?.home_list ? homePush : null}
           autoHideBinIcon={autoHideBinIcon}
           onToggleAutoHideBin={toggleAutoHideBin}
           apiFetch={apiFetch}
@@ -3243,6 +3262,91 @@ entryGroups.map((group) => (
           error={settingsError}
           onSubmit={saveBudget}
           onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+
+      {showSettingsModal && me && (
+        <AppSettings
+          me={me}
+          startOpen={settingsStart}
+          part={myPart.latest && formatMonthLabel(myPart.latest.month).split(' ')[0]}
+          imageTheme={exportTheme}
+          onImageTheme={handleSelectTheme}
+          push={push}
+          homePush={me.home_list ? homePush : null}
+          themeTwin={twinOf(null)}
+          hidesEmptyBin={autoHideBinIcon}
+          onToggleBin={toggleAutoHideBin}
+          onSelectTheme={selectAppTheme}
+          apiFetch={apiFetch}
+          onChangeCode={() => {
+            setShowSettingsModal(false);
+            setShowChangeCode(true);
+          }}
+          onSignOut={signOut}
+          onOpenPart={() => {
+            setShowSettingsModal(false);
+            myPart.ask(myPart.latest?.month ?? null);
+          }}
+          onOpenPeople={() => {
+            setShowSettingsModal(false);
+            setShowPeople(true);
+          }}
+          onPractice={() => {
+            setShowSettingsModal(false);
+            setPracticing(true);
+          }}
+          onClose={closeSettings}
+        />
+      )}
+
+      {settingsFor === envKey && me && !shownTrip && (
+        <ListSettings
+          key={envKey}
+          me={me}
+          list={currentList}
+          look={looks[envKey] ?? listLook}
+          twin={twinOf(envKey)}
+          budget={budgetManaged ? null : monthlyBudget}
+          staples={pinnedStaples}
+          binCount={trashedEntries.length}
+          push={envKey === me.id ? null : listPush}
+          onSaveBudget={saveMonthlyBudget}
+          onSaveStaples={saveStaples}
+          onSelectTheme={selectAppTheme}
+          onOpenAppTheme={() => {
+            closeSettings();
+            openAppSettings('Theme');
+          }}
+          onOpenBin={() => {
+            closeSettings();
+            openTrash();
+          }}
+          onChanged={() => checkAccess(envKey, true)}
+          onRestored={() => {
+            fetchEntries();
+            fetchTrash();
+            fetchTrends(monthKey);
+          }}
+          apiFetch={apiFetch}
+          onClose={closeSettings}
+        />
+      )}
+
+      {me && shownTrip && settingsFor === shownTrip.id && trips.data && (
+        <TripSettings
+          key={shownTrip.id}
+          me={me}
+          trip={shownTrip}
+          people={trips.data.people}
+          today={getMaldivesDateKey()}
+          look={looks[shownTrip.id]}
+          twin={twinOf(shownTrip.id)}
+          onSend={trips.send}
+          onSelectTheme={selectAppTheme}
+          apiFetch={apiFetch}
+          onRemoved={closeSettings}
+          onClose={closeSettings}
         />
       )}
 
@@ -3274,6 +3378,10 @@ entryGroups.map((group) => (
           apiFetch={apiFetch}
           openShort={shownTrip?.id ?? null}
           today={getMaldivesDateKey()}
+          onOpenSettings={() => {
+            setListsTop(null);
+            openBudgetSettings();
+          }}
           onOpenShort={(id) => {
             setListsTop(null);
             setShortOpen(id);

@@ -6,7 +6,7 @@ import { toPng } from 'html-to-image';
 import PendingEntries from '@/components/PendingEntries';
 import ReportCard from '@/components/ReportCard';
 import SettleUp from '@/components/SettleUp';
-import TripForm, {
+import {
   cardClass,
   dateClass,
   DeleteButton,
@@ -53,45 +53,25 @@ function NamePill({ person }: { person: TripPerson | undefined }) {
   );
 }
 
-/** What it came to against its budget, with changing and ending it. */
+/** What it came to against its budget. */
 function Summary({
   trip,
-  people,
-  myId,
   today,
-  canEdit,
   ui,
   formatMonth,
-  onSend,
-  onRemoved,
+  onOpenSettings,
 }: {
   trip: TripWithItems;
-  people: TripPerson[];
-  myId: string;
   today: string;
-  canEdit: boolean;
   ui: Look;
   formatMonth: (monthKey: string) => string;
-  onSend: SendTrip;
-  onRemoved: () => void;
+  /** Left out without a connection. */
+  onOpenSettings?: () => void;
 }) {
-  const [open, setOpen] = useState<'change' | 'end' | null>(null);
-  const [end, setEnd] = useState(today);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const { spent, types, months } = sumTrip(trip.items);
   const left = round((trip.budget ?? 0) - spent);
   const full = Math.max(trip.budget ?? 0, spent, 1);
   const day = daysBetween(trip.start, trip.end ?? today);
-  const linkClass = 'py-1.5 text-xs font-semibold disabled:opacity-50';
-
-  const send = async (body: Record<string, unknown>) => {
-    setBusy(true);
-    const problem = await onSend({ id: trip.id, ...body });
-    setBusy(false);
-    setError(problem);
-    if (!problem) setOpen(null);
-  };
 
   return (
     <section aria-label={trip.name} className={`p-4 ${cardClass}`}>
@@ -161,87 +141,17 @@ function Summary({
         </dl>
       )}
 
-      {canEdit && trip.can_manage && open === null && (
-        <div className="mt-1.5 -mb-1 flex justify-between gap-3">
+      {onOpenSettings && (
+        <div className="-mb-1 mt-1.5 text-right">
           <button
             type="button"
-            onClick={() => setOpen('change')}
-            className={`${linkClass} ${ui.activeText}`}
+            onClick={onOpenSettings}
+            className={`py-1.5 text-xs font-semibold ${ui.activeText}`}
           >
-            Change
+            Budget Settings
           </button>
-          {trip.end ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => send({ action: 'open_again' })}
-              className={`${linkClass} text-ui-600`}
-            >
-              Open Again
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setOpen('end')}
-              className={`${linkClass} text-ui-600`}
-            >
-              End Budget
-            </button>
-          )}
         </div>
       )}
-      {open === 'change' && (
-        <div className="mt-3 border-t border-ui-100 pt-3">
-          <TripForm
-            trip={trip}
-            people={people}
-            myId={myId}
-            today={today}
-            ui={ui}
-            onSend={onSend}
-            onDone={(id) => (id ? setOpen(null) : onRemoved())}
-            onCancel={() => setOpen(null)}
-          />
-        </div>
-      )}
-      {open === 'end' && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (busy) return;
-            send({ action: 'end', end });
-          }}
-          className="mt-3 space-y-2.5 border-t border-ui-100 pt-3"
-        >
-          <label className={labelClass}>
-            Last Day
-            <input
-              type="date"
-              required
-              min={trip.start}
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-              className={`mt-1 ${dateClass} ${ui.focusBorder}`}
-            />
-          </label>
-          <p className="text-[11px] text-ui-500">
-            It stays saved, and you can open it again if something is missing.
-          </p>
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className={`flex-1 ${mainButton} ${ui.btnPrimary}`}
-            >
-              {busy ? 'Saving...' : 'End It'}
-            </button>
-            <button type="button" onClick={() => setOpen(null)} className={plainButton}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-      <Problem text={error} />
     </section>
   );
 }
@@ -794,7 +704,7 @@ export default function ShortTerm({
   ui,
   formatMonth,
   formatDay,
-  onRemoved,
+  onOpenSettings,
 }: {
   trip: TripWithItems;
   people: TripPerson[];
@@ -808,7 +718,8 @@ export default function ShortTerm({
   ui: Look;
   formatMonth: (monthKey: string) => string;
   formatDay: (iso: string) => string;
-  onRemoved: () => void;
+  /** Left out without a connection. */
+  onOpenSettings?: () => void;
 }) {
   const wide = useWide();
   const { send } = trips;
@@ -817,14 +728,10 @@ export default function ShortTerm({
   const summary = (
     <Summary
       trip={trip}
-      people={people}
-      myId={myId}
       today={today}
-      canEdit={canEdit}
       ui={ui}
       formatMonth={formatMonth}
-      onSend={send}
-      onRemoved={onRemoved}
+      onOpenSettings={onOpenSettings}
     />
   );
   const add = trips.canRecord && !trip.end && (

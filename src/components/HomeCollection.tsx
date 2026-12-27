@@ -770,7 +770,7 @@ function Contributions({
               {separate.length > 0 && (
                 <p className="mb-2 text-[11px] text-ui-500">
                   Separate means kept out of the home budget. An admin can change it to Member in
-                  Settings, under People.
+                  App Settings, under People.
                 </p>
               )}
               <div className="mt-1 flex flex-wrap gap-2">

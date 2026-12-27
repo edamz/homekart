@@ -1,0 +1,493 @@
+'use client';
+
+import React, { useState } from 'react';
+import BackupSection from '@/components/BackupSection';
+import { postPeople } from '@/components/PeopleModal';
+import {
+  ActionRow,
+  DangerRow,
+  FieldRow,
+  noteClass,
+  SaveButton,
+  SettingError,
+  SettingRow,
+  SettingsGroup,
+  SettingsWindow,
+  SwitchRow,
+  useRowSave,
+  type PushSetting,
+  type Save,
+} from '@/components/SettingsParts';
+import SharePills from '@/components/SharePills';
+import ThemeRow from '@/components/ThemeRow';
+import { CurrencyFields, splitFor, SPLITS, SplitPicker } from '@/components/TripForm';
+import { mainLook, type Look } from '@/lib/budget-look';
+import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
+import { THEMES } from '@/lib/themes';
+import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
+import { useAccount } from '@/lib/use-account';
+import type { SendTrip } from '@/lib/use-trips';
+
+type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+interface Shared {
+  me: Me;
+  look: Look;
+  /** What else has the same colours, by name. */
+  twin?: string;
+  onSelectTheme: (budget: string | null, theme: AppTheme | null) => void;
+  apiFetch: ApiFetch;
+  onClose: () => void;
+}
+
+const namesOf = (people: Array<{ id: string; name: string }>, ids: string[]) =>
+  people
+    .filter(({ id }) => ids.includes(id))
+    .map(({ name }) => name)
+    .join(', ') || 'Nobody';
+
+/** Each tap is saved at once, and the row stays open for the next. */
+function Share({
+  note,
+  people,
+  sharedWith,
+  onShare,
+}: {
+  note: string;
+  people: Array<{ id: string; name: string }>;
+  sharedWith: string[];
+  onShare: (id: string, on: boolean) => Promise<string | null>;
+}) {
+  const { busy, error, run } = useRowSave();
+  return (
+    <>
+      <p className={noteClass}>{note}</p>
+      <SharePills
+        people={people}
+        sharedWith={sharedWith}
+        disabled={busy}
+        onShare={(id, on) => run(() => onShare(id, on), true)}
+      />
+      <SettingError text={error} />
+    </>
+  );
+}
+
+/** Settings for one list: a person's own, or a monthly budget. */
+export function ListSettings({
+  me,
+  list,
+  look,
+  twin,
+  budget,
+  staples,
+  binCount,
+  push,
+  onSaveBudget,
+  onSaveStaples,
+  onSelectTheme,
+  onOpenAppTheme,
+  onOpenBin,
+  onChanged,
+  onRestored,
+  apiFetch,
+  onClose,
+}: Shared & {
+  list: OpenList;
+  /** Null when whoever runs the home budget sets it. */
+  budget: number | null;
+  staples: string[];
+  binCount: number;
+  /** For a list other than their own, which App Settings has. */
+  push: PushSetting | null;
+  onSaveBudget: Save<number>;
+  onSaveStaples: Save<string[]>;
+  onOpenAppTheme: () => void;
+  onOpenBin: () => void;
+  /** Loads the lists again. */
+  onChanged: () => Promise<void>;
+  onRestored: () => void;
+}) {
+  const { account, failed, reload } = useAccount(me.id, apiFetch);
+  const isSeparate = list.budget_of !== undefined;
+  const isMine = list.own;
+  /** Looking only stops at their own list, as when it is saved. */
+  const canSave = me.can_record || list.id === me.id;
+  const sharedWith = account?.sharedWith[list.id] ?? [];
+  const change = async (body: Record<string, unknown>) => {
+    const result = await postPeople(apiFetch, { action: 'update_budget', id: list.id, ...body });
+    if (!result.error) await onChanged();
+    return result.error ?? null;
+  };
+
+  return (
+    <SettingsWindow title={`${list.name} Settings`} onClose={onClose}>
+      {failed && <SettingError text="Could not load everything. Check your connection." />}
+      {((isSeparate && isMine) || budget !== null) && canSave && (
+        <SettingsGroup title="Budget">
+          {isSeparate && isMine && (
+            <FieldRow
+              label="Name"
+              shown={list.name}
+              value={list.name}
+              maxLength={20}
+              required
+              onSave={(name) => change({ name })}
+            />
+          )}
+          {budget !== null && canSave && (
+            <FieldRow
+              label="Monthly Budget"
+              shown={budget > 0 ? budget.toLocaleString() : 'Not Set'}
+              value={budget > 0 ? String(budget) : ''}
+              type="number"
+              placeholder="e.g. 3000"
+              note="Leave it blank or 0 to hide the budget bar."
+              onSave={(text) => onSaveBudget(Math.max(0, Number(text) || 0))}
+            />
+          )}
+        </SettingsGroup>
+      )}
+
+      <SettingsGroup title="Look">
+        {isSeparate ? (
+          <ThemeRow
+            budget={list}
+            value={me.themes[list.id] ?? null}
+            look={look}
+            twin={twin}
+            onChange={onSelectTheme}
+            apiFetch={apiFetch}
+          />
+        ) : (
+          <ActionRow
+            label="Theme"
+            value="Same as App"
+            dot={THEMES[mainLook(me)].bar}
+            onClick={onOpenAppTheme}
+          />
+        )}
+      </SettingsGroup>
+
+      {isMine && account && account.others.length > 0 && (
+        <SettingsGroup title="People">
+          <SettingRow
+            label={isSeparate ? 'Share With' : 'Share My Whole List With'}
+            value={namesOf(account.others, sharedWith)}
+          >
+            <Share
+              note={
+                isSeparate
+                  ? 'They can see and change everything in this budget only, not your list.'
+                  : 'They can see and change all your entries, To Buy and past months. To share one budget only, open that budget and its settings.'
+              }
+              people={account.others}
+              sharedWith={sharedWith}
+              onShare={async (id, on) => {
+                const result = await postPeople(apiFetch, {
+                  action: 'share',
+                  list: list.id,
+                  id,
+                  on,
+                });
+                if (!result.error) await reload();
+                return result.error ?? null;
+              }}
+            />
+          </SettingRow>
+          {!isSeparate && me.home_list && (
+            <p className={`px-3 py-2.5 ${noteClass}`}>
+              Everyone in the home budget can see new entries in your list. Separate budgets stay
+              private.
+            </p>
+          )}
+          {!isSeparate && !me.home_list && !canSeeHome(me.role) && me.role !== 'separate' && (
+            <p className={`px-3 py-2.5 ${noteClass}`}>
+              Whoever runs the home budget can see your monthly total and budget, but not your
+              entries.
+            </p>
+          )}
+        </SettingsGroup>
+      )}
+
+      {canSave && (
+        <SettingsGroup title="Adding">
+          <FieldRow
+            label="Pinned Items"
+            shown={staples.length > 0 ? staples.join(', ') : 'None'}
+            value={staples.join(', ')}
+            placeholder="e.g. Eggs, Milk, Chicken, Bread"
+            note="Shown first when you add. Put a comma between them."
+            onSave={(text) =>
+              onSaveStaples(
+                text
+                  .split(',')
+                  .map((item) => item.trim())
+                  .filter(Boolean)
+              )
+            }
+          />
+        </SettingsGroup>
+      )}
+
+      {push?.supported && (
+        <SettingsGroup title="Notifications">
+          <SwitchRow
+            label="Notifications"
+            about={`When something happens in ${list.name}`}
+            on={push.enabled}
+            disabled={push.busy}
+            error={push.error}
+            onToggle={push.toggle}
+          />
+        </SettingsGroup>
+      )}
+
+      <SettingsGroup title="Records">
+        <ActionRow label="Recycle Bin" value={String(binCount)} onClick={onOpenBin} />
+        <SettingRow label="Backup and Restore">
+          <BackupSection
+            inRow
+            envKey={list.id}
+            name={list.name}
+            withHome={me.role === 'admin' && me.id === list.id}
+            apiFetch={apiFetch}
+            onRestored={onRestored}
+          />
+        </SettingRow>
+      </SettingsGroup>
+
+      {isSeparate && isMine && me.can_record && (
+        <SettingsGroup title="Finish">
+          <DangerRow
+            label="Remove Budget"
+            confirm={`Remove ${list.name}`}
+            note="Its entries are kept. To bring it back, tap your name at the top."
+            onConfirm={async () => {
+              const problem = await change({ removed: true });
+              if (!problem) onClose();
+              return problem;
+            }}
+          />
+        </SettingsGroup>
+      )}
+    </SettingsWindow>
+  );
+}
+
+/** Settings for a short-term budget. */
+export function TripSettings({
+  me,
+  trip,
+  people,
+  today,
+  look,
+  twin,
+  onSend,
+  onSelectTheme,
+  apiFetch,
+  onRemoved,
+  onClose,
+}: Shared & {
+  trip: TripWithItems;
+  people: TripPerson[];
+  today: string;
+  onSend: SendTrip;
+  onRemoved: () => void;
+}) {
+  const canChange = trip.can_manage && me.can_record;
+  const change = (changes: Record<string, unknown>) => {
+    const { name, budget, start, members, split, currency, rate } = trip;
+    const details = { name, budget, start, members, split, currency, rate };
+    return onSend({ action: 'change', id: trip.id, ...details, ...changes });
+  };
+  // Someone added earlier stays, even if they can no longer sign in.
+  const others = people.filter(
+    (person) => person.id !== trip.owner && (person.allowed || trip.members.includes(person.id))
+  );
+  const theme = (
+    <SettingsGroup title="Look">
+      <ThemeRow
+        budget={trip}
+        value={me.themes[trip.id] ?? null}
+        look={look}
+        twin={twin}
+        onChange={onSelectTheme}
+        apiFetch={apiFetch}
+      />
+    </SettingsGroup>
+  );
+
+  return (
+    <SettingsWindow title={`${trip.name} Settings`} onClose={onClose}>
+      {canChange ? (
+        <>
+          <SettingsGroup title="Budget">
+            <FieldRow
+              label="Name"
+              shown={trip.name}
+              value={trip.name}
+              maxLength={30}
+              required
+              onSave={(name) => change({ name })}
+            />
+            <FieldRow
+              label="Budget"
+              shown={trip.budget ? trip.budget.toLocaleString() : 'Not Set'}
+              value={trip.budget ? String(trip.budget) : ''}
+              type="number"
+              placeholder="e.g. 15000"
+              onSave={(budget) => change({ budget })}
+            />
+            <FieldRow
+              label="Starts"
+              shown={formatTripDate(trip.start)}
+              value={trip.start}
+              type="date"
+              required
+              onSave={(start) => change({ start })}
+            />
+          </SettingsGroup>
+          {theme}
+          <SettingsGroup title="People">
+            {others.length > 0 && (
+              <SettingRow label="Share With" value={namesOf(others, trip.members)}>
+                <Share
+                  note="They can see and add to this budget only, not your list. They find it by tapping their name at the top."
+                  people={others}
+                  sharedWith={trip.members}
+                  onShare={(id, on) => {
+                    const members = on
+                      ? [...trip.members, id]
+                      : trip.members.filter((other) => other !== id);
+                    return change({ members, split: splitFor(members, trip.split) });
+                  }}
+                />
+              </SettingRow>
+            )}
+            {trip.members.length > 1 && (
+              <SettingRow
+                label="Split the Cost"
+                value={SPLITS.find(({ id }) => id === trip.split)?.label}
+              >
+                <Split trip={trip} people={people} onSave={(split) => change({ split })} />
+              </SettingRow>
+            )}
+          </SettingsGroup>
+          <SettingsGroup title="Money">
+            <SettingRow
+              label="Foreign Currency"
+              value={trip.currency ? `${trip.currency} · ${trip.rate}` : 'None'}
+            >
+              <Currency trip={trip} onSave={change} />
+            </SettingRow>
+          </SettingsGroup>
+          <SettingsGroup title="Finish">
+            {trip.end ? (
+              <OpenAgain onOpen={() => onSend({ action: 'open_again', id: trip.id })} />
+            ) : (
+              <FieldRow
+                label="End Budget"
+                shown=""
+                value={today}
+                type="date"
+                required
+                note="Choose the last day. It stays saved, and you can open it again."
+                onSave={(end) => onSend({ action: 'end', id: trip.id, end })}
+              />
+            )}
+            <DangerRow
+              label="Delete Budget"
+              confirm={`Delete ${trip.name}`}
+              note="Everything recorded in it is deleted for everyone. This can’t be undone."
+              onConfirm={async () => {
+                const problem = await onSend({ action: 'remove', id: trip.id });
+                if (!problem) onRemoved();
+                return problem;
+              }}
+            />
+          </SettingsGroup>
+        </>
+      ) : (
+        <>
+          {theme}
+          <p className={`px-1 ${noteClass}`}>
+            {people.find((person) => person.id === trip.owner)?.name ?? 'Whoever'} started this
+            budget and can change the rest.
+          </p>
+        </>
+      )}
+    </SettingsWindow>
+  );
+}
+
+function OpenAgain({ onOpen }: { onOpen: () => Promise<string | null> }) {
+  const { busy, error, run } = useRowSave();
+  return (
+    <>
+      <ActionRow label="Open Again" disabled={busy} onClick={() => run(onOpen)} />
+      {error && (
+        <div className="px-3 pb-2">
+          <SettingError text={error} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Split({
+  trip,
+  people,
+  onSave,
+}: {
+  trip: TripWithItems;
+  people: TripPerson[];
+  onSave: Save<TripWithItems['split']>;
+}) {
+  const { busy, error, run } = useRowSave();
+  return (
+    <>
+      <SplitPicker
+        members={trip.members}
+        people={people}
+        value={trip.split}
+        disabled={busy}
+        onChange={(split) => run(() => onSave(split), true)}
+      />
+      <SettingError text={error} />
+    </>
+  );
+}
+
+function Currency({
+  trip,
+  onSave,
+}: {
+  trip: TripWithItems;
+  onSave: Save<{ currency: string; rate: string }>;
+}) {
+  const { busy, error, run } = useRowSave();
+  const [currency, setCurrency] = useState(trip.currency ?? '');
+  const [rate, setRate] = useState(trip.rate ? String(trip.rate) : '');
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => onSave({ currency, rate }));
+      }}
+    >
+      <CurrencyFields
+        currency={currency}
+        rate={rate}
+        isNew={!trip.rate}
+        onChange={(nextCurrency, nextRate) => {
+          setCurrency(nextCurrency);
+          setRate(nextRate);
+        }}
+      />
+      <SaveButton busy={busy} />
+      <SettingError text={error} />
+    </form>
+  );
+}
