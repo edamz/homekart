@@ -150,15 +150,21 @@ export function useTrips(
     const retry = () => {
       if (document.visibilityState === 'visible' && readPending().length > 0) flush();
     };
+    // One may have been shared with them since.
+    const reopened = () => {
+      if (document.visibilityState !== 'visible') return;
+      load();
+      retry();
+    };
     const interval = setInterval(retry, RETRY_MS);
     window.addEventListener('online', retry);
-    document.addEventListener('visibilitychange', retry);
+    document.addEventListener('visibilitychange', reopened);
     return () => {
       clearInterval(interval);
       window.removeEventListener('online', retry);
-      document.removeEventListener('visibilitychange', retry);
+      document.removeEventListener('visibilitychange', reopened);
     };
-  }, [flush]);
+  }, [flush, load]);
 
   const send: SendTrip = async (body) => {
     try {

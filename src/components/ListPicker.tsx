@@ -68,13 +68,13 @@ export default function ListPicker({
   const [form, setForm] = useState<'new' | EnvKey | null>(null);
   const [type, setType] = useState<'monthly' | 'short'>('monthly');
   const [showEnded, setShowEnded] = useState(false);
-  const allTrips = (me.short_budgets && trips.data?.trips) || [];
+  const allTrips = trips.data?.trips ?? [];
   const ended = allTrips.filter((trip) => trip.end);
   const shownTrips = [...allTrips.filter((trip) => !trip.end), ...(showEnded ? ended : [])];
   const loadTrips = trips.load;
   useEffect(() => {
-    if (me.short_budgets) loadTrips();
-  }, [me.short_budgets, loadTrips]);
+    loadTrips();
+  }, [loadTrips]);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -305,27 +305,25 @@ export default function ListPicker({
         {me.can_create_budgets &&
           (form === 'new' ? (
             <div className="space-y-3 rounded-xl border border-ui-200 p-3">
-              {me.short_budgets && (
-                <div
-                  role="group"
-                  aria-label="Type of Budget"
-                  className="grid grid-cols-2 gap-1 rounded-xl bg-ui-100 p-1"
-                >
-                  {BUDGET_TYPES.map(([option, label]) => (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={type === option}
-                      onClick={() => setType(option)}
-                      className={`py-1.5 rounded-lg text-xs font-semibold ${
-                        type === option ? 'bg-emerald-600 text-white' : 'text-ui-600'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div
+                role="group"
+                aria-label="Type of Budget"
+                className="grid grid-cols-2 gap-1 rounded-xl bg-ui-100 p-1"
+              >
+                {BUDGET_TYPES.map(([option, label]) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={type === option}
+                    onClick={() => setType(option)}
+                    className={`py-1.5 rounded-lg text-xs font-semibold ${
+                      type === option ? 'bg-emerald-600 text-white' : 'text-ui-600'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               {type === 'short' ? (
                 <>
                   <p className="text-xs text-ui-500">
