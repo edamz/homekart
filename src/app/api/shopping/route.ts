@@ -1,6 +1,7 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { boughtBy, tellBought, tellTicked, type StoredItem } from '@/lib/bought';
 import type { EnvKey } from '@/lib/people-types';
+import { capitalizeItems } from '@/lib/item-name';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import {
   addShoppingItems,
@@ -121,8 +122,8 @@ export async function PATCH(req: NextRequest) {
     return saveTicks(req, envKey, body.ticks, idsIn(body.bought));
   }
   const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id : null;
-  const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 80) : '';
-  if (!id || !text) return NextResponse.json({ error: 'Type an item name.' }, { status: 400 });
+  const typed = typeof body?.text === 'string' ? body.text.trim().slice(0, 80) : '';
+  if (!id || !typed) return NextResponse.json({ error: 'Type an item name.' }, { status: 400 });
 
   try {
     const home = await getHomeShopper(req, envKey);
@@ -131,6 +132,7 @@ export async function PATCH(req: NextRequest) {
     if (!item) {
       return NextResponse.json({ error: 'That item was already removed.' }, { status: 404 });
     }
+    const text = typed === item.text ? typed : capitalizeItems(typed);
     const target = lists.find((list) => list.id === (body.move_to ?? item.list));
     if (!target) return NextResponse.json({ error: 'That list was deleted.' }, { status: 404 });
     if (

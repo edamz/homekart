@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
+import { capitalizeItems } from '@/lib/item-name';
 import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesDateKey, getMaldivesMonthKey } from '@/lib/supabase';
 import { notifyHomeEntries } from '@/lib/push';
 import { getPerson, requireApp, requireList, findEntryEnv } from '@/lib/access';
@@ -47,7 +48,7 @@ function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
   if (typeof candidate.items !== 'string') return null;
   const amount = Number(candidate.amount);
   if (!candidate.items.trim() || !Number.isFinite(amount)) return null;
-  return { items: candidate.items.trim(), amount };
+  return { items: capitalizeItems(candidate.items.trim()), amount };
 }
 
 export async function GET(req: NextRequest) {
@@ -142,7 +143,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ entries: data ?? [] }, { status: 201 });
   }
 
-  let items = typeof body.items === 'string' ? body.items.trim() : '';
+  let items = typeof body.items === 'string' ? capitalizeItems(body.items.trim()) : '';
   let amount = Number(body.amount);
 
   if ((!items || !Number.isFinite(amount)) && typeof body.text === 'string') {

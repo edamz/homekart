@@ -1,3 +1,4 @@
+import { capitalizeItems } from '@/lib/item-name';
 import { after, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
 import { notifyEnv, notifyHomeEntries } from '@/lib/push';
@@ -32,6 +33,7 @@ async function saveEntry(
     );
   }
 
+  parsed.items = capitalizeItems(parsed.items);
   const monthKey = monthKeyParam || getMaldivesMonthKey();
   const today = getMaldivesDateKey();
   const supabase = getSupabaseAdmin();
