@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { resetBudgetAlert } from '@/lib/budget';
 import { readBudget } from '@/lib/home-plan';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
+import { databaseProblem } from '@/lib/problems';
 import {
   getPeople,
   getPerson,
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest) {
     .in('key', [staplesKey, 'mine:is_mine_shared', 'mine:pin']);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return databaseProblem(error, 'load the settings');
   }
 
   const map = new Map<string, string>();
@@ -162,7 +163,7 @@ export async function POST(req: NextRequest) {
     .upsert(rows, { onConflict: 'key' });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return databaseProblem(error, 'save the settings');
   }
 
   if (body.monthly_budget !== undefined) after(() => resetBudgetAlert(envKey));

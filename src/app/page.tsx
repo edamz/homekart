@@ -63,7 +63,9 @@ import {
 } from '@/lib/people-types';
 import { THEMES } from '@/lib/themes';
 import { budgetLooks, budgetsOf, mainLook, type Look } from '@/lib/budget-look';
-import { useTrips } from '@/lib/use-trips';
+import { forgetTrips, useTrips } from '@/lib/use-trips';
+import { useMyPart } from '@/lib/use-my-part';
+import MyPartCard from '@/components/MyPartCard';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
 import PracticeMode from '@/components/PracticeMode';
@@ -219,7 +221,7 @@ function resolveQuickDate(raw: string, monthKey: string): {
 }
 
 interface AppLink {
-  tab: 'shop' | 'export' | 'home';
+  tab: 'shop' | 'export' | 'home' | 'part';
   env?: EnvKey;
   month?: string;
   /** Which part of Home. */
@@ -243,6 +245,7 @@ function readAppLink(search: string): AppLink | null {
       shop: params.get('shop') ?? undefined,
     };
   }
+  if (params.get('tab') === 'part' && MONTH_KEY.test(month)) return { tab: 'part', month };
   if (params.get('tab') === 'home') {
     const view = params.get('view');
     return {
@@ -496,6 +499,14 @@ export default function HomeKartApp() {
     [checkAccess]
   );
 
+  const myPart = useMyPart(
+    access === 'ready' && me !== null && me.role !== 'separate',
+    homeRefresh,
+    getMaldivesDateKey(),
+    apiFetch
+  );
+  const askForPart = myPart.ask;
+
   const push = useShortcutPush(envKey, access === 'ready', apiFetch);
   const homePush = useShortcutPush(
     HOME_PUSH,
@@ -520,7 +531,9 @@ export default function HomeKartApp() {
       const link = readAppLink(
         window.location.pathname === '/buy' ? '?tab=shop' : window.location.search
       );
-      if (link) {
+      if (link?.tab === 'part') {
+        if (link.month) askForPart(link.month);
+      } else if (link) {
         // A link to the home budget leaves any separate budget that was open.
         const isSeparate = (id: string) =>
           Array.isArray(savedLists) &&
@@ -542,7 +555,7 @@ export default function HomeKartApp() {
         if (link.view) setHomeView(link.view);
         if (link.month) setMonthKey(link.month);
       }
-      const startMonth = link?.month ?? getMaldivesMonthKey();
+      const startMonth = (link?.tab !== 'part' && link?.month) || getMaldivesMonthKey();
       const saved = loadSavedEntries<Entry>(startEnv, startMonth);
       if (saved) {
         setEntries(saved.entries);
@@ -551,7 +564,7 @@ export default function HomeKartApp() {
         setShowingSaved(true);
       }
       // The To Buy icon keeps its address, so a reload stays on To Buy.
-      if (link?.env || link?.tab === 'home') {
+      if (link?.env || link?.tab === 'home' || link?.tab === 'part') {
         window.history.replaceState(null, '', '/');
       }
       setAutoHideBinIcon(localStorage.getItem('homekart_autohide_bin') === 'true');
@@ -575,12 +588,16 @@ export default function HomeKartApp() {
   useEffect(() => {
     if (access !== 'checking') setShowingSaved(false);
     if (access === 'pin') forgetEntries('mine');
-    if (access === 'passcode' || access === 'signin') forgetAllEntries();
+    if (access === 'passcode' || access === 'signin') {
+      forgetAllEntries();
+      forgetTrips();
+    }
   }, [access]);
 
   // A list that is no longer shared shouldn't stay on this device.
   useEffect(() => {
     if (access === 'ready' && me) forgetAllEntries(lists.map((list) => list.id));
+    if (access === 'ready' && me && !me.short_budgets) forgetTrips();
   }, [access, me, lists]);
 
   useEffect(() => {
@@ -765,7 +782,7 @@ export default function HomeKartApp() {
         );
       }
     } catch {
-      setErrorBanner('Offline or unreachable while loading Recycle Bin.');
+      setErrorBanner('Could not load the Recycle Bin. Check your connection.');
     } finally {
       setLoadingTrash(false);
     }
@@ -791,7 +808,7 @@ export default function HomeKartApp() {
       await fetchEntries();
       fetchTrends(monthKey);
     } catch {
-      setErrorBanner('Offline or unreachable while restoring entry.');
+      setErrorBanner('Could not bring the entry back. Check your connection.');
     }
   };
 
@@ -809,7 +826,7 @@ export default function HomeKartApp() {
       setConfirmDeleteId(null);
       setTrashedEntries((prev) => prev.filter((item) => item.id !== id));
     } catch {
-      setErrorBanner('Offline or unreachable while deleting entry.');
+      setErrorBanner('Could not delete the entry. Check your connection.');
     }
   };
 
@@ -826,7 +843,7 @@ export default function HomeKartApp() {
       setConfirmEmptyTrash(false);
       setTrashedEntries([]);
     } catch {
-      setErrorBanner('Offline or unreachable while emptying Recycle Bin.');
+      setErrorBanner('Could not empty the Recycle Bin. Check your connection.');
     }
   };
 
@@ -1689,7 +1706,7 @@ export default function HomeKartApp() {
 
   const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
   const trips = useTrips(
-    access === 'ready' && me?.short_budgets === true,
+    access === 'ready' && me?.short_budgets ? me : null,
     homeRefresh,
     apiFetch
   );
@@ -1866,6 +1883,10 @@ export default function HomeKartApp() {
     openLinkRef.current = (url) => {
       const link = readAppLink(url.split('?')[1] ?? '');
       if (!link) return;
+      if (link.tab === 'part') {
+        if (link.month) myPart.ask(link.month);
+        return;
+      }
       if (link.shop) {
         selectShoppingList(link.env ?? envKey, link.shop);
         setShopOpened((count) => count + 1);
@@ -1947,7 +1968,7 @@ export default function HomeKartApp() {
     try {
       // Entries still waiting to be sent stay, and are sent when their owner signs in again.
       for (const key of Object.keys(localStorage)) {
-        if (/^homekart_(entries|shop|push|open_lists|env_key)/.test(key)) {
+        if (/^homekart_(entries|shop|push|open_lists|env_key|trips)/.test(key)) {
           localStorage.removeItem(key);
         }
       }
@@ -1986,6 +2007,13 @@ export default function HomeKartApp() {
     />
   );
 
+  /** Short-term budgets seen before, to add to without a connection. */
+  const offlineTrips =
+    access === 'error' && trips.canRecord
+      ? (trips.data?.trips ?? []).filter((trip) => !trip.end)
+      : [];
+  const offlineTrip = offlineTrips.find((trip) => trip.id === shortOpen);
+
   if (!inApp) {
     return (
       <div className="min-h-screen max-w-lg pc:max-w-none mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
@@ -2014,6 +2042,46 @@ export default function HomeKartApp() {
               </button>
             </div>
             <PendingEntries entries={visiblePending} onDiscard={discardPending} />
+            {offlineTrips.length > 0 && !offlineTrip && (
+              <div className="flex w-full max-w-sm flex-col gap-2 px-6">
+                <p className="text-center text-xs">Or add to a short-term budget:</p>
+                {offlineTrips.map((trip) => (
+                  <button
+                    key={trip.id}
+                    type="button"
+                    onClick={() => setShortOpen(trip.id)}
+                    className="px-4 py-2 rounded-xl border border-slate-600 font-semibold"
+                  >
+                    {trip.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {offlineTrip && trips.data && trips.myId && (
+              <div className="w-full max-w-sm bg-ui-50 rounded-2xl pb-3 pc:max-w-4xl">
+                <ShortTerm
+                  key={offlineTrip.id}
+                  trip={offlineTrip}
+                  people={trips.data.people}
+                  trips={trips}
+                  myId={trips.myId}
+                  isOffline
+                  today={getMaldivesDateKey()}
+                  themeKey={exportTheme}
+                  ui={ui}
+                  formatMonth={formatMonthLabel}
+                  formatDay={formatDayHeading}
+                  onRemoved={() => undefined}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShortOpen(null)}
+                  className="mt-3 w-full py-2 text-xs font-semibold text-ui-600"
+                >
+                  Close {offlineTrip.name}
+                </button>
+              </div>
+            )}
             <div className="w-full max-w-sm bg-ui-50 rounded-2xl pb-3">{shoppingList(false)}</div>
             {showQuickAdd && quickAddSheet()}
           </>
@@ -2792,10 +2860,8 @@ entryGroups.map((group) => (
           key={shownTrip.id}
           trip={shownTrip}
           people={trips.data.people}
-          error={trips.error}
-          send={trips.send}
+          trips={trips}
           myId={me.id}
-          canEdit={canAdd}
           today={getMaldivesDateKey()}
           themeKey={exportTheme}
           ui={ui}
@@ -3093,6 +3159,17 @@ entryGroups.map((group) => (
 
       {showQuickAdd && !hasAddPanel && quickAddSheet(openPaste)}
 
+      {myPart.shown && (
+        <MyPartCard
+          key={myPart.shown.at}
+          mine={myPart.shown}
+          ui={ui}
+          formatMonth={formatMonthLabel}
+          onAnswer={myPart.answer}
+          onClose={myPart.close}
+        />
+      )}
+
       {showSettingsModal && (
         <SettingsModal
           ui={ui}
@@ -3102,6 +3179,11 @@ entryGroups.map((group) => (
           themeTargets={themeTargets}
           openBudget={shownTrip?.id ?? (inSeparate ? envKey : null)}
           onSelectAppTheme={selectAppTheme}
+          part={myPart.latest && formatMonthLabel(myPart.latest.month).split(' ')[0]}
+          onOpenPart={() => {
+            setShowSettingsModal(false);
+            myPart.ask(myPart.latest?.month ?? null);
+          }}
           onOpenPeople={() => {
             setShowSettingsModal(false);
             setShowPeople(true);

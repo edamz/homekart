@@ -412,6 +412,7 @@ export default function HomeDashboard({
               canEdit={canEdit}
               busy={busy}
               onChange={change}
+              parts={data.parts ?? null}
             >
               {personCards}
             </HomeCollection>

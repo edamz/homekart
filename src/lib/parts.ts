@@ -1,0 +1,188 @@
+import {
+  partFor,
+  partOwed,
+  samePart,
+  type MyPart,
+  type PartStates,
+  type SentPart,
+} from '@/lib/home-part';
+import { findHolder } from '@/lib/home-money';
+import { readPlan } from '@/lib/home-plan';
+import { inHome, type HomePlan } from '@/lib/home-rules';
+import { changeMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
+import type { Person } from '@/lib/people';
+import type { EnvKey } from '@/lib/people-types';
+import { notifyPerson } from '@/lib/push';
+import { getMaldivesDateKey } from '@/lib/supabase';
+
+// One homekart_settings row a month, with what each person was last told of
+// their own part. The plan itself can change after that.
+const PARTS_PREFIX = 'home:parts:';
+type SentParts = Record<EnvKey, SentPart>;
+
+const money = (amount: number) => amount.toLocaleString('en-US');
+const monthName = (month: string) =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+
+const readSent = async () => readMonths<SentParts>(PARTS_PREFIX);
+
+/** Who has a part in a month. Shares of people who aren't in the app have nobody to tell. */
+function partsNow(plan: HomePlan, people: Person[]) {
+  const home = people.filter((person) => inHome(person) && person.active);
+  const holder = findHolder(home);
+  return {
+    holder,
+    parts: home.flatMap((person) => {
+      const part = partFor(plan, person.id, holder?.id ?? null);
+      return part ? [{ person, part }] : [];
+    }),
+  };
+}
+
+/** Whether each person was told their part as it is now, and what they answered. */
+export async function readPartStates(
+  month: string,
+  plan: HomePlan,
+  people: Person[]
+): Promise<PartStates> {
+  const sent = (await readSent()).find((other) => other.month === month)?.value ?? {};
+  return Object.fromEntries(
+    partsNow(plan, people).parts.map(({ person, part }) => {
+      const last = sent[person.id];
+      const state = !last ? 'new' : samePart(last.part, part) ? 'sent' : 'changed';
+      return [person.id, { state, answer: last?.answer ?? null }];
+    })
+  );
+}
+
+function partText(part: SentPart['part'], holder: string, name: string) {
+  const owed = partOwed(part, false, false);
+  const keep = part.keep > 0 ? `keep ${money(part.keep)} for groceries` : null;
+  if (owed > 0) {
+    return `${name} set the budget. Send ${holder} ${money(owed)}${keep ? ` and ${keep}` : ''}.`;
+  }
+  const first = owed < 0 ? `${holder} sends you ${money(-owed)}` : 'You have nothing to send';
+  return `${name} set the budget. ${first}.${keep ? ` You ${keep}.` : ''}`;
+}
+
+/**
+ * Tells everyone whose part is new or changed what it is. Resolves to what went
+ * wrong, or to what sends the notifications.
+ */
+export async function sendParts(
+  month: string,
+  by: Person,
+  people: Person[],
+  origin: string
+): Promise<string | (() => Promise<void>)> {
+  const plan = await readPlan(month, people);
+  if (plan.from !== month) return 'Save the budget first, then send it.';
+  const { holder, parts } = partsNow(plan, people);
+  const at = new Date().toISOString();
+  let told: typeof parts = [];
+  const problem = await changeMonth<SentParts>(
+    PARTS_PREFIX,
+    month,
+    async () => ({}),
+    (sent) => {
+      told = parts.filter(({ person, part }) => {
+        const last = sent[person.id];
+        return !last || !samePart(last.part, part);
+      });
+      const hasPart = (id: string) => parts.some(({ person }) => person.id === id);
+      const kept = Object.entries(sent).filter(([id]) => hasPart(id));
+      if (told.length === 0 && kept.length === Object.keys(sent).length) {
+        return 'Everyone already has their part.';
+      }
+      return {
+        ...Object.fromEntries(kept),
+        ...Object.fromEntries(told.map(({ person, part }) => [person.id, { part, at }])),
+      };
+    }
+  );
+  if (problem) return problem;
+  return async () => {
+    await Promise.all(
+      told
+        .filter(({ person }) => person.id !== by.id)
+        .map(({ person, part }) =>
+          notifyPerson(
+            person.id,
+            person.id,
+            {
+              title: `Your Part for ${monthName(month)}`,
+              body: partText(part, holder?.name ?? 'Home', by.name),
+              url: `/?tab=part&month=${month}`,
+            },
+            origin
+          )
+        )
+    );
+  };
+}
+
+/** Someone's own parts of this month and later ones, as they were sent. */
+export async function readMyParts(me: Person, today: string, people: Person[]): Promise<MyPart[]> {
+  const current = today.slice(0, 7);
+  const holder = findHolder(people.filter(inHome))?.name ?? 'Home';
+  const sent = (await readSent()).filter(
+    ({ month, value }) => month >= current && month >= homeBudgetStart() && value[me.id]
+  );
+  return Promise.all(
+    sent.map(async ({ month, value }) => {
+      const mine = value[me.id];
+      const plan = await readPlan(month, people);
+      const received = plan.shares.find((share) => share.id === me.id)?.paid === true;
+      const moved = plan.carry?.moves.find((move) => move.id === me.id)?.done === true;
+      return {
+        ...mine,
+        month,
+        holder,
+        owed: partOwed(mine.part, received, moved),
+        started: received || moved,
+      };
+    })
+  );
+}
+
+/** They sent the money, or have seen that there is none to send. */
+export async function answerPart(
+  me: Person,
+  month: string,
+  at: unknown,
+  people: Person[],
+  origin: string
+): Promise<string | (() => Promise<void>)> {
+  const today = getMaldivesDateKey();
+  const mine = (await readMyParts(me, today, people)).find((part) => part.month === month);
+  if (!mine || mine.at !== at) return 'Your part has changed. Open it again.';
+  const kind = mine.owed > 0 ? 'sent' : 'seen';
+  let isNew = false;
+  const problem = await changeMonth<SentParts>(
+    PARTS_PREFIX,
+    month,
+    async () => ({}),
+    (sent) => {
+      const last = sent[me.id];
+      if (last?.at !== at) return 'Your part has changed. Open it again.';
+      isNew = !last.answer;
+      const answer = last.answer ?? { kind, total: mine.owed, on: today };
+      return { ...sent, [me.id]: { ...last, answer } };
+    }
+  );
+  if (problem) return problem;
+  const holder = findHolder(people.filter(inHome));
+  return async () => {
+    if (!isNew || kind !== 'sent' || !holder || holder.id === me.id) return;
+    await notifyPerson(
+      holder.id,
+      holder.id,
+      {
+        title: `${me.name} sent ${money(mine.owed)}`,
+        body: `For ${monthName(month)}. When you have it, tap Mark Received.`,
+        url: `/?tab=home&view=budget&month=${month}`,
+      },
+      origin
+    );
+  };
+}

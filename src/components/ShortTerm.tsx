@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Download, Plus, Share } from 'lucide-react';
+import { Check, Download, Plus, Share } from 'lucide-react';
 import { toPng } from 'html-to-image';
+import PendingEntries from '@/components/PendingEntries';
 import ReportCard from '@/components/ReportCard';
+import SettleUp from '@/components/SettleUp';
 import TripForm, {
   cardClass,
   dateClass,
@@ -20,10 +22,13 @@ import { round } from '@/lib/report';
 import { saveFile, shareFile } from '@/lib/save-file';
 import { parseSmartLine } from '@/lib/supabase';
 import { NAME_PILLS } from '@/lib/themes';
+import { sharersOf, type Sharer } from '@/lib/trip-settle';
 import {
+  convert,
   daysBetween,
   formatTripDate,
   formatTripDates,
+  HOME_CURRENCY,
   sumTrip,
   tripReport,
   TRIP_TYPE_INFO,
@@ -33,7 +38,7 @@ import {
   type TripType,
   type TripWithItems,
 } from '@/lib/trip-types';
-import type { SendTrip } from '@/lib/use-trips';
+import type { SendTrip, Trips } from '@/lib/use-trips';
 import { useTouch, useWide } from '@/lib/use-wide';
 
 function NamePill({ person }: { person: TripPerson | undefined }) {
@@ -68,7 +73,6 @@ function Summary({
   ui: Look;
   formatMonth: (monthKey: string) => string;
   onSend: SendTrip;
-  /** Keeps this budget open once it has ended. */
   onRemoved: () => void;
 }) {
   const [open, setOpen] = useState<'change' | 'end' | null>(null);
@@ -242,21 +246,34 @@ function Summary({
   );
 }
 
+type AddItem = (
+  itemId: string,
+  /** What it is until it is saved, with the amount at home. */
+  shown: { items: string; amount: number },
+  details: Record<string, unknown>
+) => Promise<string | null>;
+
 /** Adds what was spent, such as "Taxi 150". */
 function AddSpending({
+  trip,
   today,
   ui,
   onAdd,
 }: {
+  trip: TripWithItems;
   today: string;
   ui: Look;
-  onAdd: (item: Record<string, unknown>) => Promise<string | null>;
+  onAdd: AddItem;
 }) {
   const [text, setText] = useState('');
   const [type, setType] = useState<TripType | null>(null);
   const [date, setDate] = useState(today);
+  /** Whether amounts are typed in the trip's foreign money. */
+  const [isForeign, setIsForeign] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { currency, rate } = isForeign ? trip : { currency: null, rate: null };
+  const typed = currency ? parseSmartLine(text) : null;
   /** Kept until it is saved, so sending it again can't add it twice. */
   const idRef = useRef<string | null>(null);
 
@@ -274,7 +291,12 @@ function AddSpending({
     }
     idRef.current ??= crypto.randomUUID();
     setBusy(true);
-    const problem = await onAdd({ item_id: idRef.current, ...parsed, type, date });
+    const amount = currency && rate ? convert(parsed.amount, rate) : parsed.amount;
+    const problem = await onAdd(
+      idRef.current,
+      { items: parsed.items, amount },
+      { ...parsed, type, date, ...(currency ? { currency, rate } : {}) }
+    );
     setBusy(false);
     setError(problem);
     if (problem) return;
@@ -307,6 +329,37 @@ function AddSpending({
           <Plus className="h-5 w-5" />
         </button>
       </div>
+      {trip.currency && trip.rate && (
+        <div className="flex items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label="Amounts In"
+            className="grid grid-cols-2 gap-1 rounded-lg bg-ui-100 p-0.5"
+          >
+            {[trip.currency, HOME_CURRENCY].map((code, index) => (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={isForeign === (index === 0)}
+                onClick={() => {
+                  setIsForeign(index === 0);
+                  idRef.current = null;
+                }}
+                className={`rounded-md px-3 py-1 text-xs font-semibold ${
+                  isForeign === (index === 0) ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+          {typed && rate && (
+            <span className="text-xs font-semibold tabular-nums text-ui-700">
+              = {convert(typed.amount, rate).toLocaleString()} {HOME_CURRENCY}
+            </span>
+          )}
+        </div>
+      )}
       <div role="group" aria-label="What It Was For" className="flex flex-wrap gap-1.5">
         {TRIP_TYPES.map((option) => (
           <button
@@ -346,6 +399,7 @@ function AddSpending({
 /** Changes or deletes one thing that was bought. */
 function ItemForm({
   item,
+  sharers,
   payers,
   ui,
   onSend,
@@ -354,12 +408,20 @@ function ItemForm({
   item: TripItem;
   /** Who can have paid. */
   payers: TripPerson[];
+  /** Who can share it, or nobody when the cost isn't split. */
+  sharers: Sharer[];
   ui: Look;
   onSend: SendTrip;
   onClose: () => void;
 }) {
   const [items, setItems] = useState(item.items);
-  const [amount, setAmount] = useState(String(item.amount));
+  const { foreign } = item;
+  const [amount, setAmount] = useState(String(foreign?.amount ?? item.amount));
+  const [sharing, setSharing] = useState(() =>
+    sharers
+      .filter(({ ids }) => !item.for || ids.some((id) => item.for?.includes(id)))
+      .map(({ id }) => id)
+  );
   const [type, setType] = useState(item.type);
   const [date, setDate] = useState(item.date);
   const [by, setBy] = useState(item.by);
@@ -378,7 +440,22 @@ function ItemForm({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy) send({ action: 'change_item', items, amount, type, date, by });
+        if (busy) return;
+        send({
+          action: 'change_item',
+          items,
+          amount,
+          type,
+          date,
+          by,
+          ...(foreign ? { currency: foreign.currency, rate: foreign.rate } : {}),
+          // While the cost isn't split, who shared it is left as it was.
+          ...(sharers.length > 0
+            ? { for: sharers.filter(({ id }) => sharing.includes(id)).flatMap(({ ids }) => ids) }
+            : item.for
+              ? { for: item.for }
+              : {}),
+        });
       }}
       aria-label={`Change ${item.items}`}
       className="space-y-2.5 py-3"
@@ -394,7 +471,7 @@ function ItemForm({
           />
         </label>
         <label className={labelClass}>
-          Amount
+          Amount{foreign && ` in ${foreign.currency}`}
           <input
             type="number"
             inputMode="decimal"
@@ -446,6 +523,40 @@ function ItemForm({
           </label>
         )}
       </div>
+      {foreign && (
+        <p className="text-[11px] text-ui-500">
+          {convert(Number(amount) || 0, foreign.rate).toLocaleString()} {HOME_CURRENCY} at{' '}
+          {foreign.rate}
+        </p>
+      )}
+      {sharers.length > 1 && (
+        <div role="group" aria-label="Shared By">
+          <span className={labelClass}>Shared By</span>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {sharers.map((sharer) => {
+              const on = sharing.includes(sharer.id);
+              return (
+                <button
+                  key={sharer.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setSharing(
+                      on ? sharing.filter((id) => id !== sharer.id) : [...sharing, sharer.id]
+                    )
+                  }
+                  className={`flex max-w-full items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                    on ? 'bg-ui-900 text-ui-0' : 'bg-ui-100 text-ui-500'
+                  }`}
+                >
+                  {on && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{sharer.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <Problem text={error} />
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className={`flex-1 ${mainButton} ${ui.btnPrimary}`}>
@@ -479,6 +590,14 @@ function Spending({
   const [openId, setOpenId] = useState<string | null>(null);
   const days = [...new Set(trip.items.map((item) => item.date))].sort().reverse();
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name;
+  const sharers = trip.split === 'none' ? [] : sharersOf(trip, people);
+  /** Such as "Kudey only", when not everyone shares it. */
+  const sharedBy = (item: TripItem) => {
+    const some = sharers.filter(({ ids }) => ids.some((id) => item.for?.includes(id)));
+    return some.length > 0 && some.length < sharers.length
+      ? ` · For ${some.map(({ name }) => name).join(', ')}`
+      : '';
+  };
   // Another year than the budget began in is written out.
   const year = trip.start.slice(0, 4);
 
@@ -506,10 +625,13 @@ function Spending({
                       <span className="block break-words text-sm text-ui-900">{item.items}</span>
                       <span className="flex items-center gap-1.5 text-[11px] text-ui-500">
                         <span
-                          className={`h-1.5 w-1.5 rounded-full ${TRIP_TYPE_INFO[item.type].dot}`}
+                          className={`shrink-0 h-1.5 w-1.5 rounded-full ${TRIP_TYPE_INFO[item.type].dot}`}
                         />
                         {TRIP_TYPE_INFO[item.type].label}
                         {trip.members.length > 1 && ` · ${nameOf(item.by) ?? 'Someone Removed'}`}
+                        {item.foreign &&
+                          ` · ${item.foreign.amount.toLocaleString()} ${item.foreign.currency}`}
+                        {sharedBy(item)}
                       </span>
                     </span>
                     <strong className="shrink-0 text-sm tabular-nums text-ui-900">
@@ -526,6 +648,7 @@ function Spending({
                         payers={people.filter(
                           (person) => trip.members.includes(person.id) || person.id === item.by
                         )}
+                        sharers={sharers}
                         ui={ui}
                         onSend={onSend}
                         onClose={() => setOpenId(null)}
@@ -663,10 +786,9 @@ function Breakdown({
 export default function ShortTerm({
   trip,
   people,
-  error,
-  send,
+  trips,
   myId,
-  canEdit,
+  isOffline = false,
   today,
   themeKey,
   ui,
@@ -676,10 +798,10 @@ export default function ShortTerm({
 }: {
   trip: TripWithItems;
   people: TripPerson[];
-  error: string | null;
-  send: SendTrip;
+  trips: Trips;
   myId: string;
-  canEdit: boolean;
+  /** Opened without a connection, where only adding works. */
+  isOffline?: boolean;
   /** Today's date in the Maldives. */
   today: string;
   themeKey: ReportThemeKey;
@@ -689,6 +811,8 @@ export default function ShortTerm({
   onRemoved: () => void;
 }) {
   const wide = useWide();
+  const { send } = trips;
+  const canEdit = trips.canRecord && !isOffline;
 
   const summary = (
     <Summary
@@ -703,11 +827,12 @@ export default function ShortTerm({
       onRemoved={onRemoved}
     />
   );
-  const add = canEdit && !trip.end && (
+  const add = trips.canRecord && !trip.end && (
     <AddSpending
+      trip={trip}
       today={today}
       ui={ui}
-      onAdd={(item) => send({ action: 'add_item', id: trip.id, ...item })}
+      onAdd={(itemId, shown, details) => trips.add(trip.id, itemId, shown, details)}
     />
   );
   const spending = (
@@ -720,25 +845,48 @@ export default function ShortTerm({
       onSend={(body) => send({ id: trip.id, ...body })}
     />
   );
+  const waiting = (
+    <div className="-mx-3 empty:hidden">
+      <PendingEntries
+        entries={trips.pending.filter((item) => item.trip_id === trip.id && item.by === trips.myId)}
+        onDiscard={trips.discard}
+      />
+    </div>
+  );
+  const settle = (
+    <SettleUp
+      trip={trip}
+      people={people}
+      canEdit={canEdit}
+      ui={ui}
+      onSend={(body) => send({ id: trip.id, ...body })}
+    />
+  );
   const breakdown = (
     <Breakdown trip={trip} people={people} themeKey={themeKey} ui={ui} formatMonth={formatMonth} />
   );
   return (
     <main className="flex-1 space-y-3 px-3 pt-3">
-      <Problem text={error} />
+      {!isOffline && <Problem text={trips.error} />}
       {wide ? (
         <div className="grid grid-cols-2 items-start gap-3">
           <div className="space-y-3">
             {summary}
             {add}
+            {waiting}
             {spending}
           </div>
-          <div className="space-y-3">{breakdown}</div>
+          <div className="space-y-3">
+            {settle}
+            {breakdown}
+          </div>
         </div>
       ) : (
         <div className="space-y-3">
           {summary}
           {add}
+          {waiting}
+          {settle}
           {breakdown}
           {spending}
         </div>

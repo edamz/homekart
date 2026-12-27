@@ -249,13 +249,13 @@ export async function requireList(
 /** Profile check for requests that only name an entry id. */
 export async function findEntryEnv(
   id: string
-): Promise<{ envKey: EnvKey | null; error: string | null }> {
+): Promise<{ envKey: EnvKey | null; error: { message: string; code?: string } | null }> {
   const { data, error } = await getSupabaseAdmin()
     .from('homekart_entries')
     .select('env_key')
     .eq('id', id)
     .maybeSingle();
-  if (error) return { envKey: null, error: error.message };
+  if (error) return { envKey: null, error };
   return { envKey: data ? parseEnvKey(data.env_key) : null, error: null };
 }
 

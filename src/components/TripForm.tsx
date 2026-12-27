@@ -3,7 +3,14 @@
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
 import { NAME_PILLS } from '@/lib/themes';
-import type { TripPerson, TripWithItems } from '@/lib/trip-types';
+import { partnerOf } from '@/lib/people-types';
+import {
+  convert,
+  HOME_CURRENCY,
+  type TripPerson,
+  type TripSplit,
+  type TripWithItems,
+} from '@/lib/trip-types';
 import type { SendTrip } from '@/lib/use-trips';
 
 export interface Look {
@@ -22,6 +29,34 @@ export const dateClass = `${fieldClass} min-h-[2.875rem] appearance-none text-le
 export const plainButton =
   'rounded-xl border border-ui-300 bg-ui-0 px-3 py-2.5 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 export const mainButton = 'rounded-xl px-3 py-2.5 text-sm font-semibold disabled:opacity-50';
+
+const SPLITS: Array<{ id: TripSplit; label: string }> = [
+  { id: 'none', label: 'Don’t Split' },
+  { id: 'person', label: 'Each Person' },
+  { id: 'family', label: 'Each Family' },
+];
+
+const CURRENCIES = [
+  ['USD', 'US Dollar'],
+  ['INR', 'Indian Rupee'],
+  ['LKR', 'Sri Lankan Rupee'],
+  ['AED', 'UAE Dirham'],
+  ['AUD', 'Australian Dollar'],
+  ['BDT', 'Bangladeshi Taka'],
+  ['CNY', 'Chinese Yuan'],
+  ['EUR', 'Euro'],
+  ['GBP', 'British Pound'],
+  ['IDR', 'Indonesian Rupiah'],
+  ['JPY', 'Japanese Yen'],
+  ['MYR', 'Malaysian Ringgit'],
+  ['NPR', 'Nepalese Rupee'],
+  ['PKR', 'Pakistani Rupee'],
+  ['QAR', 'Qatari Riyal'],
+  ['SAR', 'Saudi Riyal'],
+  ['SGD', 'Singapore Dollar'],
+  ['THB', 'Thai Baht'],
+  ['TRY', 'Turkish Lira'],
+];
 
 export function Problem({ text }: { text: string | null }) {
   return text ? (
@@ -89,6 +124,14 @@ export default function TripForm({
   const [members, setMembers] = useState<string[]>(trip?.members ?? [myId]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [split, setSplit] = useState<TripSplit>(trip?.split ?? 'none');
+  const [currency, setCurrency] = useState(trip?.currency ?? '');
+  const [rate, setRate] = useState(trip?.rate ? String(trip.rate) : '');
+  // Only a couple in it makes a family any different from a person.
+  const couple = members.filter((other) => members.includes(partnerOf(other) ?? ''));
+  const splits = SPLITS.filter(({ id: option }) => option !== 'family' || couple.length > 0);
+  const chosenSplit = splits.some(({ id: option }) => option === split) ? split : 'person';
+  const nameOf = (other: string) => people.find((person) => person.id === other)?.name ?? '';
   const choices = people.filter((person) => person.allowed || trip?.members.includes(person.id));
 
   const send = async (body: Record<string, unknown>, next: string | null) => {
@@ -103,7 +146,20 @@ export default function TripForm({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy) send({ action: trip ? 'change' : 'start', name, budget, start, members }, id);
+        if (busy) return;
+        send(
+          {
+            action: trip ? 'change' : 'start',
+            name,
+            budget,
+            start,
+            members,
+            split: members.length > 1 ? chosenSplit : 'none',
+            currency,
+            rate,
+          },
+          id
+        );
       }}
       className="space-y-3"
     >
@@ -173,6 +229,79 @@ export default function TripForm({
           Only people an admin has put in the beta can be chosen.
         </p>
       </div>
+      {members.length > 1 && (
+        <div role="group" aria-label="Split the Cost">
+          <span className={labelClass}>Split the Cost</span>
+          <div className="mt-1.5 grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-ui-100 p-1">
+            {splits.map(({ id: option, label }) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={chosenSplit === option}
+                onClick={() => setSplit(option)}
+                className={`rounded-lg px-1 py-1.5 text-xs font-semibold ${
+                  chosenSplit === option ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[11px] text-ui-500">
+            {chosenSplit === 'none'
+              ? 'Nobody owes anybody.'
+              : chosenSplit === 'person'
+                ? 'Everyone pays an equal share. Settle Up shows who owes whom.'
+                : `${couple.map(nameOf).join(' and ')} pay one share together. Everyone else pays one each.`}
+          </p>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2.5">
+        <label className={labelClass}>
+          Foreign Currency
+          <select
+            value={currency}
+            onChange={(e) => {
+              setCurrency(e.target.value);
+              setRate('');
+            }}
+            className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
+          >
+            <option value="">None</option>
+            {CURRENCIES.map(([code, label]) => (
+              <option key={code} value={code}>
+                {code} – {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {currency && (
+          <label className={labelClass}>
+            1 {currency} in {HOME_CURRENCY}
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              required
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+              placeholder={currency === 'INR' ? 'e.g. 0.18' : 'e.g. 15.42'}
+              className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
+            />
+          </label>
+        )}
+      </div>
+      {currency && (
+        <p className="!mt-1.5 text-[11px] text-ui-500">
+          {Number(rate) > 0
+            ? `100 ${currency} is ${convert(100, Number(rate)).toLocaleString()} ${HOME_CURRENCY}. `
+            : ''}
+          {trip?.rate
+            ? 'A new rate is for what you add from now on.'
+            : `You can still add amounts in ${HOME_CURRENCY} too.`}
+        </p>
+      )}
       <Problem text={error} />
       <div className="flex gap-2">
         <button
