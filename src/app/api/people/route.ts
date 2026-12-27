@@ -15,7 +15,9 @@ import {
 } from '@/lib/access';
 import { readHomeListSince, setHomeList } from '@/lib/home-list';
 import {
+  canOpen,
   codeProblem,
+  findBudget,
   newCode,
   newShortcutKey,
   PERSON_PREFIX,
@@ -25,6 +27,7 @@ import {
 } from '@/lib/people';
 import { APP_THEMES, BILLS_ACCESS, COLORS, ROLES, type BillsAccess, type Role } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { canUseTrips, isId, readTrip } from '@/lib/trips';
 
 export const dynamic = 'force-dynamic';
 
@@ -225,7 +228,20 @@ async function changeSelf(
     // Null goes back to their own colour.
     const theme = APP_THEMES.find((option) => option === body.theme);
     if (!theme && body.theme !== null) return fail('Choose one of the themes.');
-    await updatePerson(me.id, (latest) => ({ ...latest, theme }));
+    if (body.budget === undefined) {
+      await updatePerson(me.id, (latest) => ({ ...latest, theme }));
+      return NextResponse.json({ ok: true });
+    }
+    // Their own look for a budget, which can be someone else's that is shared with them.
+    const id = String(body.budget);
+    const isBudget = findBudget(id, people) !== null && canOpen(me, id, people);
+    const isTrip =
+      !isBudget && isId(id) && canUseTrips(me) && (await readTrip(id))?.members.includes(me.id);
+    if (!isBudget && !isTrip) return fail('That budget was not found.', 404);
+    await updatePerson(me.id, (latest) => {
+      const { [id]: _, ...others } = latest.themes ?? {};
+      return { ...latest, themes: theme ? { ...others, [id]: theme } : others };
+    });
     return NextResponse.json({ ok: true });
   }
   if (body.action === 'create_budget' || body.action === 'update_budget') {

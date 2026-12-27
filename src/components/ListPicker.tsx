@@ -5,10 +5,11 @@ import { Check, Pencil, Plus, X } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
 import { fieldClass } from '@/components/SignIn';
 import TripForm from '@/components/TripForm';
-import { DOTS } from '@/lib/themes';
+import type { Look } from '@/lib/budget-look';
+import { DOTS, THEMES } from '@/lib/themes';
 import type { EnvKey, Me, OpenList } from '@/lib/people-types';
-import { formatTripDate } from '@/lib/trip-types';
-import { useTrips } from '@/lib/use-trips';
+import { formatTripDate, formatTripDates } from '@/lib/trip-types';
+import type { Trips } from '@/lib/use-trips';
 
 /** A budget someone else shared says whose it is. */
 export function listLabel(list: OpenList): string {
@@ -18,10 +19,13 @@ export function listLabel(list: OpenList): string {
 interface ListPickerProps {
   me: Me;
   lists: OpenList[];
+  trips: Trips;
+  /** How each budget looks, by id. */
+  looks: Record<string, Look>;
   envKey: EnvKey;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
-  /** Opens straight on the form for a short-term budget. */
-  startShort: boolean;
+  /** The short-term budget that is open, or null. */
+  openShort: string | null;
   /** Today's date in the Maldives. */
   today: string;
   onOpen: (id: EnvKey) => void;
@@ -50,19 +54,27 @@ const smallButton =
 export default function ListPicker({
   me,
   lists,
+  trips,
+  looks,
   envKey,
   apiFetch,
-  startShort,
+  openShort,
   today,
   onOpen,
   onOpenShort,
   onChanged,
   onClose,
 }: ListPickerProps) {
-  const [form, setForm] = useState<'new' | EnvKey | null>(startShort ? 'new' : null);
-  const [type, setType] = useState<'monthly' | 'short'>(startShort ? 'short' : 'monthly');
-  const trips = useTrips(me.short_budgets, 0, apiFetch);
-  const running = (trips.data?.trips ?? []).filter((trip) => !trip.end);
+  const [form, setForm] = useState<'new' | EnvKey | null>(null);
+  const [type, setType] = useState<'monthly' | 'short'>('monthly');
+  const [showEnded, setShowEnded] = useState(false);
+  const allTrips = (me.short_budgets && trips.data?.trips) || [];
+  const ended = allTrips.filter((trip) => trip.end);
+  const shownTrips = [...allTrips.filter((trip) => !trip.end), ...(showEnded ? ended : [])];
+  const loadTrips = trips.load;
+  useEffect(() => {
+    if (me.short_budgets) loadTrips();
+  }, [me.short_budgets, loadTrips]);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -136,15 +148,18 @@ export default function ListPicker({
               <div className="flex items-center">
                 <button
                   type="button"
-                  aria-current={list.id === envKey}
+                  aria-current={!openShort && list.id === envKey}
                   onClick={() => onOpen(list.id)}
                   className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-3 text-left"
                 >
-                  <span className={`shrink-0 w-2.5 h-2.5 rounded-full ${DOTS[list.color]}`} />
+                  <span className={`shrink-0 w-2.5 h-2.5 rounded-full ${
+                      looks[list.id] ? THEMES[looks[list.id]].bar : DOTS[list.color]
+                    }`}
+                  />
                   <span className="truncate text-sm font-semibold text-ui-900">
                     {listLabel(list)}
                   </span>
-                  {list.id === envKey && <Check className="shrink-0 w-4 h-4 text-ui-500" />}
+                  {!openShort && list.id === envKey && <Check className="shrink-0 w-4 h-4 text-ui-500" />}
                 </button>
                 {list.own && list.budget_of && me.can_record && (
                   <button
@@ -228,25 +243,46 @@ export default function ListPicker({
           ))}
         </ul>
 
-        {running.length > 0 && (
+        {allTrips.length > 0 && (
           <section aria-label="Short-Term Budgets">
             <h3 className="px-1 pb-1 text-xs font-bold text-ui-600">Short Term</h3>
-            <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100">
-              {running.map((trip) => (
+            <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100 empty:hidden">
+              {shownTrips.map((trip) => (
                 <li key={trip.id}>
                   <button
                     type="button"
+                    aria-current={trip.id === openShort}
                     onClick={() => onOpenShort(trip.id)}
                     className="w-full flex items-center justify-between gap-2.5 px-3 py-3 text-left"
                   >
-                    <span className="truncate text-sm font-semibold text-ui-900">{trip.name}</span>
-                    <span className="shrink-0 text-[11px] text-ui-500">
-                      Since {formatTripDate(trip.start)}
+                    <span
+                      className={`shrink-0 w-2.5 h-2.5 rounded-full ${THEMES[looks[trip.id]].bar}`}
+                    />
+                    <span className="flex-1 truncate text-sm font-semibold text-ui-900">
+                      {trip.name}
                     </span>
+                    <span className="shrink-0 text-[11px] text-ui-500">
+                      {trip.end
+                        ? formatTripDates(trip.start, trip.end)
+                        : `Since ${formatTripDate(trip.start)}`}
+                    </span>
+                    {trip.id === openShort && (
+                      <Check className="shrink-0 w-4 h-4 text-ui-500" />
+                    )}
                   </button>
                 </li>
               ))}
             </ul>
+            {ended.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={showEnded}
+                onClick={() => setShowEnded(!showEnded)}
+                className="px-1 py-2 text-xs font-semibold text-ui-600 underline underline-offset-2"
+              >
+                {showEnded ? 'Hide Ended' : `Show Ended (${ended.length})`}
+              </button>
+            )}
           </section>
         )}
 

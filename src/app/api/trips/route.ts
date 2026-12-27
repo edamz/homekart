@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
 import type { Person } from '@/lib/people';
+import { COLORS } from '@/lib/people-types';
 import { TRIP_TYPES, type Trip, type TripItem } from '@/lib/trip-types';
 import {
   addItem,
@@ -128,7 +129,17 @@ export async function POST(req: NextRequest) {
     if (body.action === 'start') {
       const details = readDetails(body, me.id, people, []);
       if (typeof details === 'string') return fail(details);
-      await addTrip({ id: body.id, ...details, end: null, owner: me.id });
+      // Not a colour they already have, so it isn't mistaken for another budget.
+      const used = [
+        me.color,
+        ...(me.budgets ?? []).filter((budget) => !budget.removed).map((budget) => budget.color),
+        ...(await readTrips(me.id)).filter(({ trip }) => !trip.end).map(({ trip }) => trip.color),
+      ];
+      const color =
+        COLORS.find((option) => !used.includes(option)) ??
+        COLORS.find((option) => option !== me.color) ??
+        COLORS[0];
+      await addTrip({ id: body.id, ...details, color, end: null, owner: me.id });
       return done();
     }
 

@@ -4,6 +4,8 @@ import type { TripsData } from '@/lib/trip-types';
 /** Sends a change, and resolves to what went wrong, if anything did. */
 export type SendTrip = (body: Record<string, unknown>) => Promise<string | null>;
 
+export type Trips = ReturnType<typeof useTrips>;
+
 /** The short-term budgets of the person signed in. */
 export function useTrips(
   open: boolean,
@@ -44,5 +46,5 @@ export function useTrips(
     return null;
   };
 
-  return { data, error, send };
+  return { data, error, load, send };
 }
