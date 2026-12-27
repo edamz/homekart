@@ -31,6 +31,8 @@ export const TRIP_TYPE_INFO: Record<TripType, { label: string; dot: string }> = 
 export interface Trip {
   id: string;
   name: string;
+  /** What it looks like to anyone who hasn't chosen a theme for it. */
+  color: PersonColor;
   /** Null when no amount was set. */
   budget: number | null;
   start: string;

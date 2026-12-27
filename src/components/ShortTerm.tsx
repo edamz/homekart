@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Plus, Share } from 'lucide-react';
+import { Download, Plus, Share } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import ReportCard from '@/components/ReportCard';
 import TripForm, {
@@ -33,7 +33,7 @@ import {
   type TripType,
   type TripWithItems,
 } from '@/lib/trip-types';
-import { useTrips, type SendTrip } from '@/lib/use-trips';
+import type { SendTrip } from '@/lib/use-trips';
 import { useTouch, useWide } from '@/lib/use-wide';
 
 function NamePill({ person }: { person: TripPerson | undefined }) {
@@ -58,7 +58,6 @@ function Summary({
   ui,
   formatMonth,
   onSend,
-  onStay,
   onRemoved,
 }: {
   trip: TripWithItems;
@@ -70,7 +69,6 @@ function Summary({
   formatMonth: (monthKey: string) => string;
   onSend: SendTrip;
   /** Keeps this budget open once it has ended. */
-  onStay: () => void;
   onRemoved: () => void;
 }) {
   const [open, setOpen] = useState<'change' | 'end' | null>(null);
@@ -207,7 +205,6 @@ function Summary({
           onSubmit={(e) => {
             e.preventDefault();
             if (busy) return;
-            onStay();
             send({ action: 'end', end });
           }}
           className="mt-3 space-y-2.5 border-t border-ui-100 pt-3"
@@ -664,170 +661,46 @@ function Breakdown({
 
 /** Budgets for a trip or an event, which run across months and never count in a monthly one. */
 export default function ShortTerm({
+  trip,
+  people,
+  error,
+  send,
   myId,
   canEdit,
-  openId,
-  onOpen,
-  onNew,
-  refreshCount,
-  apiFetch,
   today,
   themeKey,
   ui,
   formatMonth,
   formatDay,
+  onRemoved,
 }: {
+  trip: TripWithItems;
+  people: TripPerson[];
+  error: string | null;
+  send: SendTrip;
   myId: string;
   canEdit: boolean;
-  /** The budget that was opened. Otherwise it is the latest running one. */
-  openId: string | null;
-  onOpen: (id: string | null) => void;
-  /** Opens the form for a new budget. */
-  onNew: () => void;
-  refreshCount: number;
-  apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   /** Today's date in the Maldives. */
   today: string;
   themeKey: ReportThemeKey;
   ui: Look;
   formatMonth: (monthKey: string) => string;
   formatDay: (iso: string) => string;
+  onRemoved: () => void;
 }) {
-  const { data, error, send } = useTrips(true, refreshCount, apiFetch);
   const wide = useWide();
-
-  if (!data) {
-    return (
-      <main className="flex-1 px-3 pt-3">
-        <p role={error ? 'alert' : undefined} className="py-8 text-center text-xs text-ui-500">
-          {error ?? 'Loading...'}
-        </p>
-      </main>
-    );
-  }
-
-  const running = data.trips.filter((trip) => !trip.end);
-  const ended = data.trips.filter((trip) => trip.end);
-  const trip = data.trips.find((other) => other.id === openId) ?? running[0];
-  const goBack = trip?.end ? () => onOpen(null) : null;
-
-  const top = (
-    <>
-      <Problem text={error} />
-      {goBack && (
-        <button
-          type="button"
-          onClick={goBack}
-          className={`-ml-1 flex items-center gap-0.5 py-1 text-xs font-semibold ${ui.activeText}`}
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back
-        </button>
-      )}
-      {!goBack && running.length > 1 && (
-        <div role="group" aria-label="Running Budgets" className="flex flex-wrap gap-1.5">
-          {running.map((other) => (
-            <button
-              key={other.id}
-              type="button"
-              aria-pressed={other.id === trip?.id}
-              onClick={() => onOpen(other.id)}
-              className={`max-w-full truncate rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                other.id === trip?.id
-                  ? 'border-ui-900 bg-ui-900 text-ui-0'
-                  : 'border-ui-300 bg-ui-0 text-ui-700'
-              }`}
-            >
-              {other.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  );
-  const others = !goBack && (
-    <>
-      {trip && canEdit && (
-        <button
-          type="button"
-          onClick={onNew}
-          className={`flex w-full items-center justify-center gap-1 ${plainButton}`}
-        >
-          <Plus className="h-4 w-4" />
-          Start Another
-        </button>
-      )}
-      {ended.length > 0 && (
-        <section aria-label="Ended Budgets">
-          <h2 className="px-1.5 pb-1 text-xs font-bold text-ui-700">Ended</h2>
-          <ul className={`divide-y divide-ui-100 ${cardClass}`}>
-            {ended.map((other) => (
-              <li key={other.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpen(other.id);
-                    window.scrollTo(0, 0);
-                  }}
-                  className="flex w-full items-center gap-2 px-4 py-2.5 text-left"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-ui-900">
-                      {other.name}
-                    </span>
-                    <span className="text-[11px] text-ui-500">
-                      {formatTripDates(other.start, other.end ?? other.start)}
-                    </span>
-                  </span>
-                  <strong className="text-sm tabular-nums text-ui-900">
-                    {sumTrip(other.items).spent.toLocaleString()}
-                  </strong>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-ui-400" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </>
-  );
-
-  if (!trip) {
-    return (
-      <main className="flex-1 space-y-3 px-3 pt-3 pc:w-full pc:max-w-xl">
-        {top}
-        <section className={`p-4 text-center ${cardClass}`}>
-          <h2 className="text-sm font-bold text-ui-700">No Short-Term Budget Running</h2>
-          <p className="mt-1 text-xs text-ui-500">
-            For a trip or an event. It is not part of the monthly budget, and runs until you end it.
-          </p>
-          {canEdit && (
-            <button
-              type="button"
-              onClick={onNew}
-              className={`mt-3 w-full ${mainButton} ${ui.btnPrimary}`}
-            >
-              Start One
-            </button>
-          )}
-        </section>
-        {others}
-      </main>
-    );
-  }
 
   const summary = (
     <Summary
       trip={trip}
-      people={data.people}
+      people={people}
       myId={myId}
       today={today}
       canEdit={canEdit}
       ui={ui}
       formatMonth={formatMonth}
       onSend={send}
-      onStay={() => onOpen(trip.id)}
-      onRemoved={() => onOpen(null)}
+      onRemoved={onRemoved}
     />
   );
   const add = canEdit && !trip.end && (
@@ -840,7 +713,7 @@ export default function ShortTerm({
   const spending = (
     <Spending
       trip={trip}
-      people={data.people}
+      people={people}
       canEdit={canEdit}
       ui={ui}
       formatDay={formatDay}
@@ -848,37 +721,26 @@ export default function ShortTerm({
     />
   );
   const breakdown = (
-    <Breakdown
-      trip={trip}
-      people={data.people}
-      themeKey={themeKey}
-      ui={ui}
-      formatMonth={formatMonth}
-    />
+    <Breakdown trip={trip} people={people} themeKey={themeKey} ui={ui} formatMonth={formatMonth} />
   );
   return (
     <main className="flex-1 space-y-3 px-3 pt-3">
-      {top}
-      {/* Nothing half typed for one budget may end up in another. */}
+      <Problem text={error} />
       {wide ? (
-        <div key={trip.id} className="grid grid-cols-2 items-start gap-3">
+        <div className="grid grid-cols-2 items-start gap-3">
           <div className="space-y-3">
             {summary}
             {add}
             {spending}
           </div>
-          <div className="space-y-3">
-            {breakdown}
-            {others}
-          </div>
+          <div className="space-y-3">{breakdown}</div>
         </div>
       ) : (
-        <div key={trip.id} className="space-y-3">
+        <div className="space-y-3">
           {summary}
           {add}
           {breakdown}
           {spending}
-          {others}
         </div>
       )}
     </main>

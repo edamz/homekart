@@ -1,4 +1,5 @@
 import type { Person } from '@/lib/people';
+import { COLORS } from '@/lib/people-types';
 import { TRIP_TYPES, type Trip, type TripItem } from '@/lib/trip-types';
 import { fetchAllRows, getSupabaseAdmin } from '@/lib/supabase';
 
@@ -46,6 +47,9 @@ const readRows = (prefix: string) =>
       .range(from, to)
   );
 
+/** Those from before they had colours are orange. */
+const readStored = (value: string): Trip => ({ color: 'orange', ...JSON.parse(value) });
+
 export async function readTrip(id: string): Promise<Trip | null> {
   const { data, error } = await getSupabaseAdmin()
     .from('homekart_settings')
@@ -53,7 +57,7 @@ export async function readTrip(id: string): Promise<Trip | null> {
     .eq('key', TRIP + id)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data && (JSON.parse(data.value) as Trip);
+  return data && readStored(data.value);
 }
 
 /** The short-term budgets this person is part of, or everyone's. */
@@ -61,7 +65,7 @@ export async function readTrips(
   personId: string | null
 ): Promise<Array<{ trip: Trip; items: TripItem[] }>> {
   const trips = (await readRows(TRIP))
-    .map((row) => JSON.parse(row.value) as Trip)
+    .map((row) => readStored(row.value))
     .filter((trip) => personId === null || trip.members.includes(personId));
   return Promise.all(
     trips.map(async (trip) => ({
@@ -166,7 +170,7 @@ const isText = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max;
 
 function parseTrip(raw: Partial<Trip>, idNow: (id: string) => string): Trip | null {
-  const { id, name, budget, start, end, owner, members } = raw;
+  const { id, name, color, budget, start, end, owner, members } = raw;
   if (!isId(id) || !isText(name, 60) || !isDay(start) || !isText(owner, 64)) return null;
   if (budget !== null && readAmount(budget) === null) return null;
   if (end !== null && !isDay(end)) return null;
@@ -174,6 +178,7 @@ function parseTrip(raw: Partial<Trip>, idNow: (id: string) => string): Trip | nu
   return {
     id,
     name,
+    color: COLORS.find((option) => option === color) ?? 'orange',
     budget: budget === null ? null : readAmount(budget),
     start,
     end,

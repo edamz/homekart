@@ -24,6 +24,8 @@ export interface Person {
   color: PersonColor;
   /** The colours they chose for the app. Without one it is their own colour. */
   theme?: AppTheme;
+  /** The colours they chose for each budget, which nobody else sees. */
+  themes?: Record<string, AppTheme>;
   role: Role;
   /** Off means they can look but not change anything. */
   canRecord: boolean;

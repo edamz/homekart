@@ -55,12 +55,15 @@ import {
   canSeeHome,
   HOME_PUSH,
   APP_THEMES,
+  COLORS,
   type AppTheme,
   type EnvKey,
   type Me,
   type OpenList,
 } from '@/lib/people-types';
 import { THEMES } from '@/lib/themes';
+import { budgetLooks, budgetsOf, mainLook, type Look } from '@/lib/budget-look';
+import { useTrips } from '@/lib/use-trips';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
 import PracticeMode from '@/components/PracticeMode';
@@ -78,8 +81,9 @@ interface Entry {
   created_at?: string;
 }
 
-type Tab = 'home' | 'log' | 'shop' | 'trends' | 'export';
-type HomeView = 'budget' | 'bills' | 'list' | 'short';
+/** 'short' is a short-term budget, which is a place of its own without the other tabs. */
+type Tab = 'home' | 'log' | 'shop' | 'trends' | 'export' | 'short';
+type HomeView = 'budget' | 'bills' | 'list';
 /** What supports the entries and the budget, shown smaller beside them. */
 const SERVICE_TABS: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
   { id: 'shop', label: 'To Buy', Icon: ShoppingBasket },
@@ -90,7 +94,6 @@ const HOME_VIEW_NAMES: Record<HomeView, string> = {
   budget: 'Overview',
   bills: 'Bill Pay',
   list: 'Everyone’s List',
-  short: 'Short Term',
 };
 const HOME_LIST_SEEN_KEY = 'homekart_home_list_seen';
 type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'signin' | 'choose_code' | 'ready';
@@ -103,10 +106,8 @@ const HOUSEHOLD_LISTS: OpenList[] = [
 const LISTS_KEY = 'homekart_open_lists';
 /** The name of the tab beside Entries, so it has its place before the sign-in is checked. */
 const HOME_TAB_KEY = 'homekart_open_lists_tab';
-/** The app's colours for whoever was last signed in, so they don't change while opening. */
+/** The colours of the list that was last open, so they don't change while opening. */
 const THEME_KEY = 'homekart_open_lists_theme';
-const saveTheme = (theme: AppTheme | null) =>
-  theme ? localStorage.setItem(THEME_KEY, theme) : localStorage.removeItem(THEME_KEY);
 const HOME_TAB_ICONS: Record<string, LucideIcon> = {
   Budget: Wallet,
   'Bill Pay': ReceiptText,
@@ -280,10 +281,10 @@ export default function HomeKartApp() {
   /** Who is signed in, or null while personal sign-ins are off. */
   const [me, setMe] = useState<Me | null>(null);
   const [lists, setLists] = useState<OpenList[]>(HOUSEHOLD_LISTS);
-  const [savedTheme, setSavedTheme] = useState<AppTheme | null>(null);
+  const [savedLook, setSavedLook] = useState<Look | null>(null);
   const [showPeople, setShowPeople] = useState(false);
   /** The lists, or straight to the form for a short-term budget. */
-  const [showLists, setShowLists] = useState<boolean | 'short'>(false);
+  const [showLists, setShowLists] = useState(false);
   /** The short-term budget that was opened. */
   const [shortOpen, setShortOpen] = useState<string | null>(null);
   const [showChangeCode, setShowChangeCode] = useState(false);
@@ -452,7 +453,6 @@ export default function HomeKartApp() {
           setLists(open);
           try {
             localStorage.setItem(LISTS_KEY, JSON.stringify(open));
-            saveTheme(json.me.theme);
           } catch {
             // Ignore storage errors
           }
@@ -466,7 +466,7 @@ export default function HomeKartApp() {
         }
 
         setMe(null);
-        setSavedTheme(null);
+        setSavedLook(null);
         setLists(HOUSEHOLD_LISTS);
         if (!HOUSEHOLD_LISTS.some((list) => list.id === env)) applyEnvSwitch('spouse');
         if (json.app_locked) setAccess('passcode');
@@ -509,8 +509,8 @@ export default function HomeKartApp() {
       const savedLists = JSON.parse(localStorage.getItem(LISTS_KEY) ?? 'null');
       if (Array.isArray(savedLists) && savedLists.length > 0) setLists(savedLists);
       setSavedHomeTab(localStorage.getItem(HOME_TAB_KEY));
-      const theme = localStorage.getItem(THEME_KEY);
-      setSavedTheme(APP_THEMES.find((option) => option === theme) ?? null);
+      const look = localStorage.getItem(THEME_KEY);
+      setSavedLook([...COLORS, ...APP_THEMES].find((option) => option === look) ?? null);
       const savedEnv = localStorage.getItem('homekart_env_key');
       if (savedEnv && LIST_ID.test(savedEnv)) {
         startEnv = savedEnv;
@@ -1688,20 +1688,66 @@ export default function HomeKartApp() {
     entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
 
   const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
+  const trips = useTrips(
+    access === 'ready' && me?.short_budgets === true,
+    homeRefresh,
+    apiFetch
+  );
   const ownColor = me?.color ?? lists.find((list) => list.own)?.color;
+  const shortTerm = (me?.short_budgets && trips.data?.trips) || [];
+  const budgets = budgetsOf(lists, shortTerm);
+  const looks = me ? budgetLooks(me, budgets) : {};
+  /** A separate budget is open. Nothing about the home budget belongs with it. */
+  const inSeparate = me !== null && currentList.budget_of !== undefined;
+  const seesHome = me !== null && canSeeHome(me.role) && !inSeparate;
+  const seesBills = me !== null && me.bills !== 'none' && !inSeparate;
+  const seesList = me?.home_list === true && !inSeparate;
+  const homeViews: HomeView[] = [
+    ...(seesHome ? (['budget'] as const) : seesBills ? (['bills'] as const) : []),
+    ...(seesList ? (['list'] as const) : []),
+  ];
+  const shownView = homeViews.find((view) => view === homeView) ?? homeViews[0];
+  /** The short-term budget on screen, which the whole app takes the colours of. */
+  const shownTrip = tab === 'short' ? shortTerm.find(({ id }) => id === shortOpen) : undefined;
+  // It closes by itself if it was removed or is no longer theirs to see.
+  const tripGone = tab === 'short' && !shownTrip;
+  useEffect(() => {
+    if (tripGone) setTab('log');
+  }, [tripGone]);
+  /** How the open list looks. Until the sign-in is checked, as it did last time. */
+  const listLook: Look = me
+    ? (looks[envKey] ?? mainLook(me))
+    : (savedLook ?? ownColor ?? currentList.color);
   const ui = {
     name: currentList.name,
-    ...THEMES[(me ? me.theme : savedTheme) ?? ownColor ?? currentList.color],
+    ...THEMES[shownTrip ? looks[shownTrip.id] : listLook],
     // Whose list it is keeps their colour, whatever the app's theme.
-    pill: THEMES[currentList.color].pill,
+    pill: THEMES[(shownTrip && looks[shownTrip.id]) ?? looks[envKey] ?? currentList.color].pill,
   };
-  const selectAppTheme = (theme: AppTheme | null) => {
-    setMe((current) => current && { ...current, theme });
+  /** What the header says is open. */
+  const openName = shownTrip?.name ?? currentList.name;
+  const themeTargets = [
+    ...(me ? [{ id: null, name: 'Main', look: mainLook(me) }] : []),
+    // Ended ones keep their look, but there is no need to choose another.
+    ...budgets
+      .filter(({ id }) => id === shownTrip?.id || !shortTerm.some((t) => t.id === id && t.end))
+      .map(({ id, name }) => ({ id, name, look: looks[id] })),
+  ];
+  useEffect(() => {
+    if (access !== 'ready' || !me) return;
     try {
-      saveTheme(theme);
+      localStorage.setItem(THEME_KEY, listLook);
     } catch {
       // Ignore storage errors
     }
+  }, [access, me, listLook]);
+  const selectAppTheme = (budget: string | null, theme: AppTheme | null) => {
+    setMe((current) => {
+      if (!current) return current;
+      if (budget === null) return { ...current, theme };
+      const { [budget]: _, ...others } = current.themes;
+      return { ...current, themes: theme ? { ...others, [budget]: theme } : others };
+    });
   };
   const saveSeparateBudget = async (amount: number): Promise<string | null> => {
     try {
@@ -1722,24 +1768,12 @@ export default function HomeKartApp() {
     }
   };
   const nextList = lists[(lists.indexOf(currentList) + 1) % lists.length];
-  /** A separate budget is open. Nothing about the home budget belongs with it. */
-  const inSeparate = me !== null && currentList.budget_of !== undefined;
-  const seesHome = me !== null && canSeeHome(me.role) && !inSeparate;
-  const seesBills = me !== null && me.bills !== 'none' && !inSeparate;
-  const seesList = me?.home_list === true && !inSeparate;
-  const seesShort = me?.short_budgets === true && !inSeparate;
-  const homeViews: HomeView[] = [
-    ...(seesHome ? (['budget'] as const) : seesBills ? (['bills'] as const) : []),
-    ...(seesList ? (['list'] as const) : []),
-    ...(seesShort ? (['short'] as const) : []),
-  ];
-  const shownView = homeViews.find((view) => view === homeView) ?? homeViews[0];
   // Someone allowed only the bills gets a tab with just those.
-  const onlyBills = seesBills && !seesHome && !seesList && !seesShort;
+  const onlyBills = seesBills && !seesHome && !seesList;
   const showHomeTab = homeViews.length > 0 || inSeparate;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
-  const homeTabName = showHomeTab ? (seesHome || seesShort || inSeparate ? 'Budget' : onlyBills ? 'Bill Pay' : 'Home') : null;
+  const homeTabName = showHomeTab ? (seesHome || inSeparate ? 'Budget' : onlyBills ? 'Bill Pay' : 'Home') : null;
   /** Until the sign-in is checked, the tab this phone had last time keeps its place. */
   const homeTabShown = access === 'checking' && me === null ? savedHomeTab : homeTabName;
   const homeOpening = access === 'checking' && tab === 'home' && !showHomeTab;
@@ -1787,7 +1821,7 @@ export default function HomeKartApp() {
   // Two lists switch with one tap. More than that need a menu.
   const hasPicker =
     me !== null &&
-    (me.can_create_budgets || lists.length > 2 || lists.some((list) => list.budget_of));
+    (me.can_create_budgets || me.short_budgets || lists.length > 2 || lists.some((list) => list.budget_of));
 
   const handleSwitchEnv = async (next: EnvKey) => {
     if (next === envKey) return;
@@ -2039,28 +2073,28 @@ export default function HomeKartApp() {
         className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 pc:h-screen pc:overflow-y-auto pc:px-5 pc:pt-5 pc:pb-20`}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <h1 className={`text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <h1 className={`shrink-0 text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
             {lists.length > 1 || hasPicker ? (
               <button
                 type="button"
                 onClick={() => (hasPicker ? setShowLists(true) : handleSwitchEnv(nextList.id))}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${ui.pill}`}
+                className={`inline-flex min-w-0 items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${ui.pill}`}
                 title={`Switch list (${lists.map((list) => list.name).join(' / ')})`}
               >
-                <span className="max-w-[84px] truncate leading-tight">{ui.name}</span>
+                <span className="max-w-[84px] truncate leading-tight">{openName}</span>
                 {!me && envKey === 'mine' && isMineShared && <Users className="w-3 h-3" />}
-                <ChevronsUpDown className="w-3 h-3 opacity-70" />
+                <ChevronsUpDown className="w-3 h-3 shrink-0 opacity-70" />
               </button>
             ) : (
               <span
                 className={`max-w-[120px] truncate px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border ${ui.pill}`}
               >
-                {ui.name}
+                {openName}
               </span>
             )}
           </div>
-          <div className="flex items-center -mr-2 text-slate-300">
+          <div className="flex shrink-0 items-center -mr-2 text-slate-300">
             <button
               type="button"
               onClick={() => {
@@ -2074,7 +2108,7 @@ export default function HomeKartApp() {
             >
               <RefreshCw className={`w-[18px] h-[18px] ${loading ? 'animate-spin' : ''}`} />
             </button>
-            {(!autoHideBinIcon || trashedEntries.length > 0) && (
+            {!shownTrip && (!autoHideBinIcon || trashedEntries.length > 0) && (
               <button
                 type="button"
                 onClick={() => {
@@ -2119,7 +2153,7 @@ export default function HomeKartApp() {
         {/* A short-term budget isn't kept by month. */}
         <div
           className={`items-center justify-between gap-2 mt-1 pc:mt-5 ${
-            onHome && shownView === 'short' ? 'hidden' : 'flex pc:block'
+            shownTrip ? 'hidden' : 'flex pc:block'
           }`}
         >
           <div className="flex items-center min-w-0 -ml-2 text-slate-300">
@@ -2169,12 +2203,12 @@ export default function HomeKartApp() {
           </div>
         </div>
 
-        {waitingMonth === monthKey && !onHome && !homeOpening && (
+        {waitingMonth === monthKey && !shownTrip && !onHome && !homeOpening && (
           <p className="mt-2.5 pt-2 border-t border-slate-800 text-[11px] text-slate-300">
             {formatMonthLabel(monthKey).split(' ')[0]}&apos;s budget isn&apos;t set yet
           </p>
         )}
-        {monthlyBudget > 0 && !onHome && !homeOpening && (
+        {monthlyBudget > 0 && !shownTrip && !onHome && !homeOpening && (
           <div className="mt-2.5 pt-2 border-t border-slate-800">
             <div className="flex justify-between text-[11px] mb-1">
               <span className="text-slate-400">
@@ -2213,6 +2247,19 @@ export default function HomeKartApp() {
           </div>
         )}
 
+        {shownTrip ? (
+          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-700 pt-2 pc:mt-6 pc:flex-col pc:items-start">
+            <button
+              type="button"
+              onClick={() => setTab('log')}
+              className="-ml-1 flex min-w-0 items-center gap-0.5 py-1.5 text-sm font-semibold text-slate-200 hover:text-white"
+            >
+              <ChevronLeft className="h-4 w-4 shrink-0" />
+              <span className="truncate">Back to {currentList.name}</span>
+            </button>
+            <span className="shrink-0 text-xs text-slate-300">Short-Term Budget</span>
+          </div>
+        ) : (
         <nav
           aria-label="Main"
           className="mt-2.5 flex items-stretch gap-1 rounded-xl bg-slate-800 p-1 pc:mt-6 pc:flex-col pc:rounded-none pc:bg-transparent pc:p-0"
@@ -2251,6 +2298,7 @@ export default function HomeKartApp() {
             </button>
           ))}
         </nav>
+        )}
       </header>
 
       <div className="flex flex-1 flex-col pc:w-full pc:max-w-6xl pc:mx-auto pc:px-4 pc:pt-3 pc:pb-10">
@@ -2717,9 +2765,7 @@ entryGroups.map((group) => (
         <div
           role="group"
           aria-label="Home view"
-          className={`mx-3 mt-3 grid gap-1 rounded-xl bg-ui-200 p-1 ${
-            homeViews.length > 2 ? 'grid-cols-3 pc:w-[30rem]' : 'grid-cols-2 pc:w-80'
-          }`}
+          className="mx-3 mt-3 grid grid-cols-2 gap-1 rounded-xl bg-ui-200 p-1 pc:w-80"
         >
           {homeViews.map((view) => (
             <button
@@ -2741,20 +2787,21 @@ entryGroups.map((group) => (
           <HomeList monthKey={monthKey} refreshCount={homeRefresh} apiFetch={apiFetch} />
         </main>
       )}
-      {onHome && shownView === 'short' && me && (
+      {shownTrip && me && trips.data && (
         <ShortTerm
+          key={shownTrip.id}
+          trip={shownTrip}
+          people={trips.data.people}
+          error={trips.error}
+          send={trips.send}
           myId={me.id}
           canEdit={canAdd}
-          openId={shortOpen}
-          onOpen={setShortOpen}
-          onNew={() => setShowLists('short')}
-          refreshCount={homeRefresh}
-          apiFetch={apiFetch}
           today={getMaldivesDateKey()}
           themeKey={exportTheme}
           ui={ui}
           formatMonth={formatMonthLabel}
           formatDay={formatDayHeading}
+          onRemoved={() => setTab('log')}
         />
       )}
       {onHome && shownView === 'bills' && (
@@ -3052,6 +3099,8 @@ entryGroups.map((group) => (
           envKey={envKey}
           me={me}
           lists={lists}
+          themeTargets={themeTargets}
+          openBudget={shownTrip?.id ?? (inSeparate ? envKey : null)}
           onSelectAppTheme={selectAppTheme}
           onOpenPeople={() => {
             setShowSettingsModal(false);
@@ -3129,27 +3178,27 @@ entryGroups.map((group) => (
         <ListPicker
           me={me}
           lists={lists}
+          trips={trips}
+          looks={looks}
           envKey={envKey}
           apiFetch={apiFetch}
-          startShort={showLists === 'short'}
+          openShort={shownTrip?.id ?? null}
           today={getMaldivesDateKey()}
           onOpenShort={(id) => {
             setShowLists(false);
             setShortOpen(id);
-            setHomeRefresh((count) => count + 1);
-            setHomeView('short');
-            setTab('home');
-            // Nothing else shows while a separate budget is open.
-            if (inSeparate) handleSwitchEnv(me.id);
+            setTab('short');
           }}
           onOpen={(id) => {
             setShowLists(false);
+            if (shownTrip) setTab('log');
             handleSwitchEnv(id);
           }}
           onChanged={async (openId) => {
             await checkAccess(envKey, true);
             if (openId) {
               setShowLists(false);
+              if (shownTrip) setTab('log');
               applyEnvSwitch(openId);
             }
           }}

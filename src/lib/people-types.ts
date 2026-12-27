@@ -47,6 +47,8 @@ export interface OpenList {
 export interface Me extends OpenList {
   /** The look they chose for the app, or null for their own colour. */
   theme: AppTheme | null;
+  /** The looks they chose for budgets of their own or shared with them, by id. */
+  themes: Record<EnvKey, AppTheme>;
   role: Role;
   can_record: boolean;
   /** Beta: may make separate budgets. */
