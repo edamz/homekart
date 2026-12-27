@@ -1,6 +1,6 @@
 import { canOpen, listName, readPeople } from '@/lib/people';
 import { HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
-import { notifyEnv, notifyPerson } from '@/lib/push';
+import { joinNames, notifyEnv, notifyPerson, SHOPPING_TITLE } from '@/lib/push';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 /** How an item is stored. */
@@ -63,11 +63,9 @@ export async function tellBought(bought: Bought[], origin: string): Promise<void
         const texts = group.map((one) => one.item.text);
         const more = texts.length - MAX_NAMED;
         const named = more > 0 ? [...texts.slice(0, MAX_NAMED), `${more} more`] : texts;
-        const last = named[named.length - 1];
-        const things = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${last}` : last;
         const message = {
-          title: 'To Buy',
-          body: `Good news—${listName(by, people)} bought the ${things} you added.`,
+          title: SHOPPING_TITLE,
+          body: `Good news—${listName(by, people)} bought the ${joinNames(named)} you added.`,
           url: `/?list=${env}&tab=shop&shop=${item.list}`,
         };
         await (people.length > 0

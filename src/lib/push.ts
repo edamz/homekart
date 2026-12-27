@@ -33,6 +33,7 @@ interface StoredSubscription {
 }
 
 export interface PushMessage {
+  /** Short, as iPhones add "from" and the app's name straight after it. */
   title: string;
   body: string;
   /** Where in the app a tap leads. */
@@ -213,6 +214,14 @@ export async function notifyEnv(
 }
 
 const MAX_NAMED = 3;
+/** The title of anything about To Buy. */
+export const SHOPPING_TITLE = 'Shopping Update';
+
+/** "Milk", or "Milk, Eggs and Rice". */
+export function joinNames(names: string[]): string {
+  const last = names[names.length - 1];
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${last}` : last;
+}
 
 /** Notifies people on the devices where they turned on Notifications. Never throws. */
 export async function notifyPeople(
@@ -279,8 +288,8 @@ export async function notifyHomeToBuy(
       .filter((person) => person.active && inHome(person) && person.id !== by)
       .map((person) => person.id),
     (id) => ({
-      title: `${listName(by, people)} added to the Home To Buy list`,
-      body: added.join(', '),
+      title: SHOPPING_TITLE,
+      body: `${listName(by, people)} added ${joinNames(added)} to the Home list.`,
       url: `/?list=${id}&tab=shop&shop=${HOME_TO_BUY}`,
     }),
     origin
@@ -346,8 +355,8 @@ export async function notifyHomeEntries({
         if (!owner || !inHome(owner)) return null;
         const where = by === envKey ? 'Home' : `${owner.name}'s list`;
         return {
-          title: `${listName(by, people)} added to ${where}`,
-          body: `${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} — ${total.toLocaleString('en-US')}`,
+          title: entries.length === 1 ? 'New Entry' : 'New Entries',
+          body: `${listName(by, people)} added to ${where}: ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} — ${total.toLocaleString('en-US')}`,
         };
       },
       (person, row, people) => !(told.has(row.key.split(':')[2]) && canOpen(person, envKey, people))
@@ -368,8 +377,8 @@ export async function notifyBillPaid(
       by.id,
       origin,
       () => ({
-        title: `${by.name} paid a bill`,
-        body: `${bill.name} — ${bill.amount.toLocaleString('en-US')}`,
+        title: 'Bill Paid',
+        body: `${by.name} paid ${bill.name} — ${bill.amount.toLocaleString('en-US')}`,
       }),
       (person) => billsAccess(person) !== 'none'
     );
@@ -391,8 +400,8 @@ export async function notifySharedList(
   await notifyEnv(
     other,
     {
-      title: `${listName(addedBy, people)} added to ${list.name}`,
-      body: added.join(', '),
+      title: SHOPPING_TITLE,
+      body: `${listName(addedBy, people)} added ${joinNames(added)} to ${list.name}.`,
       url: `/?list=${other}&tab=shop&shop=${list.id}`,
     },
     origin
