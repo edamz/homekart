@@ -7,6 +7,9 @@ import { addPasskey, canUsePasskey, removePasskeys } from '@/lib/passkey';
 import { DOTS } from '@/lib/themes';
 import { listLabel } from '@/components/ListPicker';
 import { canSeeHome, type EnvKey, type Me, type OpenList, type PersonColor } from '@/lib/people-types';
+import type { TripWithItems } from '@/lib/trip-types';
+import type { SendTrip } from '@/lib/use-trips';
+import SharePills from '@/components/SharePills';
 
 interface AccountSectionProps {
   me: Me;
@@ -14,6 +17,9 @@ interface AccountSectionProps {
   envKey: EnvKey;
   onSwitchEnv: (next: EnvKey) => void;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
+  /** The short-term budget that is open, or null. */
+  trip: TripWithItems | null;
+  onSendTrip: SendTrip;
   part: string | null;
   onOpenPart: () => void;
   onOpenPeople: () => void;
@@ -31,6 +37,8 @@ export default function AccountSection({
   envKey,
   onSwitchEnv,
   apiFetch,
+  trip,
+  onSendTrip,
   part,
   onOpenPart,
   onOpenPeople,
@@ -39,6 +47,7 @@ export default function AccountSection({
 }: AccountSectionProps) {
   const [others, setOthers] = useState<Array<{ id: string; name: string; color: PersonColor }>>([]);
   const [sharedWith, setSharedWith] = useState<Record<string, string[]>>({});
+  const [sharing, setSharing] = useState(false);
   const [hasKey, setHasKey] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [confirmKey, setConfirmKey] = useState(false);
@@ -77,6 +86,16 @@ export default function AccountSection({
         [envKey]: [...(all[envKey] ?? []).filter((other) => other !== id), ...(on ? [id] : [])],
       }));
     }
+  };
+
+  const shareTrip = async (id: string, on: boolean) => {
+    if (!trip) return;
+    setSharing(true);
+    const { name, budget, start, split, currency, rate } = trip;
+    const members = on ? [...trip.members, id] : trip.members.filter((other) => other !== id);
+    const details = { name, budget, start, split, currency, rate, members };
+    setError(await onSendTrip({ action: 'change', id: trip.id, ...details }));
+    setSharing(false);
   };
 
   const changePasskey = async (on: boolean) => {
@@ -146,34 +165,32 @@ export default function AccountSection({
         </div>
       )}
 
-      {others.length > 0 && current?.own && (
+      {others.length > 0 && trip?.can_manage && me.can_record && (
         <div>
-          <span className="block text-xs font-bold text-ui-700">{current.budget_of ? `Share ${current.name} With` : 'Share My List With'}</span>
+          <span className="block text-xs font-bold text-ui-700">Share {trip.name} With</span>
           <p className="text-[11px] text-ui-500 mb-1.5">
-            They can see and change everything in it, including To Buy and past months.
+            They can see and add to this budget only, not your list.
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {others.map((person) => {
-              const on = (sharedWith[envKey] ?? []).includes(person.id);
-              return (
-                <button
-                  key={person.id}
-                  type="button"
-                  aria-pressed={on}
-                  aria-label={`Share with ${person.name}`}
-                  onClick={() => share(person.id, !on)}
-                  className={`py-1.5 px-3 rounded-lg text-xs font-semibold border ${
-                    on
-                      ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'border-ui-300 text-ui-600'
-                  }`}
-                >
-                  {on && '✓ '}
-                  {person.name}
-                </button>
-              );
-            })}
-          </div>
+          <SharePills
+            people={others.filter((person) => person.id !== trip.owner)}
+            sharedWith={trip.members}
+            disabled={sharing}
+            onShare={shareTrip}
+          />
+        </div>
+      )}
+      {/* While a short-term budget is open, their own list is not what they mean to share. */}
+      {others.length > 0 && !trip && current?.own && (
+        <div>
+          <span className="block text-xs font-bold text-ui-700">
+            Share {current.budget_of ? current.name : 'My Whole List'} With
+          </span>
+          <p className="text-[11px] text-ui-500 mb-1.5">
+            {current.budget_of
+              ? 'They can see and change everything in this budget only, not your list.'
+              : 'They can see and change all your entries, To Buy and past months. To share one budget only, open that budget first.'}
+          </p>
+          <SharePills people={others} sharedWith={sharedWith[envKey] ?? []} onShare={share} />
         </div>
       )}
 
