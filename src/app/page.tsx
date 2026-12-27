@@ -264,6 +264,10 @@ function isRealDate(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+const LOAD_TIMEOUT_MS = 8000;
+const LOAD_ATTEMPTS = 3;
+const LOAD_RETRY_MS = 1000;
+
 function getEntriesSignature(list: Entry[]): string {
   return list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}:${e.entry_date ?? ''}`).join('|');
 }
@@ -391,18 +395,31 @@ export default function HomeKartApp() {
     envKeyRef.current = envKey;
   }, [envKey]);
 
+  const monthKeyRef = useRef(monthKey);
+  useEffect(() => {
+    monthKeyRef.current = monthKey;
+  }, [monthKey]);
+
   /** Opens another list, dropping this one's data so it never shows under the other name. */
   const applyEnvSwitch = useCallback((next: EnvKey) => {
+    // Nothing would load it again if it is already open.
+    if (next === envKeyRef.current) {
+      setShowSettingsModal(false);
+      return;
+    }
+    // Shows what this device last saw of it until the latest arrives.
+    const saved = loadSavedEntries<Entry>(next, monthKeyRef.current);
     setEnvKey(next);
     setEditingId(null);
     setDuplicateWarning(null);
-    setEntries([]);
-    setLoadedFor('');
+    setEntries(saved?.entries ?? []);
+    setLoadedFor(saved ? `${next}:${monthKeyRef.current}` : '');
+    lastEntriesSigRef.current = getEntriesSignature(saved?.entries ?? []);
     setAllEntries([]);
     setTrashedEntries([]);
     setTrendMonths([]);
     setSpouseTotal(null);
-    setMonthlyBudget(0);
+    setMonthlyBudget(saved?.budget ?? 0);
     setDeletedBackup(null);
     setShowSettingsModal(false);
     try {
@@ -823,6 +840,24 @@ export default function HomeKartApp() {
     );
   };
 
+  /** Asks again if the connection drops the answer, as when a phone changes networks. */
+  const requestEntries = useCallback(
+    async (isWanted: () => boolean): Promise<Response> => {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          return await apiFetch(
+            `/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`,
+            { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) }
+          );
+        } catch (err) {
+          if (attempt === LOAD_ATTEMPTS || !navigator.onLine || !isWanted()) throw err;
+          await new Promise((resolve) => setTimeout(resolve, LOAD_RETRY_MS));
+        }
+      }
+    },
+    [apiFetch, monthKey, envKey]
+  );
+
   const fetchEntries = useCallback(async () => {
     const load = ++entryLoadsRef.current;
     const isLatest = () => load === entryLoadsRef.current;
@@ -834,7 +869,7 @@ export default function HomeKartApp() {
       // Something added or changed here meanwhile may be missing from the answer, so ask again.
       do {
         changes = entryChangesRef.current;
-        res = await apiFetch(`/api/entries?month=${encodeURIComponent(monthKey)}&env=${encodeURIComponent(envKey)}`);
+        res = await requestEntries(isLatest);
         json = await res.json();
         if (!isLatest()) return;
       } while (changes !== entryChangesRef.current);
@@ -858,7 +893,7 @@ export default function HomeKartApp() {
     } finally {
       if (isLatest()) setLoading(false);
     }
-  }, [monthKey, envKey]);
+  }, [monthKey, envKey, requestEntries]);
 
   const silentRefresh = useCallback(async () => {
     if (access !== 'ready' || editingId || isReordering) return;
@@ -879,7 +914,16 @@ export default function HomeKartApp() {
           amount: Number(row.amount),
         }));
         const nextSig = getEntriesSignature(normalized);
-        if (nextSig !== lastEntriesSigRef.current) {
+        if (loadedFor !== `${envKey}:${monthKey}`) {
+          // The first load failed or is stuck, so this takes its place.
+          entryLoadsRef.current += 1;
+          lastEntriesSigRef.current = nextSig;
+          setEntries(normalized);
+          setLoadedFor(`${envKey}:${monthKey}`);
+          setLoading(false);
+          setErrorBanner(null);
+          fetchTrends(monthKey);
+        } else if (nextSig !== lastEntriesSigRef.current) {
           lastEntriesSigRef.current = nextSig;
           setEntries(normalized);
           fetchTrends(monthKey);
@@ -889,7 +933,7 @@ export default function HomeKartApp() {
     } catch {
       // Ignore silent background errors
     }
-  }, [access, monthKey, envKey, editingId, isReordering, fetchBudget, fetchTrends]);
+  }, [access, monthKey, envKey, loadedFor, editingId, isReordering, fetchBudget, fetchTrends]);
 
   useEffect(() => {
     if (access === 'ready') fetchEntries();
@@ -2348,9 +2392,9 @@ export default function HomeKartApp() {
             </div>
           )}
 
-          {loading && loadedFor !== `${envKey}:${monthKey}` ? (
+          {loadedFor !== `${envKey}:${monthKey}` ? (
             <div className="text-center py-12 text-xs text-ui-400">
-              Loading entries...
+              {loading ? 'Loading entries...' : 'Entries are not loaded yet. Trying again...'}
             </div>
           ) : entries.length === 0 ? (
             <div className="text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300">
