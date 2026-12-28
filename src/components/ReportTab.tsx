@@ -21,6 +21,7 @@ const plainButton =
 
 /** The home budget or one list, for a month or a year, to look at and share. */
 export default function ReportTab({
+  practice = false,
   home,
   onPickHome,
   seesHome,
@@ -42,6 +43,8 @@ export default function ReportTab({
   ui,
   onError,
 }: {
+  /** Made-up figures, which are only looked at and say so. */
+  practice?: boolean;
   /** Shows the home budget instead of the open list. */
   home: boolean;
   onPickHome: (home: boolean) => void;
@@ -167,7 +170,8 @@ export default function ReportTab({
     currentMonth,
   ]);
 
-  const report = showsHome ? homeBudget.report : ownReport;
+  const plain = showsHome ? homeBudget.report : ownReport;
+  const report = plain && practice ? { ...plain, title: `${plain.title} · Practice` } : plain;
   const failed = showsHome ? homeBudget.failed : needsYear && yearFailed;
   const canShare =
     report !== null &&
@@ -258,39 +262,41 @@ export default function ReportTab({
           value={period}
           onPick={setPeriod}
         />
-        <div className="flex gap-1.5">
-          <button
-            type="button"
-            onClick={() => sendImage(!onPhone)}
-            disabled={busy || !canShare}
-            className={`flex-1 min-w-0 h-11 px-1.5 rounded-xl ${ui.btnPrimary} disabled:opacity-50 text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5`}
-          >
-            <ImageIcon className="shrink-0 w-3.5 h-3.5 max-[379px]:hidden" />
-            {onPhone ? 'Share Image' : 'Save Image'}
-          </button>
-          <button type="button" onClick={copy} disabled={!canShare} className={plainButton}>
-            <Copy className="shrink-0 w-3 h-3 max-[379px]:hidden pc:hidden" />
-            {copied ? 'Copied' : 'Copy Text'}
-          </button>
-          <button
-            type="button"
-            onClick={sendSheet}
-            disabled={busy || !canShare}
-            className={plainButton}
-          >
-            <Sheet className="shrink-0 w-3 h-3 max-[379px]:hidden pc:hidden" />
-            Spreadsheet
-          </button>
-          <button
-            type="button"
-            aria-label="Report Options"
-            aria-expanded={showOptions}
-            onClick={() => setShowOptions((shown) => !shown)}
-            className={`${plainButton} ${showOptions ? '!bg-ui-200' : ''}`}
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
-        </div>
+        {!practice && (
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => sendImage(!onPhone)}
+              disabled={busy || !canShare}
+              className={`flex-1 min-w-0 h-11 px-1.5 rounded-xl ${ui.btnPrimary} disabled:opacity-50 text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5`}
+            >
+              <ImageIcon className="shrink-0 w-3.5 h-3.5 max-[379px]:hidden" />
+              {onPhone ? 'Share Image' : 'Save Image'}
+            </button>
+            <button type="button" onClick={copy} disabled={!canShare} className={plainButton}>
+              <Copy className="shrink-0 w-3 h-3 max-[379px]:hidden pc:hidden" />
+              {copied ? 'Copied' : 'Copy Text'}
+            </button>
+            <button
+              type="button"
+              onClick={sendSheet}
+              disabled={busy || !canShare}
+              className={plainButton}
+            >
+              <Sheet className="shrink-0 w-3 h-3 max-[379px]:hidden pc:hidden" />
+              Spreadsheet
+            </button>
+            <button
+              type="button"
+              aria-label="Report Options"
+              aria-expanded={showOptions}
+              onClick={() => setShowOptions((shown) => !shown)}
+              className={`${plainButton} ${showOptions ? '!bg-ui-200' : ''}`}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+          </div>
+        )}
         {showOptions && (
           <section
             aria-label="Report Options"

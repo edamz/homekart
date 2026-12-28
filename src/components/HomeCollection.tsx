@@ -20,7 +20,12 @@ const pillButton =
   'shrink-0 h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1 transition active:scale-95 disabled:opacity-50';
 const doneClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300';
 const cardClass = 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm';
+/** Lines the PC's columns up, with room for the button at the end of each row. */
+const TABLE = 'grid grid-cols-[minmax(0,1.3fr)_repeat(3,minmax(0,1fr))] items-center gap-2 pr-32';
 const labelClass = 'block text-xs font-semibold text-ui-600';
+
+/** Side by side once there is room for both, else one below the other. */
+export const PC_COLUMNS = 'grid items-start gap-3 xl:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]';
 
 export type ChangePlan = (body: Record<string, unknown>) => Promise<boolean>;
 
@@ -44,6 +49,8 @@ export interface HomeCollectionProps {
   money: HomeMoney;
   billsTotal: number;
   billsPaid: number;
+  /** How many bills are late. */
+  overdue: number;
   /** Everything spent this month, bills included. */
   spent: number;
   monthKey: string;
@@ -97,10 +104,8 @@ export default function HomeCollection(props: HomeCollectionProps) {
     if (!hasDrafts) await onChange({ action: 'estimate', amount: estimate ?? 0 });
   };
 
-  const contributions = (
+  const save = (
     <>
-      <HomeSettle {...props} />
-      <Contributions {...props} {...draftProps} />
       {canEdit && (
         <button
           type="button"
@@ -121,22 +126,26 @@ export default function HomeCollection(props: HomeCollectionProps) {
       {canEdit && !isEmpty && <SendParts {...props} isSaved={isSaved} />}
     </>
   );
+  const settle = <HomeSettle {...props} />;
 
   if (wide) {
     return (
       <>
-        <div className="grid grid-cols-2 items-start gap-3">
+        <Budget {...props} {...draftProps} />
+        {isEmpty && props.keyFigures}
+        <div className={PC_COLUMNS}>
           <div className="space-y-3">
-            <Budget {...props} {...draftProps} />
-            {contributions}
+            <Contributions {...props} {...draftProps}>
+              {save}
+            </Contributions>
+            {children}
           </div>
           <div className="space-y-3">
-            {props.keyFigures}
+            {settle}
             {bills}
             <Pot {...props} />
           </div>
         </div>
-        {children}
       </>
     );
   }
@@ -144,7 +153,9 @@ export default function HomeCollection(props: HomeCollectionProps) {
     <>
       <Budget {...props} {...draftProps} />
       {props.keyFigures}
-      {contributions}
+      {settle}
+      <Contributions {...props} {...draftProps} />
+      {save}
       <Pot {...props} />
       {children}
       {bills}
@@ -221,6 +232,7 @@ function AmountField({
   );
 }
 
+const figure = (amount: number) => amount.toLocaleString();
 const toText = (amount: number | null) => (amount ? String(amount) : '');
 
 /** The month's budget with what is spent and left of it. */
@@ -229,6 +241,8 @@ function Budget({
   money,
   spent,
   billsPaid,
+  billsTotal,
+  overdue,
   monthKey,
   month,
   carriedFrom,
@@ -236,6 +250,7 @@ function Budget({
   busy,
   onChange,
   onDraft,
+  wide,
 }: HomeCollectionProps & DraftProps) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
@@ -268,6 +283,126 @@ function Budget({
     return saved;
   };
   useEffect(() => onDraft('estimate', isOpen && (editing || value) ? save : null));
+
+  const bar = (
+    <div className="mt-1.5 flex gap-0.5 h-2.5 rounded-full overflow-hidden">
+      {parts
+        .filter((part) => part.amount > 0)
+        .map((part) => (
+          <div
+            key={part.label}
+            className={part.track}
+            style={{ width: `${Math.min(100, (part.amount / total) * 100)}%` }}
+          >
+            <div
+              className={`h-full ${part.spent > part.amount ? 'bg-rose-500' : part.dot}`}
+              style={{ width: `${Math.min(100, (part.spent / part.amount) * 100)}%` }}
+            />
+          </div>
+        ))}
+    </div>
+  );
+  const copied = carriedFrom && (
+    <p className="mt-1.5 text-[11px] text-ui-500">
+      Same as {carriedFrom}. Change anything that is different this month.
+    </p>
+  );
+  const changeButton = canEdit && (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        setValue(toText(total));
+        setEditing(true);
+      }}
+      className="py-1 font-semibold text-emerald-700 dark:text-emerald-300"
+    >
+      {estimate === null ? 'Set Budget' : 'Change Budget'}
+    </button>
+  );
+  const form = (
+    <form
+      className="mt-2 space-y-2 pc:max-w-md"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <AmountField label="Home Budget" value={value} onChange={setValue} autoFocus={editing} />
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || (isEmpty && !value)} className={saveButton}>
+          Save Amount
+        </button>
+        {!isEmpty && (
+          <button type="button" onClick={() => setEditing(false)} className={smallButton}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+
+  if (wide && !isEmpty) {
+    const of = (amount: number) => (amount > 0 ? `of ${figure(amount)}` : 'Not Set Up');
+    const figures: Array<{
+      label: string;
+      value: number;
+      dot?: string;
+      tone?: string;
+      note: React.ReactNode;
+    }> = [
+      { label: 'Home Budget', value: total, note: !isOpen && changeButton },
+      { label: 'Spent', value: spent, note: `${Math.round((spent / total) * 100)}% of the budget` },
+      {
+        label: left < 0 ? 'Over' : 'Left',
+        value: Math.abs(left),
+        tone:
+          left < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400',
+        note: pacing,
+      },
+      { label: 'Received', value: money.sent, note: of(money.toSend) },
+      {
+        label: 'Groceries',
+        value: parts[0].spent,
+        dot: parts[0].dot,
+        note: of(money.groceries),
+      },
+      {
+        label: 'Bills Paid',
+        value: billsPaid,
+        dot: parts[1].dot,
+        note:
+          overdue > 0 ? (
+            <span className="font-semibold text-rose-600 dark:text-rose-400">
+              {overdue} overdue
+            </span>
+          ) : (
+            of(billsTotal)
+          ),
+      },
+    ];
+    return (
+      <section aria-label="Home Budget" className={`p-4 ${cardClass}`}>
+        <dl className="grid grid-cols-3 gap-x-4 gap-y-3 xl:grid-cols-6 tabular-nums">
+          {figures.map(({ label, value: amount, dot, tone, note }) => (
+            <div key={label} className="min-w-0">
+              <dt className="flex items-center gap-1.5 text-xs text-ui-500">
+                {dot && <span className={`w-2 h-2 rounded-full ${dot}`} />}
+                {label}
+              </dt>
+              <dd className={`text-2xl font-extrabold leading-tight ${tone ?? 'text-ui-900'}`}>
+                {figure(amount)}
+              </dd>
+              {note && <dd className="text-xs text-ui-500">{note}</dd>}
+            </div>
+          ))}
+        </dl>
+        <div className="mt-3">{bar}</div>
+        {copied}
+        {isOpen && form}
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Home Budget" className={`p-4 ${cardClass}`}>
@@ -308,22 +443,7 @@ function Budget({
               </strong>
             </span>
           </div>
-          <div className="mt-1.5 flex gap-0.5 h-2.5 rounded-full overflow-hidden">
-            {parts
-              .filter((part) => part.amount > 0)
-              .map((part) => (
-                <div
-                  key={part.label}
-                  className={part.track}
-                  style={{ width: `${Math.min(100, (part.amount / total) * 100)}%` }}
-                >
-                  <div
-                    className={`h-full ${part.spent > part.amount ? 'bg-rose-500' : part.dot}`}
-                    style={{ width: `${Math.min(100, (part.spent / part.amount) * 100)}%` }}
-                  />
-                </div>
-              ))}
-          </div>
+          {bar}
           <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-ui-600 tabular-nums">
             {parts.map(({ label, amount, dot }) => (
               <span key={label} className="flex items-center gap-1.5">
@@ -332,49 +452,15 @@ function Budget({
               </span>
             ))}
           </div>
-          {carriedFrom && (
-            <p className="mt-1.5 text-[11px] text-ui-500">
-              Same as {carriedFrom}. Change anything that is different this month.
-            </p>
-          )}
+          {copied}
         </>
       )}
 
       {isOpen ? (
-        <form
-          className="mt-2 space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <AmountField label="Home Budget" value={value} onChange={setValue} autoFocus={editing} />
-          <div className="flex gap-2">
-            <button type="submit" disabled={busy || (isEmpty && !value)} className={saveButton}>
-              Save Amount
-            </button>
-            {!isEmpty && (
-              <button type="button" onClick={() => setEditing(false)} className={smallButton}>
-                Cancel
-              </button>
-            )}
-          </div>
-        </form>
+        form
       ) : (
         <div className="mt-1.5 -mb-1 flex items-baseline justify-between gap-2 text-xs">
-          {canEdit && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setValue(toText(total));
-                setEditing(true);
-              }}
-              className="py-1 font-semibold text-emerald-700 dark:text-emerald-300"
-            >
-              {estimate === null ? 'Set Budget' : 'Change Budget'}
-            </button>
-          )}
+          {changeButton}
           {!isEmpty && pacing && <span className="ml-auto text-ui-500">{pacing}</span>}
         </div>
       )}
@@ -398,6 +484,8 @@ function Contributions({
   onChange,
   onDraft,
   parts,
+  wide,
+  children,
 }: HomeCollectionProps & DraftProps) {
   /** Who is being changed or added, by id, 'pick' to choose who, or 'new' for someone not in the app. */
   const [form, setForm] = useState<string | null>(null);
@@ -578,6 +666,16 @@ function Contributions({
           </span>
         )}
       </div>
+      {wide && rows.some((row) => row.amount > 0 || row.keep > 0 || row.extra !== 0) && (
+        <div aria-hidden className="px-4 pt-2 text-[11px] text-ui-500">
+          <div className={TABLE}>
+            <span />
+            <span>Contributes</span>
+            <span>Keeps</span>
+            <span>Sends</span>
+          </div>
+        </div>
+      )}
       <ul className="px-4 divide-y divide-ui-100">
         {rows.map((row) => {
           const sends = round(row.amount - row.keep + row.extra);
@@ -613,8 +711,25 @@ function Contributions({
           ];
           const details = (
             <>
-              <span className="h-8 pr-36 flex items-center">{pill}</span>
-              {isSet && (
+              {wide && isSet ? (
+                <span className={`h-8 ${TABLE}`}>
+                  <span className="flex">{pill}</span>
+                  {figures.map(({ label, value }, index) => (
+                    <span key={label} className="text-sm font-bold text-ui-900 tabular-nums">
+                      <span className="sr-only">{label} </span>
+                      {figure(value)}
+                      {index === 2 && (sends < 0 || isHolder) && (
+                        <span className="block text-[11px] font-normal leading-none text-ui-500">
+                          {sends < 0 ? 'gets' : 'for bills'}
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span className="h-8 pr-36 pc:pr-52 flex items-center">{pill}</span>
+              )}
+              {isSet && !wide && (
                 <span className="mt-1 grid grid-cols-[1fr_1.4fr_1.2fr] gap-2">
                   {figures.map(({ label, value }) => (
                     <span key={label} className="min-w-0">
@@ -814,13 +929,18 @@ function Contributions({
           )}
         </div>
       )}
+      {wide && (
+        <div className="px-4 pb-4 grid grid-cols-2 items-start gap-2.5 empty:hidden">
+          {children}
+        </div>
+      )}
     </section>
   );
 }
 
 /** The money for bills and other things, and what is left of it now. */
 function Pot(props: HomeCollectionProps) {
-  const { money, billsTotal, holder, carry, formatMonth } = props;
+  const { money, billsTotal, holder, carry, formatMonth, wide } = props;
   if (money.contributed === 0 && money.extra === 0) return null;
   const short = round(billsTotal - money.forBills);
   const waiting = round(money.toSend - money.sent);
@@ -869,6 +989,11 @@ function Pot(props: HomeCollectionProps) {
           {money.waiting
             .map(({ name, amount }) => `${amount.toLocaleString()} from ${name}`)
             .join(', ')}
+        </p>
+      )}
+      {wide && short <= 0 && billsTotal > 0 && (
+        <p className="mt-2 text-xs text-ui-600">
+          After every bill: <strong className="text-ui-900">{(-short).toLocaleString()}</strong>
         </p>
       )}
       {short > 0 && (

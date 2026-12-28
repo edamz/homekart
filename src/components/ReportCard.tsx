@@ -93,7 +93,7 @@ export default function ReportCard({ report, theme: t }: { report: Report; theme
   const full = Math.max(of, spent, 1);
   // A long name gets the room of a short month, as in Sep 2027.
   const period =
-    report.title.length > 12 ? report.period.replace(/^(\w{3})\w*/, '$1') : report.period;
+    report.title.length > 12 ? report.period.replace(/^([a-z]{3})[a-z]*/i, '$1') : report.period;
   const legend = parts.filter((part) => part.label);
   return (
     <article

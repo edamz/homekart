@@ -275,3 +275,14 @@ export const NAME_PILLS: Record<PersonColor, string> = {
   orange: 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300',
   blue: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
 };
+
+/** To Buy is amber for everyone, matching its tab. */
+export const SHOP_COLORS = {
+  btnPrimary: 'bg-amber-400 hover:bg-amber-500 text-slate-900',
+  btnIcon: 'bg-amber-400 disabled:bg-ui-300 text-slate-900',
+  chip: 'bg-amber-50 dark:bg-amber-400/10 hover:bg-amber-100 dark:hover:bg-amber-400/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-400/30',
+  focusBorder: 'focus:border-amber-500',
+  activeText: 'text-amber-700 dark:text-amber-300',
+  activeBgSoft: 'bg-amber-50 dark:bg-amber-400/10',
+  activeBorderSoft: 'border-amber-200 dark:border-amber-400/30',
+};

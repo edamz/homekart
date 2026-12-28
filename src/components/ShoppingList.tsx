@@ -7,8 +7,13 @@ import { useWide } from '@/lib/use-wide';
 import ShoppingAddSheet from '@/components/ShoppingAddSheet';
 import { HOME_TO_BUY } from '@/lib/people-types';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
+import { load, storageKeys, store } from '@/lib/shop-storage';
 import { plainItemName } from '@/lib/usual';
-import ShoppingListTabs, { type ShoppingListInfo } from '@/components/ShoppingListTabs';
+import ShoppingListTabs, {
+  ListActions,
+  NewListColumn,
+  type ShoppingListInfo,
+} from '@/components/ShoppingListTabs';
 
 interface ShoppingItem {
   id: string;
@@ -47,46 +52,11 @@ const REFRESH_MS = 10000;
 const SHARED_REFRESH_MS = 4000;
 /** How long a fully ticked list waits for its total before it goes by itself. */
 const FINISHED_MS = 12 * 60 * 60 * 1000;
-// Kept on the device so the list and ticks survive a shop with no signal.
-const storageKeys = (envKey: string) => ({
-  items: `homekart_shop_items_${envKey}`,
-  lists: `homekart_shop_lists_${envKey}`,
-  selected: `homekart_shop_selected_${envKey}`,
-  /** Ticks not yet sent, as [id, ticked]. */
-  pendingTicks: `homekart_shop_pending_ticks_${envKey}`,
-  /** Where ticks were kept when they stayed on one device. */
-  oldTicks: `homekart_shop_ticked_${envKey}`,
-  removed: `homekart_shop_removed_${envKey}`,
-  /** Removed or unticked because they were bought, still to be sent. */
-  bought: `homekart_shop_bought_${envKey}`,
-  /** Finished lists still to be deleted on the server. */
-  finished: `homekart_shop_finished_${envKey}`,
-  /** When each list became fully ticked, as [id, time]. */
-  tickedAt: `homekart_shop_ticked_at_${envKey}`,
-});
-
 const addedDate = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
   timeZone: 'Indian/Maldives',
 });
-
-function load<T>(key: string): T[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
-}
-
-function store(key: string, value: unknown[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore storage errors
-  }
-}
 
 /** Makes a list the open one the next time To Buy is shown. */
 export function selectShoppingList(envKey: string, listId: string) {
@@ -111,10 +81,13 @@ export default function ShoppingList({
   const refreshAgainRef = useRef(false);
   const [showAdd, setShowAdd] = useState(false);
   const wide = useWide();
-  const [total, setTotal] = useState('');
+  /** What each list cost, as it is typed. */
+  const [totals, setTotals] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The list the error is about, or 'new' for one being made. */
+  const [errorOn, setErrorOn] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -127,13 +100,12 @@ export default function ShoppingList({
   const [usual, setUsual] = useState<{ name: string; days: number }[]>([]);
 
   const current = lists.find((list) => list.id === selected) ?? lists[0] ?? MAIN;
-  const items = allItems.filter((item) => item.list === current.id);
+  const itemsOn = (listId: string) => allItems.filter((item) => item.list === listId);
   const ticked = useMemo(() => {
     const pending = new Map(pendingTicks);
     return allItems.filter((item) => pending.get(item.id) ?? item.ticked).map((item) => item.id);
   }, [allItems, pendingTicks]);
 
-  const isHome = current.id === HOME_TO_BUY;
   /** Who else already got an item, unless it was just ticked here. */
   const gotBy = (item: ShoppingItem) =>
     pendingTicks.some(([id]) => id === item.id) ? undefined : item.got_by;
@@ -278,7 +250,9 @@ export default function ShoppingList({
     if (canAdd) loadUsual();
   }, [canAdd, loadUsual]);
 
-  const refreshMs = current.shared ? SHARED_REFRESH_MS : REFRESH_MS;
+  /** On a PC every list is shown, side by side, each with its own add box. */
+  const hasColumns = wide && canAdd;
+  const refreshMs = (hasColumns ? lists.some((list) => list.shared) : current.shared) ? SHARED_REFRESH_MS : REFRESH_MS;
   useEffect(() => {
     const retry = () => {
       if (document.visibilityState === 'visible') refresh();
@@ -293,12 +267,10 @@ export default function ShoppingList({
     };
   }, [refresh, refreshMs]);
 
-  // A total typed for one list must not carry over to another.
-  useEffect(() => setTotal(''), [current.id]);
-
   const select = (id: string) => {
     store(keys.selected, [id]);
     setSelected(id);
+    if (!hasColumns) setTotals({});
     setError(null);
     setEditing(null);
     setRemovingId(null);
@@ -309,12 +281,15 @@ export default function ShoppingList({
     method: 'POST' | 'PATCH' | 'DELETE',
     body: object,
     offlineMessage: string,
-    path = ''
+    path = '',
+    /** Where to say what went wrong. */
+    listId = current.id
   ): Promise<boolean> => {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
     setError(null);
+    setErrorOn(listId);
     try {
       const res = await send(method, body, path);
       const json = await res.json();
@@ -335,13 +310,15 @@ export default function ShoppingList({
     }
   };
 
-  const add = async (texts: string[]): Promise<boolean> => {
+  const add = async (texts: string[], listId = current.id): Promise<boolean> => {
     if (texts.length === 0) return false;
     addedHereRef.current = true;
     const saved = await change(
       'POST',
-      { items: texts, list: current.id },
-      'No connection, so that was not added.'
+      { items: texts, list: listId },
+      'No connection, so that was not added.',
+      '',
+      listId
     );
     if (!saved) addedHereRef.current = false;
     return saved;
@@ -352,8 +329,10 @@ export default function ShoppingList({
     const { id, text } = editing;
     const moved = await change(
       'PATCH',
-      { id, text: text.trim() || items.find((item) => item.id === id)?.text, move_to: listId },
-      'No connection, so that was not moved.'
+      { id, text: text.trim() || allItems.find((item) => item.id === id)?.text, move_to: listId },
+      'No connection, so that was not moved.',
+      '',
+      editing.list
     );
     if (!moved) return;
     // It arrives unticked, as it is still to buy there.
@@ -374,10 +353,16 @@ export default function ShoppingList({
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || !editing.text.trim()) return;
-    const saved = items.find((item) => item.id === editing.id);
+    const saved = allItems.find((item) => item.id === editing.id);
     if (
       saved?.text === editing.text.trim() ||
-      (await change('PATCH', editing, 'No connection, so that was not changed.'))
+      (await change(
+        'PATCH',
+        editing,
+        'No connection, so that was not changed.',
+        '',
+        editing.list
+      ))
     ) {
       setEditing(null);
     }
@@ -440,18 +425,22 @@ export default function ShoppingList({
     // One at a time: finishing one updates the items and runs this again.
     const due = finished.find(
       (list) =>
-        now - (since.get(list.id) ?? now) > FINISHED_MS && !(list.id === current.id && total)
+        now - (since.get(list.id) ?? now) > FINISHED_MS && !totals[list.id]
     );
     if (due) finish(due.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, allItems, lists, ticked]);
 
-  // On the Home list everyone pays for what they ticked themselves.
-  const tickedItems = items.filter((item) => ticked.includes(item.id) && !gotBy(item));
-  const amount = parseFloat(total);
+  /** On the Home list everyone pays for what they ticked themselves. */
+  const tickedOn = (listId: string) =>
+    itemsOn(listId).filter((item) => ticked.includes(item.id) && !gotBy(item));
+  const setTotal = (listId: string, value: string) =>
+    setTotals((all) => ({ ...all, [listId]: value }));
 
-  const handleCheckout = async (e: React.FormEvent) => {
+  const handleCheckout = async (e: React.FormEvent, list: ShoppingListInfo) => {
     e.preventDefault();
+    const tickedItems = tickedOn(list.id);
+    const amount = parseFloat(totals[list.id] ?? '');
     if (busyRef.current || tickedItems.length === 0 || !(amount > 0)) return;
     busyRef.current = true;
     setBusy(true);
@@ -459,10 +448,11 @@ export default function ShoppingList({
     busyRef.current = false;
     setBusy(false);
     setError(message);
+    setErrorOn(list.id);
     if (message) return;
     loadUsual();
-    setTotal('');
-    if (!isHome && (current.keep || isFinished(current.id))) finish(current.id);
+    setTotal(list.id, '');
+    if (list.id !== HOME_TO_BUY && (list.keep || isFinished(list.id))) finish(list.id);
     else {
       markBought(tickedItems.map((item) => item.id));
       remove(tickedItems.map((item) => item.id));
@@ -472,98 +462,42 @@ export default function ShoppingList({
   const counts: Record<string, number> = {};
   for (const item of allItems) counts[item.list] = (counts[item.list] ?? 0) + 1;
 
-  const known = new Set(items.map((item) => item.text.toLowerCase()));
   const onAnyList = new Set(allItems.map((item) => plainItemName(item.text).toLowerCase()));
   const due = usual.filter(({ name }) => !onAnyList.has(name.toLowerCase()));
 
-  /** On a PC the add box stays beside the list. */
-  const hasPanel = wide && canAdd;
-  const addSheet = (
-    <ShoppingAddSheet
-      key={hasPanel ? current.id : undefined}
-      panel={hasPanel}
-      title={
-        isHome
-          ? 'the Home list'
-          : `${current.name === MAIN.name ? 'Buy List' : current.name} (${ui.name})`
-      }
-      ui={ui}
-      known={known}
-      suggestions={suggestions}
-      error={showAdd ? error : null}
-      busy={busy}
-      onAdd={add}
-      onClose={() => {
-        setError(null);
-        setShowAdd(false);
-      }}
-    />
-  );
-
-  return (
-    <main
-      className={`w-full flex-1 px-3 pt-3 text-ui-900 ${
-        hasPanel ? 'pc:grid pc:grid-cols-[minmax(0,1fr)_20rem] pc:items-start pc:gap-4' : ''
-      }`}
-    >
-      <div className="min-w-0">
-      <ShoppingListTabs
-        ui={ui}
-        envKey={envKey}
-        lists={lists}
-        current={current}
-        isMain={current.id === MAIN.id}
-        counts={counts}
-        canEdit={canAdd}
-        busy={busy}
-        onSelect={select}
-        onSave={(name, id) =>
-          change('POST', { name, id }, 'No connection, so the list was not saved.', '/lists')
-        }
-        onToggleKeep={() =>
-          change(
-            'POST',
-            { id: current.id, name: current.name, keep: !current.keep },
-            'No connection, so that was not changed.',
-            '/lists'
-          )
-        }
-        onToggleShared={() =>
-          change(
-            'POST',
-            { id: current.id, name: current.name, shared: !current.shared },
-            'No connection, so that was not changed.',
-            '/lists'
-          )
-        }
-        onDelete={(id) =>
-          change('DELETE', { id }, 'No connection, so the list was not deleted.', '/lists')
-        }
-      />
-
-      {error && !showAdd && (
-        <p role="alert" className="mb-2 text-xs font-semibold text-rose-600 dark:text-rose-300">
-          {error}
-        </p>
-      )}
-      {offline && (
-        <p className="mb-2 text-xs text-ui-500">
-          Offline. You can still tick things off.
-        </p>
-      )}
-
+  /** One list: what is on it, and once some is ticked, what it cost. */
+  const listBody = (list: ShoppingListInfo) => {
+    const items = itemsOn(list.id);
+    const isHome = list.id === HOME_TO_BUY;
+    const tickedItems = tickedOn(list.id);
+    const total = totals[list.id] ?? '';
+    const amount = parseFloat(total);
+    return (
+      <>
       {items.length === 0 ? (
-        <div className="text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300">
+        <div
+          className={
+            hasColumns
+              ? 'py-6 text-center'
+              : 'text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300'
+          }
+        >
           <p className="text-sm font-medium text-ui-600">Nothing to Buy</p>
           <p className="text-xs text-ui-400 mt-1">
-            {hasPanel
-              ? 'Type in the add box to add items.'
+            {hasColumns
+              ? 'Type above to add items.'
               : canAdd
-                ? 'Tap the + button below to add items.' : `${current.name} is empty.`}
+                ? 'Tap the + button below to add items.' : `${list.name} is empty.`}
           </p>
         </div>
       ) : (
-        <ul className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden">
+        <ul
+          className={`divide-y divide-ui-100 ${
+            hasColumns
+              ? '-mx-2 border-t border-ui-100'
+              : 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm overflow-hidden'
+          }`}
+        >
           {items.map((item) => {
             const isTicked = ticked.includes(item.id);
             if (editing?.id === item.id) {
@@ -601,17 +535,17 @@ export default function ShoppingList({
                     <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
                       <span className="text-xs text-ui-500">Move to</span>
                       {lists
-                        .filter((list) => list.id !== current.id)
-                        .map((list) => (
+                        .filter((other) => other.id !== list.id)
+                        .map((other) => (
                           <button
-                            key={list.id}
+                            key={other.id}
                             type="button"
                             disabled={busy}
-                            onClick={() => moveTo(list.id)}
-                            aria-label={`Move to ${list.name}`}
+                            onClick={() => moveTo(other.id)}
+                            aria-label={`Move to ${other.name}`}
                             className={`${ui.chip} disabled:opacity-50 text-xs font-medium px-2.5 py-1.5 rounded-full`}
                           >
-                            {list.name}
+                            {other.name}
                           </button>
                         ))}
                     </div>
@@ -723,11 +657,11 @@ export default function ShoppingList({
 
       {tickedItems.length > 0 && (
         <form
-          onSubmit={handleCheckout}
+          onSubmit={(e) => handleCheckout(e, list)}
           className={`mt-3 p-3 rounded-xl border ${ui.activeBgSoft} ${ui.activeBorderSoft}`}
         >
           <p className="text-xs font-semibold text-ui-700 mb-2">
-            {!isHome && isFinished(current.id)
+            {!isHome && isFinished(list.id)
               ? 'All done. What did it cost?'
               : `${tickedItems.length} ticked${isHome ? ' by you' : ''}. What did it cost?`}
           </p>
@@ -738,7 +672,7 @@ export default function ShoppingList({
               step="any"
               min="0"
               value={total}
-              onChange={(e) => setTotal(e.target.value)}
+              onChange={(e) => setTotal(list.id, e.target.value)}
               placeholder="Total"
               aria-label="Total paid"
               className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-3 py-1.5 text-base focus:outline-none ${ui.focusBorder}`}
@@ -757,27 +691,27 @@ export default function ShoppingList({
               them.
             </p>
           )}
-          {!isHome && isFinished(current.id) && (
+          {!isHome && isFinished(list.id) && (
             <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ui-600">
               <span>
-                {current.keep
+                {list.keep
                   ? 'The list is unticked to use again once you add the total, or after 12 hours.'
-                  : current.id === MAIN.id
+                  : list.id === MAIN.id
                   ? 'The list is emptied once you add the total, or after 12 hours.'
-                  : `The list is deleted${current.shared ? ' for both of you' : ''} once you add the total, or after 12 hours.`}
+                  : `The list is deleted${list.shared ? ' for both of you' : ''} once you add the total, or after 12 hours.`}
               </span>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  setTotal('');
-                  finish(current.id);
+                  setTotal(list.id, '');
+                  finish(list.id);
                 }}
                 className="shrink-0 px-2 py-2 font-semibold text-rose-600 dark:text-rose-300"
               >
-                {current.keep
+                {list.keep
                   ? 'Untick All'
-                  : current.id === MAIN.id
+                  : list.id === MAIN.id
                     ? 'Empty Without a Total'
                     : 'Delete Without a Total'}
               </button>
@@ -785,30 +719,156 @@ export default function ShoppingList({
           )}
         </form>
       )}
+      </>
+    );
+  };
+  const addBox = (list: ShoppingListInfo) => (
+    <ShoppingAddSheet
+      key={list.id}
+      column={hasColumns}
+      title={
+        hasColumns
+          ? list.name
+          : list.id === HOME_TO_BUY
+            ? 'the Home list'
+            : `${list.name === MAIN.name ? 'Buy List' : list.name} (${ui.name})`
+      }
+      ui={ui}
+      known={new Set(itemsOn(list.id).map((item) => item.text.toLowerCase()))}
+      suggestions={suggestions}
+      error={showAdd ? error : null}
+      busy={busy}
+      onAdd={(texts) => add(texts, list.id)}
+      onClose={() => {
+        setError(null);
+        setShowAdd(false);
+      }}
+    />
+  );
+  const actionsFor = (list: ShoppingListInfo) => ({
+    list,
+    ui,
+    envKey,
+    isMain: list.id === MAIN.id,
+    count: counts[list.id] ?? 0,
+    busy,
+    onSave: (name: string) =>
+      change(
+        'POST',
+        { name, id: list.id },
+        'No connection, so the list was not saved.',
+        '/lists',
+        list.id
+      ),
+    onToggle: (what: 'keep' | 'shared') =>
+      change(
+        'POST',
+        { id: list.id, name: list.name, [what]: !list[what] },
+        'No connection, so that was not changed.',
+        '/lists',
+        list.id
+      ),
+    onDelete: () =>
+      change(
+        'DELETE',
+        { id: list.id },
+        'No connection, so the list was not deleted.',
+        '/lists',
+        list.id
+      ),
+  });
+  const makeList = (name: string) =>
+    change('POST', { name }, 'No connection, so the list was not saved.', '/lists', 'new');
+  const errorText = error && !showAdd && (
+    <p role="alert" className="mb-2 text-xs font-semibold text-rose-600 dark:text-rose-300">
+      {error}
+    </p>
+  );
+  const offlineText = offline && (
+    <p className="mb-2 text-xs text-ui-500">Offline. You can still tick things off.</p>
+  );
+  const dueItems = (listId: string) =>
+    canAdd &&
+    due.length > 0 && (
+      <section className={`mt-4 ${hasColumns ? '' : 'pr-16'}`}>
+        <h2 className="text-xs font-bold text-ui-600 mb-1.5">Usually Buy by Now</h2>
+        <div className="flex flex-wrap gap-1.5">
+          {due.map(({ name, days }) => (
+            <button
+              key={name}
+              type="button"
+              disabled={busy}
+              onClick={() => add([name], listId)}
+              title={`About every ${days} days`}
+              className={`${ui.chip} disabled:opacity-50 text-xs font-medium px-2.5 py-1.5 rounded-full active:scale-95 transition`}
+            >
+              + {name}
+            </button>
+          ))}
+        </div>
+      </section>
+    );
 
-      {canAdd && due.length > 0 && (
-        <section className={`mt-4 ${hasPanel ? '' : 'pr-16'}`}>
-          <h2 className="text-xs font-bold text-ui-600 mb-1.5">Usually Buy by Now</h2>
-          <div className="flex flex-wrap gap-1.5">
-            {due.map(({ name, days }) => (
-              <button
-                key={name}
-                type="button"
-                disabled={busy}
-                onClick={() => add([name])}
-                title={`About every ${days} days`}
-                className={`${ui.chip} disabled:opacity-50 text-xs font-medium px-2.5 py-1.5 rounded-full active:scale-95 transition`}
+  if (hasColumns) {
+    return (
+      <main className="w-full flex-1 px-3 pt-3 text-ui-900">
+        {offlineText}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(18.25rem,1fr))] items-start gap-3">
+          {lists.map((list) => {
+            const left = itemsOn(list.id).filter((item) => !ticked.includes(item.id)).length;
+            return (
+              <section
+                key={list.id}
+                aria-label={list.name}
+                className="min-w-0 rounded-xl border border-ui-200 bg-ui-0 p-4 shadow-sm"
               >
-                + {name}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+                <div className="mb-3 flex items-baseline justify-between gap-2">
+                  <h2 className="min-w-0 break-words text-sm font-bold text-ui-900">
+                    {list.name}
+                    {list.shared && ' · Shared'}
+                  </h2>
+                  <span className="shrink-0 text-xs text-ui-500">{left} left</span>
+                </div>
+                {addBox(list)}
+                <div className="mt-3">
+                  {errorOn === list.id && errorText}
+                  {listBody(list)}
+                </div>
+                {list.id === MAIN.id && dueItems(list.id)}
+                <div className="mt-2 border-t border-ui-100 pt-2">
+                  <ListActions {...actionsFor(list)} />
+                </div>
+              </section>
+            );
+          })}
+          <NewListColumn ui={ui} busy={busy} onSave={makeList}>
+            {errorOn === 'new' && errorText}
+          </NewListColumn>
+        </div>
+      </main>
+    );
+  }
 
-      </div>
-      {hasPanel && <aside className="sticky top-3">{addSheet}</aside>}
-      {canAdd && !hasPanel && (
+  return (
+    <main className="w-full flex-1 px-3 pt-3 text-ui-900">
+      <ShoppingListTabs
+        ui={ui}
+        lists={lists}
+        current={current}
+        counts={counts}
+        canEdit={canAdd}
+        busy={busy}
+        onSelect={select}
+        onMake={makeList}
+        actions={actionsFor(current)}
+      />
+
+      {errorText}
+      {offlineText}
+      {listBody(current)}
+      {dueItems(current.id)}
+
+      {canAdd && (
         <button
           type="button"
           onClick={() =>
@@ -824,7 +884,7 @@ export default function ShoppingList({
           <Plus className="w-7 h-7" />
         </button>
       )}
-      {!hasPanel && showAdd && addSheet}
+      {showAdd && addBox(current)}
     </main>
   );
 }
