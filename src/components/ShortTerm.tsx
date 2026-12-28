@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Check, Download, Plus, Share } from 'lucide-react';
+import { Check, Download, Pencil, Plus, Share, Trash2 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import PendingEntries from '@/components/PendingEntries';
 import ReportCard from '@/components/ReportCard';
@@ -72,6 +72,95 @@ function Summary({
   const left = round((trip.budget ?? 0) - spent);
   const full = Math.max(trip.budget ?? 0, spent, 1);
   const day = daysBetween(trip.start, trip.end ?? today);
+  const wide = useWide();
+  const when = trip.end
+    ? `${formatTripDates(trip.start, trip.end)} · ${day} ${day === 1 ? 'day' : 'days'}`
+    : day > 0
+      ? `Since ${formatTripDate(trip.start)} · Day ${day}`
+      : `Starts ${formatTripDate(trip.start)}`;
+  const bar = (
+    <div className="mt-1 flex h-2.5 gap-px overflow-hidden rounded-full bg-ui-200">
+      {types.map(({ type, amount }) => (
+        <span
+          key={type}
+          className={TRIP_TYPE_INFO[type].dot}
+          style={{ width: `${(amount / full) * 100}%` }}
+        />
+      ))}
+    </div>
+  );
+  const byMonth = months.length > 1 && (
+    <dl aria-label="By Month" className="mt-3 grid grid-cols-2 pc:grid-cols-4 gap-2">
+      {months.map(([month, amount]) => (
+        <div key={month} className="rounded-lg bg-ui-100 px-3 py-1.5">
+          <dt className="text-[11px] text-ui-500">{formatMonth(month)}</dt>
+          <dd className="text-sm font-bold tabular-nums text-ui-900">{amount.toLocaleString()}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  const settingsButton = onOpenSettings && (
+    <button
+      type="button"
+      onClick={onOpenSettings}
+      className={`py-1.5 text-xs font-semibold ${ui.activeText}`}
+    >
+      Budget Settings
+    </button>
+  );
+
+  if (wide) {
+    const noteClass = 'text-xs text-ui-500';
+    const bigClass = 'text-2xl font-extrabold leading-tight tabular-nums';
+    return (
+      <section aria-label={trip.name} className={`p-4 ${cardClass}`}>
+        <div className="flex items-start gap-4">
+          <div className="grid min-w-0 flex-1 grid-cols-3 gap-4">
+            <div className="min-w-0">
+              <h2 className="break-words text-xs font-semibold text-ui-600">
+                {trip.name}
+                {trip.end && (
+                  <span className="ml-1.5 rounded-full bg-ui-100 px-2 py-0.5 text-[11px] text-ui-600">
+                    Ended
+                  </span>
+                )}
+              </h2>
+              <p className={`${bigClass} text-ui-900`}>
+                {trip.budget === null ? 'No Budget' : trip.budget.toLocaleString()}
+              </p>
+              <p className={noteClass}>{when}</p>
+            </div>
+            <div>
+              <p className={noteClass}>Spent</p>
+              <p className={`${bigClass} text-ui-900`}>{spent.toLocaleString()}</p>
+              {day > 0 && spent > 0 && (
+                <p className={`${noteClass} tabular-nums`}>
+                  {Math.round(spent / day).toLocaleString()} a day
+                </p>
+              )}
+            </div>
+            {trip.budget !== null && (
+              <div>
+                <p className={noteClass}>{left < 0 ? 'Over' : 'Left'}</p>
+                <p
+                  className={`${bigClass} ${
+                    left < 0
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-emerald-700 dark:text-emerald-400'
+                  }`}
+                >
+                  {Math.abs(left).toLocaleString()}
+                </p>
+              </div>
+            )}
+          </div>
+          <div className="-my-1.5 shrink-0">{settingsButton}</div>
+        </div>
+        <div className="mt-2">{bar}</div>
+        {byMonth}
+      </section>
+    );
+  }
 
   return (
     <section aria-label={trip.name} className={`p-4 ${cardClass}`}>
@@ -90,11 +179,7 @@ function Summary({
         )}
       </div>
       <p className="text-xs text-ui-500">
-        {trip.end
-          ? `${formatTripDates(trip.start, trip.end)} · ${day} ${day === 1 ? 'day' : 'days'}`
-          : day > 0
-            ? `Since ${formatTripDate(trip.start)} · Day ${day}`
-            : `Starts ${formatTripDate(trip.start)}`}
+        {when}
         {trip.end && trip.budget !== null && ` · Budget ${trip.budget.toLocaleString()}`}
       </p>
       <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-ui-600">
@@ -119,39 +204,9 @@ function Summary({
           </span>
         )}
       </div>
-      <div className="mt-1 flex h-2.5 gap-px overflow-hidden rounded-full bg-ui-200">
-        {types.map(({ type, amount }) => (
-          <span
-            key={type}
-            className={TRIP_TYPE_INFO[type].dot}
-            style={{ width: `${(amount / full) * 100}%` }}
-          />
-        ))}
-      </div>
-      {months.length > 1 && (
-        <dl aria-label="By Month" className="mt-3 grid grid-cols-2 gap-2">
-          {months.map(([month, amount]) => (
-            <div key={month} className="rounded-lg bg-ui-100 px-3 py-1.5">
-              <dt className="text-[11px] text-ui-500">{formatMonth(month)}</dt>
-              <dd className="text-sm font-bold tabular-nums text-ui-900">
-                {amount.toLocaleString()}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-
-      {onOpenSettings && (
-        <div className="-mb-1 mt-1.5 text-right">
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className={`py-1.5 text-xs font-semibold ${ui.activeText}`}
-          >
-            Budget Settings
-          </button>
-        </div>
-      )}
+      {bar}
+      {byMonth}
+      {settingsButton && <div className="-mb-1 mt-1.5 text-right">{settingsButton}</div>}
     </section>
   );
 }
@@ -216,6 +271,7 @@ function AddSpending({
 
   return (
     <form onSubmit={add} aria-label="Add Spending" className={`space-y-2.5 p-4 ${cardClass}`}>
+      <h2 className="hidden text-sm font-bold text-ui-900 pc:block">Add Spending</h2>
       <div className="flex gap-2">
         <input
           type="text"
@@ -497,7 +553,12 @@ function Spending({
   formatDay: (iso: string) => string;
   onSend: SendTrip;
 }) {
+  const wide = useWide();
   const [openId, setOpenId] = useState<string | null>(null);
+  /** Being asked about before it is deleted, on a PC. */
+  const [removing, setRemoving] = useState<{ id: string; error?: string; busy?: boolean } | null>(
+    null
+  );
   const days = [...new Set(trip.items.map((item) => item.date))].sort().reverse();
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name;
   const sharers = trip.split === 'none' ? [] : sharersOf(trip, people);
@@ -511,8 +572,24 @@ function Spending({
   // Another year than the budget began in is written out.
   const year = trip.start.slice(0, 4);
 
+  const remove = async (id: string) => {
+    setRemoving({ id, busy: true });
+    const problem = await onSend({ item_id: id, action: 'remove_item' });
+    setRemoving(problem ? { id, error: problem } : null);
+  };
+
   return (
-    <div className="space-y-2">
+    <div className={wide ? `space-y-3 p-4 ${cardClass}` : 'space-y-2'}>
+      {wide && (
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-sm font-bold text-ui-900">Spending</h2>
+          <span className="text-xs text-ui-500">
+            {trip.items.length === 0
+              ? 'Nothing yet'
+              : `${trip.items.length} ${trip.items.length === 1 ? 'entry' : 'entries'}`}
+          </span>
+        </div>
+      )}
       {days.map((day) => {
         const items = trip.items
           .filter((item) => item.date === day)
@@ -527,11 +604,15 @@ function Spending({
               </h3>
               <span className="tabular-nums">{round(total).toLocaleString()}</span>
             </div>
-            <ul className={`divide-y divide-ui-100 px-3.5 ${cardClass}`}>
+            <ul
+              className={`divide-y divide-ui-100 ${
+                wide ? 'border-t border-ui-100 px-1.5' : `px-3.5 ${cardClass}`
+              }`}
+            >
               {items.map((item) => {
                 const row = (
                   <>
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-ui-900">{item.items}</span>
                       <span className="flex items-center gap-1.5 text-[11px] text-ui-500">
                         <span
@@ -563,6 +644,46 @@ function Spending({
                         onSend={onSend}
                         onClose={() => setOpenId(null)}
                       />
+                    ) : canEdit && removing?.id === item.id ? (
+                      <div className="flex flex-wrap items-center gap-2 py-2 text-sm text-ui-800">
+                        <span className="min-w-0 flex-1 break-words">Delete {item.items}?</span>
+                        <button
+                          type="button"
+                          onClick={() => setRemoving(null)}
+                          className="px-2 py-1.5 text-xs font-semibold text-ui-600"
+                        >
+                          Keep
+                        </button>
+                        <button
+                          type="button"
+                          disabled={removing.busy}
+                          onClick={() => remove(item.id)}
+                          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
+                        <Problem text={removing.error ?? null} />
+                      </div>
+                    ) : canEdit && wide ? (
+                      <div className="flex items-center">
+                        <button
+                          type="button"
+                          aria-label={`Change ${item.items}, ${item.amount.toLocaleString()}`}
+                          onClick={() => setOpenId(item.id)}
+                          className={rowClass}
+                        >
+                          {row}
+                          <Pencil className="h-3.5 w-3.5 shrink-0 text-ui-400" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${item.items}`}
+                          onClick={() => setRemoving({ id: item.id })}
+                          className="-mr-1.5 shrink-0 p-2.5 text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     ) : canEdit ? (
                       <button
                         type="button"
@@ -776,18 +897,20 @@ export default function ShortTerm({
     <main className="flex-1 space-y-3 px-3 pt-3">
       {!isOffline && <Problem text={trips.error} />}
       {wide ? (
-        <div className="grid grid-cols-2 items-start gap-3">
-          <div className="space-y-3">
-            {summary}
-            {add}
-            {waiting}
-            {spending}
+        <>
+          {summary}
+          <div className="grid grid-cols-[minmax(0,1fr)_18rem] items-start gap-3 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
+            <div className="flex flex-col gap-3">
+              {waiting}
+              {spending}
+            </div>
+            <div className="space-y-3">
+              {add}
+              {settle}
+              {breakdown}
+            </div>
           </div>
-          <div className="space-y-3">
-            {settle}
-            {breakdown}
-          </div>
-        </div>
+        </>
       ) : (
         <div className="space-y-3">
           {summary}

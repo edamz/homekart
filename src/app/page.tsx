@@ -44,6 +44,8 @@ import { useWide } from '@/lib/use-wide';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
+import ByThisDay from '@/components/ByThisDay';
+import ToBuyCard from '@/components/ToBuyCard';
 import HomeBills from '@/components/HomeBills';
 import HomeList from '@/components/HomeList';
 import HomeDashboard from '@/components/HomeDashboard';
@@ -66,7 +68,7 @@ import {
   type Me,
   type OpenList,
 } from '@/lib/people-types';
-import { THEMES } from '@/lib/themes';
+import { SHOP_COLORS, THEMES } from '@/lib/themes';
 import { budgetLooks, budgetsOf, mainLook, type Look } from '@/lib/budget-look';
 import { forgetTrips, useTrips } from '@/lib/use-trips';
 import { useMyPart } from '@/lib/use-my-part';
@@ -122,17 +124,6 @@ const HOME_TAB_ICONS: Record<string, LucideIcon> = {
   Budget: Wallet,
   'Bill Pay': ReceiptText,
   Home: House,
-};
-
-/** To Buy is amber for everyone, matching its tab. */
-const SHOP_COLORS = {
-  btnPrimary: 'bg-amber-400 hover:bg-amber-500 text-slate-900',
-  btnIcon: 'bg-amber-400 disabled:bg-ui-300 text-slate-900',
-  chip: 'bg-amber-50 dark:bg-amber-400/10 hover:bg-amber-100 dark:hover:bg-amber-400/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-400/30',
-  focusBorder: 'focus:border-amber-500',
-  activeText: 'text-amber-700 dark:text-amber-300',
-  activeBgSoft: 'bg-amber-50 dark:bg-amber-400/10',
-  activeBorderSoft: 'border-amber-200 dark:border-amber-400/30',
 };
 
 function formatMonthLabel(monthKey: string) {
@@ -2182,9 +2173,11 @@ export default function HomeKartApp() {
   if (practicing && access === 'ready' && me?.role === 'admin') {
     return (
       <PracticeMode
-        who={me.name}
+        myId={me.id}
         themeKey={exportTheme}
         formatMonth={formatMonthLabel}
+        formatDate={formatEntryDate}
+        formatDay={formatDayHeading}
         apiFetch={apiFetch}
         onClose={() => setPracticing(false)}
       />
@@ -2441,7 +2434,7 @@ export default function HomeKartApp() {
         )}
       </header>
 
-      <div className="flex flex-1 flex-col pc:w-full pc:max-w-6xl pc:mx-auto pc:px-4 pc:pt-3 pc:pb-10">
+      <div className="flex flex-1 flex-col pc:w-full pc:max-w-6xl 2xl:pc:max-w-[96rem] pc:mx-auto pc:px-4 pc:pt-3 pc:pb-10">
       {errorBanner && (
         <div
           role="alert"
@@ -2466,7 +2459,7 @@ export default function HomeKartApp() {
       {tab === 'log' && (
         <main
           className={`flex-1 px-3 pt-3 ${
-            hasAddPanel ? 'pc:grid pc:grid-cols-[minmax(0,1fr)_20rem] pc:items-start pc:gap-4' : ''
+            hasAddPanel ? 'pc:grid pc:grid-cols-[minmax(0,1fr)_20.5rem] pc:items-start pc:gap-3' : ''
           }`}
         >
           <div className="min-w-0">
@@ -2525,6 +2518,8 @@ export default function HomeKartApp() {
             </div>
           )}
 
+          {/* On a PC the whole list is one card. */}
+          <div className="pc:rounded-xl pc:border pc:border-ui-200 pc:bg-ui-0 pc:p-4 pc:shadow-sm">
           {(entries.length > 0 || searchAllMonths) && (
             <div className="flex items-center gap-1.5 mb-2">
               <div className="relative flex-1 min-w-0">
@@ -2613,14 +2608,14 @@ export default function HomeKartApp() {
             </div>
           ) : (
 entryGroups.map((group) => (
-              <section key={group.key} className="mb-3">
+              <section key={group.key} className="mb-3 pc:last:mb-0">
                 {group.label && (
                   <h2 className="flex justify-between px-1.5 mb-1 text-xs font-bold text-ui-600">
                     <span>{group.label}</span>
                     <span className="tabular-nums">{group.total.toLocaleString()}</span>
                   </h2>
                 )}
-                <div className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden">
+                <div className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden pc:rounded-none pc:border-x-0 pc:border-b-0 pc:border-ui-100 pc:shadow-none">
                   {group.entries.map((entry, idx) => {
                     const realIndex = entries.findIndex((e) => e.id === entry.id);
                     const isSearching = searchQuery.trim() !== '';
@@ -2873,7 +2868,22 @@ entryGroups.map((group) => (
             ))
           )}
           </div>
-          {hasAddPanel && <aside className="sticky top-3">{quickAddSheet(openPaste, true)}</aside>}
+          </div>
+          {hasAddPanel && (
+            <aside className="space-y-3">
+              {quickAddSheet(openPaste, true)}
+              {trends?.env_key === envKey && trends.month === monthKey && (
+                <ByThisDay data={trends} formatMonth={formatMonthLabel} />
+              )}
+              <ToBuyCard
+                key={envKey}
+                envKey={envKey}
+                refreshCount={homeRefresh}
+                apiFetch={apiFetch}
+                onOpen={() => setTab('shop')}
+              />
+            </aside>
+          )}
         </main>
       )}
 

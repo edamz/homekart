@@ -1,7 +1,16 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Circle, CircleAlert, CircleCheck, CircleDashed, Plus, TrendingUp } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Circle,
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  Plus,
+  TrendingUp,
+} from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
 import {
   billCost,
@@ -12,6 +21,7 @@ import {
   usualCost,
 } from '@/lib/bill-dates';
 import { getMaldivesDateKey } from '@/lib/supabase';
+import { useWide } from '@/lib/use-wide';
 import type { Bill, BillsAccess, PaidMonth } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
@@ -75,7 +85,7 @@ interface BillsData {
   past: Record<string, PaidMonth[]>;
 }
 
-/** Bills paid from the home budget, one tab each. */
+/** Bills paid from the home budget: one tab each, or on a PC, all in one list. */
 export default function HomeBills({
   monthKey,
   refreshCount,
@@ -84,6 +94,7 @@ export default function HomeBills({
   onChanged,
   today = getMaldivesDateKey(),
 }: HomeBillsProps) {
+  const wide = useWide();
   const [data, setData] = useState<BillsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -373,14 +384,108 @@ export default function HomeBills({
     );
   };
 
-  const details = (shown: Bill) => {
+  const pastOf = (shown: Bill) => current?.past[shown.id] ?? [];
+  const dueText = (shown: Bill) => {
     const due = dueDate(monthKey, shown);
-    const cost = shown.paid?.amount ?? shown.amount;
-    const late = isLate(shown);
-    const past = current?.past[shown.id] ?? [];
+    return due === null
+      ? shown.occasional
+        ? 'Pay When It Comes'
+        : 'No Due Date'
+      : isLate(shown)
+        ? `Overdue Since ${shortDay(due)}`
+        : due === today
+          ? 'Due Today'
+          : `Due ${shortDay(due)}`;
+  };
+  const paidLine = (shown: Bill) =>
+    shown.paid && (
+      <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ui-600">
+        <span>
+          Paid by {shown.paid.by}, {shortDay(shown.paid.on)}
+        </span>
+        {canPay && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => change({ action: 'unpay', id: shown.id })}
+            className="shrink-0 py-1 font-semibold underline underline-offset-2 disabled:opacity-50"
+          >
+            Mark as Not Paid
+          </button>
+        )}
+      </div>
+    );
+  const editButton = (shown: Bill) =>
+    canManage && (
+      <button
+        type="button"
+        aria-label={`Edit ${shown.name}`}
+        disabled={busy}
+        onClick={() => pick(shown.id, true, shown)}
+        className="shrink-0 -m-1.5 p-2.5 text-xs font-semibold text-ui-600 underline underline-offset-2"
+      >
+        Edit
+      </button>
+    );
+  /** Asks what was paid. */
+  const payForm = (shown: Bill, inLine = false) =>
+    canPay && (
+      <PayForm
+        key={`${shown.id}-${shown.amount}`}
+        bill={shown}
+        past={pastOf(shown)}
+        busy={busy}
+        inLine={inLine}
+        onPay={(paid) => change({ action: 'pay', id: shown.id, amount: paid })}
+      />
+    );
+  const paidBefore = (shown: Bill) => {
+    const past = pastOf(shown);
+    if (past.length === 0) return null;
     const newest = [...past].reverse();
     const highest = Math.max(...past.map((month) => month.amount));
     const usual = usualCost(past);
+    return (
+      <div className="pt-2.5 border-t border-ui-100">
+        <div className="flex items-baseline justify-between gap-2 text-[11px] text-ui-500">
+          <h4 className="font-semibold">Paid Before</h4>
+          {usual !== null && <span>Usually {usual.toLocaleString()}</span>}
+        </div>
+        <dl className="mt-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1">
+          {(showAllPast ? newest : newest.slice(0, PAST_SHOWN)).map((month) => (
+            <div key={month.month} className="contents">
+              <dt className="text-[11px] text-ui-500">{shortMonth(month.month, monthKey)}</dt>
+              <dd className="contents">
+                <span className="h-2" aria-hidden>
+                  <span
+                    className="block h-full rounded-r bg-emerald-500"
+                    style={{ width: `${(month.amount / highest) * 100}%` }}
+                  />
+                </span>
+                <span className="text-right text-xs font-bold text-ui-800 tabular-nums">
+                  {month.amount.toLocaleString()}
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {past.length > PAST_SHOWN && (
+          <button
+            type="button"
+            aria-expanded={showAllPast}
+            onClick={() => setShowAllPast(!showAllPast)}
+            className="mt-1 py-1 text-xs font-semibold text-ui-600 underline underline-offset-2"
+          >
+            {showAllPast ? 'Show Less' : `Show All ${past.length}`}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const details = (shown: Bill) => {
+    const cost = shown.paid?.amount ?? shown.amount;
+    const late = isLate(shown);
     return (
       <div className="space-y-3">
         <div className="flex items-start gap-2">
@@ -394,17 +499,7 @@ export default function HomeBills({
               </p>
             )}
           </div>
-          {canManage && (
-            <button
-              type="button"
-              aria-label={`Edit ${shown.name}`}
-              disabled={busy}
-              onClick={() => pick(shown.id, true, shown)}
-              className="shrink-0 -m-1.5 p-2.5 text-xs font-semibold text-ui-600 underline underline-offset-2"
-            >
-              Edit
-            </button>
-          )}
+          {editButton(shown)}
         </div>
 
         <p>
@@ -417,91 +512,116 @@ export default function HomeBills({
                   : 'bg-ui-100 text-ui-700'
             }`}
           >
-            {shown.paid
-              ? 'Paid'
-              : due === null
-                ? shown.occasional
-                  ? 'Pay When It Comes'
-                  : 'No Due Date'
-                : late
-                  ? `Overdue Since ${shortDay(due)}`
-                  : due === today
-                    ? 'Due Today'
-                    : `Due ${shortDay(due)}`}
+            {shown.paid ? 'Paid' : dueText(shown)}
           </span>
         </p>
-        {shown.paid && <HighNote amount={shown.paid.amount} past={past} />}
+        {shown.paid && <HighNote amount={shown.paid.amount} past={pastOf(shown)} />}
         {shown.once && <p className="text-[11px] text-ui-500">This month only.</p>}
-        {shown.paid ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ui-600">
-            <span>
-              Paid by {shown.paid.by}, {shortDay(shown.paid.on)}
-            </span>
-            {canPay && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => change({ action: 'unpay', id: shown.id })}
-                className="shrink-0 py-1 font-semibold underline underline-offset-2 disabled:opacity-50"
-              >
-                Mark as Not Paid
-              </button>
-            )}
-          </div>
-        ) : (
-          canPay && (
-            <PayForm
-              key={`${shown.id}-${shown.amount}`}
-              bill={shown}
-              past={past}
-              busy={busy}
-              onPay={(paid) => change({ action: 'pay', id: shown.id, amount: paid })}
-            />
-          )
-        )}
+        {shown.paid ? paidLine(shown) : payForm(shown)}
         {errorText}
 
-        {past.length > 0 && (
-          <div className="pt-2.5 border-t border-ui-100">
-            <div className="flex items-baseline justify-between gap-2 text-[11px] text-ui-500">
-              <h4 className="font-semibold">Paid Before</h4>
-              {usual !== null && <span>Usually {usual.toLocaleString()}</span>}
-            </div>
-            <dl className="mt-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1">
-              {(showAllPast ? newest : newest.slice(0, PAST_SHOWN)).map((month) => (
-                <div key={month.month} className="contents">
-                  <dt className="text-[11px] text-ui-500">
-                    {shortMonth(month.month, monthKey)}
-                  </dt>
-                  <dd className="contents">
-                    <span className="h-2" aria-hidden>
-                      <span
-                        className="block h-full rounded-r bg-emerald-500"
-                        style={{ width: `${(month.amount / highest) * 100}%` }}
-                      />
-                    </span>
-                    <span className="text-right text-xs font-bold text-ui-800 tabular-nums">
-                      {month.amount.toLocaleString()}
-                    </span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            {past.length > PAST_SHOWN && (
-              <button
-                type="button"
-                aria-expanded={showAllPast}
-                onClick={() => setShowAllPast(!showAllPast)}
-                className="mt-1 py-1 text-xs font-semibold text-ui-600 underline underline-offset-2"
-              >
-                {showAllPast ? 'Show Less' : `Show All ${past.length}`}
-              </button>
-            )}
-          </div>
-        )}
+        {paidBefore(shown)}
       </div>
     );
   };
+
+  /** One line of the PC's list. What is still to pay is paid right there. */
+  const row = (shown: Bill) => {
+    const isOpen = shown.id === picked;
+    const late = isLate(shown);
+    const past = pastOf(shown);
+    const last = past[past.length - 1];
+    const waits = isToPay(shown);
+    return (
+      <li
+        key={shown.id}
+        className={late ? '-mx-2 my-1 rounded-lg bg-amber-50 px-2 dark:bg-amber-400/10' : ''}
+      >
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-label={`${shown.name}, ${shown.paid ? 'paid' : late ? 'overdue' : shown.occasional ? 'every few months' : 'not paid'}`}
+          disabled={busy}
+          onClick={() => pick(isOpen ? null : shown.id)}
+          className="flex w-full items-center justify-between gap-3 py-2 text-left"
+        >
+          <span className="min-w-0">
+            <span className="block break-words text-sm font-semibold text-ui-900">
+              {shown.name}
+            </span>
+            <span
+              className={`block text-xs ${
+                late ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-ui-500'
+              }`}
+            >
+              {shown.paid
+                ? `Paid ${shortDay(shown.paid.on)}`
+                : shown.occasional
+                  ? 'Paid every few months'
+                  : dueText(shown)}
+            </span>
+          </span>
+          <span className="shrink-0 flex items-center gap-1.5 text-sm font-bold text-ui-900 tabular-nums">
+            {shown.paid ? (
+              <>
+                {shown.paid.amount.toLocaleString()}
+                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" strokeWidth={3} />
+              </>
+            ) : shown.occasional ? (
+              last && (
+                <span className="text-xs font-normal text-ui-500">
+                  Last {last.amount.toLocaleString()} in {shortMonth(last.month, monthKey)}
+                </span>
+              )
+            ) : (
+              shown.amount?.toLocaleString()
+            )}
+            <ChevronDown className={`w-4 h-4 text-ui-400 ${isOpen ? 'rotate-180' : ''}`} />
+          </span>
+        </button>
+        {waits && <div className="pb-2.5">{payForm(shown, true)}</div>}
+        {isOpen && (
+          <div className="space-y-3 pb-3">
+            {changing ? (
+              editForm(shown.id)
+            ) : (
+              <>
+                {!shown.paid && !waits && payForm(shown, true)}
+                {shown.paid && <HighNote amount={shown.paid.amount} past={past} />}
+                {shown.once && <p className="text-[11px] text-ui-500">This month only.</p>}
+                {paidLine(shown)}
+                {paidBefore(shown) ?? (
+                  <p className="text-[11px] text-ui-500">No earlier payments yet.</p>
+                )}
+                {editButton(shown)}
+              </>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  };
+  const list = current && (bills.length > 0 || canManage) && (
+    <div className="px-4 pb-3 pt-1.5">
+      {!editing && saveError && <div className="pb-1">{errorText}</div>}
+      <ul className="divide-y divide-ui-100">{bills.map(row)}</ul>
+      {adding ? (
+        <div className="border-t border-ui-100 pt-3">{editForm()}</div>
+      ) : (
+        canManage && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => pick(NEW, true)}
+            className="mt-1 flex items-center gap-1 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Bill
+          </button>
+        )
+      )}
+    </div>
+  );
 
   return (
     <section aria-label="Bill Pay" className="bg-ui-0 rounded-xl border border-ui-200 shadow-sm">
@@ -534,8 +654,8 @@ export default function HomeBills({
       )}
       {!current && !error && <p className="p-4 text-xs text-ui-500">Loading...</p>}
 
-      {current && leftForBills !== null && <Money left={leftForBills} total={total} />}
-      {uncounted.length > 0 && leftForBills !== null && (
+      {current && leftForBills !== null && !wide && <Money left={leftForBills} total={total} />}
+      {uncounted.length > 0 && leftForBills !== null && !wide && (
         <p className="px-4 pt-1.5 text-[11px] text-ui-500">
           Not counted, as there is no amount yet: {uncounted.map((other) => other.name).join(', ')}
         </p>
@@ -544,7 +664,8 @@ export default function HomeBills({
       {current && bills.length === 0 && !canManage && (
         <p className="px-4 pt-2 pb-4 text-xs text-ui-500">No bills yet.</p>
       )}
-      {current && (bills.length > 0 || canManage) && (
+      {wide && list}
+      {!wide && current && (bills.length > 0 || canManage) && (
         <div className="mt-3 flex border-t border-ui-200">
           <div className="w-28 min-[360px]:w-32 shrink-0 bg-ui-100 rounded-bl-xl">
             <div role="tablist" aria-label="Bills" aria-orientation="vertical">
@@ -673,22 +794,47 @@ function PayForm({
   bill,
   past,
   busy,
+  inLine,
   onPay,
 }: {
   bill: Bill;
   past: PaidMonth[];
   busy: boolean;
+  /** Beside its button, as in the PC's list. */
+  inLine: boolean;
   onPay: (amount: string) => void;
 }) {
   const [amount, setAmount] = useState(String(bill.amount ?? ''));
+  const usual = usualCost(past);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onPay(amount);
+  };
+  if (inLine) {
+    return (
+      <form onSubmit={submit} className="space-y-1.5">
+        <div className="flex gap-2">
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            aria-label={`Amount paid for ${bill.name}`}
+            placeholder={usual === null ? 'Amount' : `Usually ${usual.toLocaleString()}`}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className={`!w-auto min-w-0 flex-1 ${fieldClass}`}
+          />
+          <button type="submit" disabled={busy || !amount} className={mainButton}>
+            Mark as Paid
+          </button>
+        </div>
+        <HighNote amount={Number(amount)} past={past} />
+      </form>
+    );
+  }
   return (
-    <form
-      className="space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onPay(amount);
-      }}
-    >
+    <form className="space-y-2" onSubmit={submit}>
       <label className="block text-xs font-semibold text-ui-600">
         Amount Paid
         <input

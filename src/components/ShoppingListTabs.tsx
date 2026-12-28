@@ -15,69 +15,282 @@ export interface ShoppingListInfo {
   owner?: string;
 }
 
-interface ShoppingListTabsProps {
-  ui: { btnPrimary: string; focusBorder: string };
-  envKey: string;
-  lists: ShoppingListInfo[];
-  current: ShoppingListInfo;
-  /** The main list is always there, so it can't be deleted. */
-  isMain: boolean;
-  counts: Record<string, number>;
-  canEdit: boolean;
-  busy: boolean;
-  onSelect: (id: string) => void;
-  /** Makes a list, or renames the one given. Resolves to whether it was saved. */
-  onSave: (name: string, id?: string) => Promise<boolean>;
-  onToggleKeep: () => void;
-  onToggleShared: () => void;
-  onDelete: (id: string) => Promise<boolean>;
+interface Look {
+  btnPrimary: string;
+  focusBorder: string;
 }
 
-export default function ShoppingListTabs({
+/** Asks for the name of a list. */
+function ListNameForm({
+  name: old = '',
+  ui,
+  busy,
+  onSave,
+  onClose,
+}: {
+  /** Set when a list is renamed. */
+  name?: string;
+  ui: Look;
+  busy: boolean;
+  /** Resolves to whether it was saved. */
+  onSave: (name: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(old);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await onSave(name.trim())) onClose();
+      }}
+      className="mt-1 flex items-center gap-1.5"
+    >
+      <input
+        ref={inputRef}
+        type="text"
+        maxLength={30}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose();
+        }}
+        placeholder="e.g. Friday meal list"
+        aria-label="List name"
+        className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-3 py-1.5 text-base text-ui-900 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder}`}
+      />
+      <button
+        type="button"
+        onClick={() => onClose()}
+        className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        disabled={busy || !name.trim()}
+        className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold`}
+      >
+        {old ? 'Rename' : 'Create'}
+      </button>
+    </form>
+  );
+}
+
+export interface ListActionsProps {
+  list: ShoppingListInfo;
+  ui: Look;
+  envKey: string;
+  /** The main list is always there, so it can't be deleted. */
+  isMain: boolean;
+  /** How many items are on it. */
+  count: number;
+  busy: boolean;
+  onSave: (name: string) => Promise<boolean>;
+  onToggle: (what: 'keep' | 'shared') => void;
+  onDelete: () => Promise<boolean>;
+}
+
+/** Renames, reuses, shares or deletes one list. */
+export function ListActions({
+  list,
   ui,
   envKey,
+  isMain,
+  count,
+  busy,
+  onSave,
+  onToggle,
+  onDelete,
+}: ListActionsProps) {
+  const [doing, setDoing] = useState<'rename' | 'delete' | null>(null);
+  if (doing === 'rename') {
+    return (
+      <ListNameForm
+        name={list.name}
+        ui={ui}
+        busy={busy}
+        onSave={onSave}
+        onClose={() => setDoing(null)}
+      />
+    );
+  }
+  if (doing === 'delete') {
+    return (
+      <div className="mt-1 flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60 rounded-lg">
+        <span className="min-w-0 flex-1 break-words text-sm leading-5 text-ui-800">
+          Delete {list.name}
+          {count > 0 && ` and its ${count} ${count === 1 ? 'item' : 'items'}`}
+          {list.shared && ' for both of you'}?
+        </span>
+        <button
+          type="button"
+          onClick={() => setDoing(null)}
+          className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
+        >
+          Keep
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            if (await onDelete()) setDoing(null);
+          }}
+          className="shrink-0 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold"
+        >
+          Delete
+        </button>
+      </div>
+    );
+  }
+  if (list.id === HOME_TO_BUY) {
+    return (
+      <p className="px-2 py-1 text-xs text-ui-500">Everyone in the home budget sees this list.</p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-1 text-xs font-medium text-ui-500 pc:-mx-1.5 pc:gap-0">
+      <button
+        type="button"
+        aria-pressed={list.keep === true}
+        disabled={busy}
+        onClick={() => onToggle('keep')}
+        aria-label={list.keep ? 'Reusing list' : 'Reuse list'}
+        className={`px-2 py-1 flex items-center gap-1 rounded ${
+          list.keep ? 'bg-ui-200 text-ui-800 font-semibold' : ''
+        }`}
+      >
+        <Repeat className="w-3 h-3" />
+        {list.keep ? 'Reusing' : 'Reuse'}
+      </button>
+      {!isMain && list.owner === envKey && partnerOf(envKey) && (
+        <button
+          type="button"
+          aria-pressed={list.shared === true}
+          disabled={busy}
+          onClick={() => onToggle('shared')}
+          aria-label={list.shared ? 'Shared list' : 'Share list'}
+          className={`px-2 py-1 flex items-center gap-1 rounded ${
+            list.shared ? 'bg-ui-200 text-ui-800 font-semibold' : ''
+          }`}
+        >
+          <Users className="w-3 h-3" />
+          {list.shared ? 'Shared' : 'Share'}
+        </button>
+      )}
+      {list.owner && list.owner !== envKey && (
+        <span className="px-2 py-1 flex items-center gap-1">
+          <Users className="w-3 h-3" />
+          From {list.owner === 'mine' ? 'Adam' : 'Amee'}
+        </span>
+      )}
+      <button
+        type="button"
+        // On screen before the tap ends, or iPhones won't open the keyboard.
+        onClick={() => flushSync(() => setDoing('rename'))}
+        aria-label="Rename list"
+        className="ml-auto px-2 py-1 flex items-center gap-1"
+      >
+        <Pencil className="w-3 h-3" />
+        Rename
+      </button>
+      {!isMain && (
+        <button
+          type="button"
+          onClick={() => setDoing('delete')}
+          aria-label="Delete list"
+          className="px-2 py-1 flex items-center gap-1"
+        >
+          <Trash2 className="w-3 h-3" />
+          Delete
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** On a PC, the place after the last list, to make another. */
+export function NewListColumn({
+  ui,
+  busy,
+  onSave,
+  children,
+}: {
+  ui: Look;
+  busy: boolean;
+  onSave: (name: string) => Promise<boolean>;
+  /** What went wrong, if anything did. */
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex h-24 items-center justify-center gap-1 rounded-xl border-2 border-dashed border-ui-300 text-sm font-semibold text-ui-600 hover:border-ui-400 hover:text-ui-800"
+      >
+        <Plus className="w-4 h-4" />
+        New List
+      </button>
+    );
+  }
+  return (
+    <section
+      aria-label="New List"
+      className="rounded-xl border border-ui-200 bg-ui-0 p-4 shadow-sm"
+    >
+      <h2 className="mb-2 text-sm font-bold text-ui-900">New List</h2>
+      {children}
+      <ListNameForm ui={ui} busy={busy} onSave={onSave} onClose={() => setOpen(false)} />
+    </section>
+  );
+}
+
+/** On a phone, one list at a time. */
+export default function ShoppingListTabs({
+  ui,
   lists,
   current,
-  isMain,
   counts,
   canEdit,
   busy,
   onSelect,
-  onSave,
-  onToggleKeep,
-  onToggleShared,
-  onDelete,
-}: ShoppingListTabsProps) {
-  const [form, setForm] = useState<{ id?: string; name: string } | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const formOpen = form !== null;
-
-  useLayoutEffect(() => {
-    if (formOpen) inputRef.current?.focus();
-  }, [formOpen]);
-
-  const openForm = (next: { id?: string; name: string }) =>
-    // On screen before the tap ends, or iPhones won't open the keyboard.
-    flushSync(() => {
-      setDeletingId(null);
-      setForm(next);
-    });
-  const count = counts[current.id] ?? 0;
-
+  onMake,
+  actions,
+}: {
+  ui: Look;
+  lists: ShoppingListInfo[];
+  current: ShoppingListInfo;
+  counts: Record<string, number>;
+  canEdit: boolean;
+  busy: boolean;
+  onSelect: (id: string) => void;
+  /** Makes a list. Resolves to whether it was saved. */
+  onMake: (name: string) => Promise<boolean>;
+  /** What can be done with the open list. */
+  actions: ListActionsProps;
+}) {
+  const [making, setMaking] = useState(false);
   if (!canEdit && lists.length < 2) return null;
 
   return (
     <div className="mb-2">
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Buy lists">
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto pb-1"
+        role="group"
+        aria-label="Buy lists"
+      >
         {lists.map((list) => (
           <button
             key={list.id}
             type="button"
             aria-pressed={list.id === current.id}
             onClick={() => {
-              setForm(null);
-              setDeletingId(null);
+              setMaking(false);
               onSelect(list.id);
             }}
             className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
@@ -100,7 +313,8 @@ export default function ShoppingListTabs({
         {canEdit && (
           <button
             type="button"
-            onClick={() => openForm({ name: '' })}
+            // On screen before the tap ends, or iPhones won't open the keyboard.
+            onClick={() => flushSync(() => setMaking(true))}
             className="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-dashed border-ui-300 text-ui-600 flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -109,130 +323,10 @@ export default function ShoppingListTabs({
         )}
       </div>
 
-      {form ? (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (await onSave(form.name.trim(), form.id)) setForm(null);
-          }}
-          className="mt-1 flex items-center gap-1.5"
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            maxLength={30}
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setForm(null);
-            }}
-            placeholder="e.g. Friday meal list"
-            aria-label="List name"
-            className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-3 py-1.5 text-base text-ui-900 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder}`}
-          />
-          <button
-            type="button"
-            onClick={() => setForm(null)}
-            className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={busy || !form.name.trim()}
-            className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold`}
-          >
-            {form.id ? 'Rename' : 'Create'}
-          </button>
-        </form>
-      ) : deletingId === current.id ? (
-        <div className="mt-1 flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60 rounded-lg">
-          <span className="min-w-0 flex-1 break-words text-sm leading-5 text-ui-800">
-            Delete {current.name}
-            {count > 0 && ` and its ${count} ${count === 1 ? 'item' : 'items'}`}
-            {current.shared && ' for both of you'}?
-          </span>
-          <button
-            type="button"
-            onClick={() => setDeletingId(null)}
-            className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
-          >
-            Keep
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={async () => {
-              if (await onDelete(current.id)) setDeletingId(null);
-            }}
-            className="shrink-0 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold"
-          >
-            Delete
-          </button>
-        </div>
-      ) : current.id === HOME_TO_BUY ? (
-        <p className="px-2 py-1 text-xs text-ui-500">
-          Everyone in the home budget sees this list.
-        </p>
+      {making ? (
+        <ListNameForm ui={ui} busy={busy} onSave={onMake} onClose={() => setMaking(false)} />
       ) : (
-        canEdit && (
-          <div className="flex gap-1 text-xs font-medium text-ui-500">
-            <button
-              type="button"
-              aria-pressed={current.keep === true}
-              disabled={busy}
-              onClick={onToggleKeep}
-              aria-label={current.keep ? 'Reusing list' : 'Reuse list'}
-              className={`px-2 py-1 flex items-center gap-1 rounded ${
-                current.keep ? 'bg-ui-200 text-ui-800 font-semibold' : ''
-              }`}
-            >
-              <Repeat className="w-3 h-3" />
-              {current.keep ? 'Reusing' : 'Reuse'}
-            </button>
-            {!isMain && current.owner === envKey && partnerOf(envKey) && (
-              <button
-                type="button"
-                aria-pressed={current.shared === true}
-                disabled={busy}
-                onClick={onToggleShared}
-                aria-label={current.shared ? 'Shared list' : 'Share list'}
-                className={`px-2 py-1 flex items-center gap-1 rounded ${
-                  current.shared ? 'bg-ui-200 text-ui-800 font-semibold' : ''
-                }`}
-              >
-                <Users className="w-3 h-3" />
-                {current.shared ? 'Shared' : 'Share'}
-              </button>
-            )}
-            {current.owner && current.owner !== envKey && (
-              <span className="px-2 py-1 flex items-center gap-1">
-                <Users className="w-3 h-3" />
-                From {current.owner === 'mine' ? 'Adam' : 'Amee'}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => openForm({ id: current.id, name: current.name })}
-              aria-label="Rename list"
-              className="ml-auto px-2 py-1 flex items-center gap-1"
-            >
-              <Pencil className="w-3 h-3" />
-              Rename
-            </button>
-            {!isMain && (
-              <button
-                type="button"
-                onClick={() => setDeletingId(current.id)}
-                aria-label="Delete list"
-                className="px-2 py-1 flex items-center gap-1"
-              >
-                <Trash2 className="w-3 h-3" />
-                Delete
-              </button>
-            )}
-          </div>
-        )
+        (canEdit || current.id === HOME_TO_BUY) && <ListActions key={current.id} {...actions} />
       )}
     </div>
   );

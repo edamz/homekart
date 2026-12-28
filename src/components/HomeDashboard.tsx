@@ -2,10 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import HomeCollection, { type ChangePlan } from '@/components/HomeCollection';
+import HomeCollection, { PC_COLUMNS, type ChangePlan } from '@/components/HomeCollection';
 import { homeMoney } from '@/lib/home-money';
 import { budgetPacing } from '@/lib/pacing';
-import { DOTS } from '@/lib/themes';
+import { DOTS, NAME_PILLS } from '@/lib/themes';
 import { useWide } from '@/lib/use-wide';
 import type { EnvKey, HomeData, OpenList } from '@/lib/people-types';
 
@@ -43,7 +43,7 @@ function BudgetLine({
           {remaining >= 0
             ? `${remaining.toLocaleString()} left`
             : `${Math.abs(remaining).toLocaleString()} over`}
-          {pacing && <span className="text-ui-500 font-normal pc:max-xl:hidden"> · {pacing}</span>}
+          {pacing && <span className="text-ui-500 font-normal"> · {pacing}</span>}
         </span>
       </div>
       <div className="w-full h-1.5 bg-ui-200 rounded-full overflow-hidden">
@@ -253,14 +253,72 @@ export default function HomeDashboard({
       {renderBills(isPlanned ? money.forBills : null)}
     </div>
   );
-  const personCards = (
-    <ul
-      aria-label="Groceries by person"
-      className={`space-y-2 pc:grid pc:gap-3 pc:space-y-0 ${
-        // Two or four people fill their rows two by two.
-        [2, 4].includes(people?.length ?? 0) ? 'pc:grid-cols-2' : 'pc:grid-cols-3'
-      }`}
+  /** On a PC, everyone in one card. */
+  const personRows = (
+    <section
+      aria-labelledby="by-person"
+      className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
     >
+      <h2 id="by-person" className="text-sm font-bold text-ui-700">
+        Groceries by Person
+      </h2>
+      <ul aria-label="Groceries by person" className="mt-1 divide-y divide-ui-100">
+        {(people ?? []).map((person) => {
+          const isOver = person.budget > 0 && person.total > person.budget;
+          const row = (
+            <>
+              <span className="flex items-center gap-2 text-xs text-ui-500 tabular-nums">
+                <span
+                  className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${NAME_PILLS[person.color]}`}
+                >
+                  {person.name}
+                </span>
+                {!person.active && '(turned off)'}
+                <span className="ml-auto">
+                  <strong
+                    className={`text-sm ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-ui-900'}`}
+                  >
+                    {person.total.toLocaleString()}
+                  </strong>{' '}
+                  {person.budget > 0
+                    ? `of ${person.budget.toLocaleString()}`
+                    : isPlanned && person.total > 0
+                      ? 'from the bills money'
+                      : 'no budget'}
+                </span>
+              </span>
+              {person.budget > 0 && (
+                <span className="mt-1.5 block h-1.5 rounded-full bg-ui-200 overflow-hidden">
+                  <span
+                    className={`block h-full rounded-full ${isOver ? 'bg-rose-500' : DOTS[person.color]}`}
+                    style={{ width: `${Math.min(100, (person.total / person.budget) * 100)}%` }}
+                  />
+                </span>
+              )}
+            </>
+          );
+          return (
+            <li key={person.id}>
+              {lists.some((list) => list.id === person.id) ? (
+                <button
+                  type="button"
+                  aria-label={`Open ${person.name}'s list`}
+                  onClick={() => onOpen(person.id)}
+                  className="block w-full py-2.5 text-left"
+                >
+                  {row}
+                </button>
+              ) : (
+                <div className="py-2.5">{row}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+  const personCards = (
+    <ul aria-label="Groceries by person" className="space-y-2">
       {(people ?? []).map((person) => {
         const canOpen = lists.some((list) => list.id === person.id);
         const card = (
@@ -363,17 +421,17 @@ export default function HomeDashboard({
           {data.starts ? (
             wide ? (
               <>
-                <div className="grid grid-cols-2 items-start gap-3">
+                <div className={PC_COLUMNS}>
                   <div className="space-y-3">
                     {spentCard}
                     {startNotice}
+                    {personRows}
                   </div>
                   <div className="space-y-3">
                     {keyFigures}
                     {billsCard}
                   </div>
                 </div>
-                {personCards}
               </>
             ) : (
               <>
@@ -398,6 +456,7 @@ export default function HomeDashboard({
               spent={total}
               monthKey={monthKey}
               keyFigures={keyFigures}
+              overdue={bills.overdue}
               wide={wide}
               bills={billsCard}
               holder={people.find((person) => person.id === data.holder) ?? null}
@@ -414,7 +473,7 @@ export default function HomeDashboard({
               onChange={change}
               parts={data.parts ?? null}
             >
-              {personCards}
+              {wide ? personRows : personCards}
             </HomeCollection>
           )}
         </>

@@ -3,11 +3,10 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ClipboardPaste, Plus, X } from 'lucide-react';
-import AddPanel, { AddKeyHint } from '@/components/AddPanel';
 
 interface ShoppingAddSheetProps {
-  /** Always open beside the list, as on a PC, instead of over it. */
-  panel?: boolean;
+  /** Always open at the top of its list, as on a PC, instead of over it. */
+  column?: boolean;
   /** The list and whose it is, such as Pharmacy (Adam). */
   title: string;
   ui: {
@@ -25,6 +24,9 @@ interface ShoppingAddSheetProps {
   onAdd: (items: string[]) => Promise<boolean>;
   onClose: () => void;
 }
+
+/** Few enough to leave the room to the list below. */
+const COLUMN_CHIPS = 4;
 
 /** Splits a pasted list into items, dropping bullets, numbering, checkboxes and repeats. */
 function parsePastedList(text: string): string[] {
@@ -49,7 +51,7 @@ function parsePastedList(text: string): string[] {
 }
 
 export default function ShoppingAddSheet({
-  panel = false,
+  column = false,
   title,
   ui,
   known,
@@ -65,9 +67,9 @@ export default function ShoppingAddSheet({
   const pasteRef = useRef<HTMLTextAreaElement>(null);
   const pasting = pasteText !== null;
 
-  const wasOpenedRef = useRef(!panel);
+  const wasOpenedRef = useRef(!column);
 
-  // The panel is there all the time, so it only takes the cursor after pasting.
+  // The column is there all the time, so it only takes the cursor after pasting.
   useLayoutEffect(() => {
     if (!wasOpenedRef.current) {
       wasOpenedRef.current = true;
@@ -77,7 +79,7 @@ export default function ShoppingAddSheet({
   }, [pasting]);
 
   const onClose = () => {
-    if (panel) {
+    if (column) {
       setText('');
       setPasteText(null);
     }
@@ -91,9 +93,9 @@ export default function ShoppingAddSheet({
   const pasted = parsePastedList(pasteText ?? '');
   const newPasted = pasted.filter((item) => !known.has(item.toLowerCase()));
   const typedNames = new Set(typed.map((item) => item.toLowerCase()));
-  const chips = suggestions.filter(
-    (item) => !known.has(item.toLowerCase()) && !typedNames.has(item.toLowerCase())
-  );
+  const chips = suggestions
+    .filter((item) => !known.has(item.toLowerCase()) && !typedNames.has(item.toLowerCase()))
+    .slice(0, column ? COLUMN_CHIPS : undefined);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,11 +180,9 @@ export default function ShoppingAddSheet({
 
   const content = (
     <>
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-ui-900">Add to {title}</h2>
-        {panel ? (
-          <AddKeyHint />
-        ) : (
+      {!column && (
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-ui-900">Add to {title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -191,13 +191,13 @@ export default function ShoppingAddSheet({
           >
             <X className="w-5 h-5" />
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <form onSubmit={submit} className="flex gap-1.5">
         <input
           ref={inputRef}
-          data-add-box={panel || undefined}
+          data-add-box={column || undefined}
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -208,9 +208,9 @@ export default function ShoppingAddSheet({
             e.preventDefault();
             setPasteText(clip);
           }}
-          placeholder="e.g. Milk, eggs, soap"
-          aria-label="Items to buy"
-          className={`min-w-0 flex-1 bg-ui-50 border border-ui-300 rounded-xl py-2.5 ${panel ? 'px-2.5 text-sm' : 'px-3 text-base'} text-ui-900 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder} shadow-sm`}
+          placeholder={column ? `Add to ${title}` : 'e.g. Milk, eggs, soap'}
+          aria-label={column ? `Items for ${title}` : 'Items to buy'}
+          className={`min-w-0 flex-1 bg-ui-50 border border-ui-300 rounded-xl py-2.5 ${column ? 'px-2.5 text-sm' : 'px-3 text-base'} text-ui-900 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder} shadow-sm`}
         />
         <button
           type="submit"
@@ -234,7 +234,7 @@ export default function ShoppingAddSheet({
 
       {chips.length > 0 && (
         <div
-          className={`flex items-center gap-1.5 ${panel ? 'flex-wrap' : 'overflow-x-auto pb-1'}`}
+          className={`flex items-center gap-1.5 ${column ? 'flex-wrap' : 'overflow-x-auto pb-1'}`}
         >
           {chips.map((chip) => (
             <button
@@ -254,7 +254,7 @@ export default function ShoppingAddSheet({
     </>
   );
 
-  if (panel) return <AddPanel>{content}</AddPanel>;
+  if (column) return <div className="space-y-2.5">{content}</div>;
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"
