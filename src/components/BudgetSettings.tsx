@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import BackupSection from '@/components/BackupSection';
+import BudgetShortcut from '@/components/BudgetShortcut';
 import { postPeople } from '@/components/PeopleModal';
 import {
   ActionRow,
@@ -230,6 +231,16 @@ export function ListSettings({
         </SettingsGroup>
       )}
 
+      {isSeparate && me.can_record && (
+        <BudgetShortcut
+          id={list.id}
+          name={list.name}
+          isOn={account?.budgetKeys.includes(list.id)}
+          apiFetch={apiFetch}
+          onChanged={reload}
+        />
+      )}
+
       {push?.supported && (
         <SettingsGroup title="Notifications">
           <SwitchRow
@@ -295,6 +306,7 @@ export function TripSettings({
   onSend: SendTrip;
   onRemoved: () => void;
 }) {
+  const { account, failed, reload } = useAccount(me.id, apiFetch);
   const canChange = trip.can_manage && me.can_record;
   const change = (changes: Record<string, unknown>) => {
     const { name, budget, start, members, split, currency, rate } = trip;
@@ -317,9 +329,20 @@ export function TripSettings({
       />
     </SettingsGroup>
   );
+  const shortcut = me.can_record && !trip.end && (
+    <BudgetShortcut
+      id={trip.id}
+      name={trip.name}
+      isTrip
+      isOn={account?.budgetKeys.includes(trip.id)}
+      apiFetch={apiFetch}
+      onChanged={reload}
+    />
+  );
 
   return (
     <SettingsWindow title={`${trip.name} Settings`} onClose={onClose}>
+      {failed && <SettingError text="Could not load everything. Check your connection." />}
       {canChange ? (
         <>
           <SettingsGroup title="Budget">
@@ -382,6 +405,7 @@ export function TripSettings({
               <Currency trip={trip} onSave={change} />
             </SettingRow>
           </SettingsGroup>
+          {shortcut}
           <SettingsGroup title="Finish">
             {trip.end ? (
               <OpenAgain onOpen={() => onSend({ action: 'open_again', id: trip.id })} />
@@ -411,6 +435,7 @@ export function TripSettings({
       ) : (
         <>
           {theme}
+          {shortcut}
           <p className={`px-1 ${noteClass}`}>
             {people.find((person) => person.id === trip.owner)?.name ?? 'Whoever'} started this
             budget and can change the rest.

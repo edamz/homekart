@@ -8,6 +8,8 @@ export interface Account {
   sharedWith: Record<string, string[]>;
   removedBudgets: Array<{ id: string; name: string }>;
   hasKey: boolean;
+  /** Budgets they have an iPhone Shortcut link for. */
+  budgetKeys: string[];
   hasPasskey: boolean;
 }
 
@@ -31,6 +33,7 @@ export function useAccount(
         sharedWith: json.shared_with ?? {},
         removedBudgets: json.removed_budgets ?? [],
         hasKey: json.has_shortcut_key === true,
+        budgetKeys: json.budget_keys ?? [],
         hasPasskey: json.has_passkey === true,
       });
       setFailed(false);

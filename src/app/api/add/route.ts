@@ -1,6 +1,7 @@
 import { capitalizeItems } from '@/lib/item-name';
 import { after, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
+import { addByLink, isBudgetKey, readLinkEntry } from '@/lib/budget-link';
 import { notifyEnv, notifyHomeEntries } from '@/lib/push';
 import { databaseProblem } from '@/lib/problems';
 import { resolveShortcut } from '@/lib/shortcut-auth';
@@ -93,6 +94,19 @@ export async function GET(request: Request) {
   const { origin, searchParams } = new URL(request.url);
   const entry = searchParams.get('entry');
   const key = searchParams.get('key') || request.headers.get('x-api-key');
+  if (isBudgetKey(key)) {
+    // Plain words, because the Shortcut shows the answer as it is.
+    const { text, status } = await addByLink(key, readLinkEntry(request.url), after, origin).catch(
+      (err) => {
+        console.error('Adding by a budget link failed', err);
+        return { text: 'Not added. Something went wrong, so try again.', status: 500 };
+      }
+    );
+    return new NextResponse(text, {
+      status,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
   const month = searchParams.get('month');
   return saveEntry(origin, entry, key, month, searchParams.get('env'));
 }
