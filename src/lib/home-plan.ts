@@ -50,6 +50,22 @@ export async function readBudget(
   return { amount: plan?.value.gives[envKey] ?? 0, managed, waiting: plan === null };
 }
 
+/** What someone may spend in each of these months, or 0 where nothing is set. */
+export async function readBudgetsFor(
+  envKey: EnvKey,
+  months: string[],
+  people: Person[]
+): Promise<number[]> {
+  const person = people.find((other) => other.id === envKey);
+  const isHome = person !== undefined && inHome(person);
+  const [own, plans] = await Promise.all([readOwnBudgets([envKey]), isHome ? readPlans() : []]);
+  return months.map((month) =>
+    isHome && month >= homeBudgetStart()
+      ? (monthFor(plans, month)?.value.gives[envKey] ?? 0)
+      : (own[envKey] ?? 0)
+  );
+}
+
 export async function readPlan(month: string, people: Person[]) {
   const [plans, ownBudgets] = await Promise.all([
     readPlans(),

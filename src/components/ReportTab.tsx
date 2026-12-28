@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Download, MoreHorizontal, Share, Sheet } from 'lucide-react';
 import { toPng } from 'html-to-image';
+import Choice from '@/components/Choice';
 import ReportCard from '@/components/ReportCard';
 import { listReport, listYearReport, type ReportEntry } from '@/lib/list-report';
 import { reportAsCsv, reportAsText, type ReportOptions } from '@/lib/report';
@@ -14,40 +15,6 @@ import { useTouch } from '@/lib/use-wide';
 
 const OPTIONS_KEY = 'homekart_report_options';
 const DEFAULT_OPTIONS: ReportOptions = { dates: true, numbers: false, bills: true };
-
-function Choice<T extends string>({
-  label,
-  options,
-  value,
-  onPick,
-}: {
-  label: string;
-  options: Array<[T, string]>;
-  value: T;
-  onPick: (value: T) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="grid grid-cols-2 gap-1 rounded-xl bg-ui-200 p-1"
-    >
-      {options.map(([key, name]) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={key === value}
-          onClick={() => onPick(key)}
-          className={`truncate rounded-lg px-2 py-1.5 text-xs font-semibold ${
-            key === value ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
-          }`}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 const plainButton =
   'shrink-0 h-11 px-1.5 min-[380px]:px-2.5 rounded-xl border border-ui-300 bg-ui-0 text-[11px] min-[380px]:text-xs font-semibold text-ui-700 whitespace-nowrap hover:bg-ui-50 disabled:opacity-40 flex items-center justify-center gap-1';

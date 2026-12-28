@@ -1,4 +1,4 @@
-import { readBills, readBillsFor } from '@/lib/bills';
+import { readBillMonths, readBills, readBillsFor } from '@/lib/bills';
 import { readPlan, readPlansFor } from '@/lib/home-plan';
 import {
   inHome,
@@ -8,10 +8,12 @@ import {
   yearTotals,
   type MonthResult,
 } from '@/lib/home-rules';
+import { homeTrends, trendMonths } from '@/lib/home-trends';
 import { homeBudgetStart } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { EnvKey, LastMonth, YearData } from '@/lib/people-types';
-import { fetchAllRows, getSupabaseAdmin } from '@/lib/supabase';
+import { fetchAllRows, getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
+import type { HomeTrends } from '@/lib/trends';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -67,7 +69,12 @@ export async function readYear(
     { length: 12 },
     (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`
   ).filter((month) => month >= homeBudgetStart() && month <= currentMonth);
-  if (months.length === 0) return { months: [], people: [], bills: [] };
+  return yearTotals(await readMonthsFor(months, people), people);
+}
+
+/** What each of these months was planned to cost, and did. */
+async function readMonthsFor(months: string[], people: Person[]) {
+  if (months.length === 0) return [];
   const ids = people.filter(inHome).map((person) => person.id);
   const [plans, bills, rows] = await Promise.all([
     readPlansFor(months, people),
@@ -89,13 +96,25 @@ export async function readYear(
     if (!byPerson) continue;
     byPerson[row.env_key] = round((byPerson[row.env_key] ?? 0) + Number(row.amount || 0));
   }
-  return yearTotals(
-    months.map((month, index) => ({
-      month,
-      plan: plans[index],
-      bills: bills[index],
-      spent: spent.get(month) ?? {},
-    })),
-    people
-  );
+  return months.map((month, index) => ({
+    month,
+    plan: plans[index],
+    bills: bills[index],
+    spent: spent.get(month) ?? {},
+  }));
+}
+
+/** The home budget over the last months, for Trends. */
+export async function readHomeTrends(
+  month: string,
+  people: Person[],
+  seesBills: boolean
+): Promise<HomeTrends> {
+  const today = getMaldivesDateKey();
+  const start = homeBudgetStart();
+  const [months, bills] = await Promise.all([
+    readMonthsFor(trendMonths(month, today.slice(0, 7), start), people),
+    seesBills ? readBillMonths() : null,
+  ]);
+  return homeTrends({ month, today, start, people, months, bills });
 }

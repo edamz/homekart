@@ -19,7 +19,6 @@ export const THEMES = {
     pill: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
     beat: '[--beat:16_185_129]',
     dateHover: 'hover:bg-emerald-100 dark:hover:bg-emerald-900/60 hover:text-emerald-700 dark:hover:text-emerald-200',
-    trendHover: 'group-hover:bg-emerald-500',
   },
   violet: {
     headerBg: 'bg-indigo-950',
@@ -38,7 +37,6 @@ export const THEMES = {
     pill: 'bg-violet-500/20 text-violet-200 border-violet-400/50',
     beat: '[--beat:139_92_246]',
     dateHover: 'hover:bg-violet-100 dark:hover:bg-violet-900/60 hover:text-violet-700 dark:hover:text-violet-200',
-    trendHover: 'group-hover:bg-violet-500',
   },
   pink: {
     headerBg: 'bg-slate-900',
@@ -57,7 +55,6 @@ export const THEMES = {
     pill: 'bg-pink-500/20 text-pink-200 border-pink-400/50',
     beat: '[--beat:236_72_153]',
     dateHover: 'hover:bg-pink-100 dark:hover:bg-pink-900/60 hover:text-pink-700 dark:hover:text-pink-200',
-    trendHover: 'group-hover:bg-pink-500',
   },
   cyan: {
     headerBg: 'bg-slate-900',
@@ -76,7 +73,6 @@ export const THEMES = {
     pill: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50',
     beat: '[--beat:6_182_212]',
     dateHover: 'hover:bg-cyan-100 dark:hover:bg-cyan-900/60 hover:text-cyan-700 dark:hover:text-cyan-200',
-    trendHover: 'group-hover:bg-cyan-500',
   },
   orange: {
     headerBg: 'bg-slate-900',
@@ -95,7 +91,6 @@ export const THEMES = {
     pill: 'bg-orange-500/20 text-orange-200 border-orange-400/50',
     beat: '[--beat:249_115_22]',
     dateHover: 'hover:bg-orange-100 dark:hover:bg-orange-900/60 hover:text-orange-700 dark:hover:text-orange-200',
-    trendHover: 'group-hover:bg-orange-500',
   },
   blue: {
     headerBg: 'bg-slate-900',
@@ -114,7 +109,6 @@ export const THEMES = {
     pill: 'bg-blue-500/20 text-blue-200 border-blue-400/50',
     beat: '[--beat:59_130_246]',
     dateHover: 'hover:bg-blue-100 dark:hover:bg-blue-900/60 hover:text-blue-700 dark:hover:text-blue-200',
-    trendHover: 'group-hover:bg-blue-500',
   },
   mint: {
     headerBg: 'bg-slate-900',
@@ -134,7 +128,6 @@ export const THEMES = {
     beat: '[--beat:79_207_155]',
     dateHover:
       'hover:bg-mint-100 dark:hover:bg-mint-900/60 hover:text-mint-700 dark:hover:text-mint-200',
-    trendHover: 'group-hover:bg-mint-500',
   },
   teal: {
     headerBg: 'bg-slate-900',
@@ -154,7 +147,6 @@ export const THEMES = {
     beat: '[--beat:20_184_166]',
     dateHover:
       'hover:bg-teal-100 dark:hover:bg-teal-900/60 hover:text-teal-700 dark:hover:text-teal-200',
-    trendHover: 'group-hover:bg-teal-500',
   },
   indigo: {
     headerBg: 'bg-indigo-950',
@@ -174,7 +166,6 @@ export const THEMES = {
     beat: '[--beat:99_102_241]',
     dateHover:
       'hover:bg-indigo-100 dark:hover:bg-indigo-900/60 hover:text-indigo-700 dark:hover:text-indigo-200',
-    trendHover: 'group-hover:bg-indigo-500',
   },
   coral: {
     headerBg: 'bg-slate-900',
@@ -194,7 +185,6 @@ export const THEMES = {
     beat: '[--beat:255_122_97]',
     dateHover:
       'hover:bg-coral-100 dark:hover:bg-coral-900/60 hover:text-coral-700 dark:hover:text-coral-200',
-    trendHover: 'group-hover:bg-coral-500',
   },
   royal: {
     headerBg: 'bg-slate-900',
@@ -214,7 +204,6 @@ export const THEMES = {
     beat: '[--beat:65_105_225]',
     dateHover:
       'hover:bg-royal-100 dark:hover:bg-royal-900/60 hover:text-royal-700 dark:hover:text-royal-200',
-    trendHover: 'group-hover:bg-royal-500',
   },
   slate: {
     headerBg: 'bg-slate-900',
@@ -234,7 +223,6 @@ export const THEMES = {
     beat: '[--beat:100_116_139]',
     dateHover:
       'hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200',
-    trendHover: 'group-hover:bg-slate-500',
   },
   terracotta: {
     headerBg: 'bg-slate-900',
@@ -254,7 +242,6 @@ export const THEMES = {
     beat: '[--beat:204_107_69]',
     dateHover:
       'hover:bg-terracotta-100 dark:hover:bg-terracotta-900/60 hover:text-terracotta-700 dark:hover:text-terracotta-200',
-    trendHover: 'group-hover:bg-terracotta-500',
   },
 } satisfies Record<PersonColor | AppTheme, Record<string, string>>;
 
