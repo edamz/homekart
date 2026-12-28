@@ -14,7 +14,7 @@ interface BackupSectionProps {
   onRestored: () => void;
 }
 
-const entryCount = (count: number) => `${count} ${count === 1 ? 'entry' : 'entries'}`;
+const entryCount = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
 const tripCount = (count: number) =>
   `${count} short-term budget ${count === 1 ? 'record' : 'records'}`;
 const homeCount = (count: number) => `${count} home budget ${count === 1 ? 'record' : 'records'}`;
@@ -63,7 +63,7 @@ export default function BackupSection({
         setMessage(`Restored ${found}.${skipped}`);
         onRestored();
       } else if (json.in_file === 0 && !json.home_in_file && !json.trips_in_file) {
-        setMessage(`That file has no entries for ${name}.`);
+        setMessage(`That file has no spending for ${name}.`);
       } else if (json.missing === 0 && others === 0) {
         setMessage(
           `Nothing is missing for ${name}${json.home_in_file ? ' or the home budget' : ''}.${skipped}`
@@ -72,7 +72,7 @@ export default function BackupSection({
         setRestore({ csv, missing: json.missing, others });
         setMessage(
           others === 0
-            ? `${json.missing} of ${json.in_file} entries in this file are missing for ${name}. Restoring adds them back and changes nothing else.${skipped}`
+            ? `${json.missing} of ${json.in_file} items in this file are missing for ${name}. Restoring adds them back and changes nothing else.${skipped}`
             : `Missing from the app: ${found}. Restoring adds them back and changes nothing else.${skipped}`
         );
       }
@@ -179,7 +179,7 @@ export default function BackupSection({
         >
           {restore.others > 0
             ? 'Restore What Is Missing'
-            : `Restore ${restore.missing} ${restore.missing === 1 ? 'Entry' : 'Entries'}`}
+            : `Restore ${restore.missing} ${restore.missing === 1 ? 'Item' : 'Items'}`}
         </button>
       )}
     </div>

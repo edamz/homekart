@@ -46,7 +46,7 @@ export default function ListTrends({
   if (first < 0) {
     return (
       <p className="py-8 text-center text-xs text-ui-500">
-        Nothing yet. Your months show here once there are entries.
+        Nothing yet. Your months show here once something is spent.
       </p>
     );
   }
@@ -61,7 +61,7 @@ export default function ListTrends({
       <div className="space-y-3">
         <ListHeadline months={months} current={current} name={name} />
         <TrendCard
-          title={own ? 'My Spending' : 'Spending'}
+          title="Spent Each Month"
           note={`${wide ? 'Click' : 'Tap'} a month`}
         >
           <Legend

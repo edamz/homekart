@@ -158,7 +158,7 @@ export default function ListPicker({
       return amount > 0 ? `${amount.toLocaleString('en-US')} a month` : 'Monthly budget';
     }
     if (!list.own) return 'Shared with you';
-    return me.role === 'separate' ? 'My own entries' : 'Our shared budget';
+    return me.role === 'separate' ? 'My own spending' : 'Our shared budget';
   };
   const rows = (group: OpenList[]) => (
     <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100">
@@ -348,7 +348,7 @@ export default function ListPicker({
               }}
             >
               <p className="text-xs text-ui-500">
-                Has its own entries, To Buy and monthly amount. Private until you share it in
+                Has its own spending, To Buy and monthly amount. Private until you share it in
                 Settings.
               </p>
               <label className="block text-xs font-semibold text-ui-600">

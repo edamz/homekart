@@ -242,7 +242,7 @@ async function changeSelf(
     if (body.on === true && !before.includes(other.id)) {
       await saveToInbox([other.id], {
         kind: 'shared',
-        title: `${me.name} shared ${budget?.name ?? 'their entries'} with you`,
+        title: `${me.name} shared ${budget?.name ?? 'their spending'} with you`,
         body: 'Tap to open it',
         url: `/?list=${list}`,
         about: { list: String(list) },

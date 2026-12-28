@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     if (!me || !inHome(me) || !since) {
       // This code makes the app check again what the person may open.
       return NextResponse.json(
-        { error: 'Everyone’s entries are not open to you.', code: 'not_your_list' },
+        { error: 'Everyone’s spending is not open to you.', code: 'not_your_list' },
         { status: 403 }
       );
     }
@@ -82,6 +82,6 @@ export async function GET(req: NextRequest) {
     });
   } catch (err) {
     console.error('Loading the Home list failed', err);
-    return NextResponse.json({ error: 'Could not load everyone’s entries.' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not load everyone’s spending.' }, { status: 500 });
   }
 }

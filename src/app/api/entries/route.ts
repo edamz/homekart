@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ entries });
   } catch (err) {
     console.error('Loading entries failed', err);
-    return NextResponse.json({ error: 'Could not load entries.' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not load spending.' }, { status: 500 });
   }
 }
 
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
       .select('id, env_key, month_key, items, amount, entry_date, deleted_at, created_at');
 
     if (error) {
-      return databaseProblem(error, 'add the entries');
+      return databaseProblem(error, 'add these');
     }
 
     checkBudgetAfter(req, envKey);
@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (error) {
-    return databaseProblem(error, 'add the entry');
+    return databaseProblem(error, 'add this');
   }
 
   checkBudgetAfter(req, envKey);
@@ -222,10 +222,10 @@ export async function PATCH(req: NextRequest) {
 
   const target = await findEntryEnv(id);
   if (target.error) {
-    return databaseProblem(target.error, 'find the entry');
+    return databaseProblem(target.error, 'find this');
   }
   if (!target.envKey) {
-    return NextResponse.json({ error: 'Entry not found.' }, { status: 404 });
+    return NextResponse.json({ error: 'This was not found.' }, { status: 404 });
   }
   const envDenied = await requireList(req, target.envKey, true);
   if (envDenied) return envDenied;
@@ -239,7 +239,7 @@ export async function PATCH(req: NextRequest) {
       .single();
 
     if (error) {
-      return databaseProblem(error, 'bring the entry back');
+      return databaseProblem(error, 'bring this back');
     }
 
     checkBudgetAfter(req, target.envKey);
@@ -312,7 +312,7 @@ export async function DELETE(req: NextRequest) {
 
   const target = await findEntryEnv(id);
   if (target.error) {
-    return databaseProblem(target.error, 'find the entry');
+    return databaseProblem(target.error, 'find this');
   }
   // Already gone, e.g. removed from another device.
   if (!target.envKey) return NextResponse.json({ ok: true });
@@ -326,7 +326,7 @@ export async function DELETE(req: NextRequest) {
       .eq('id', id);
 
     if (error) {
-      return databaseProblem(error, 'delete the entry');
+      return databaseProblem(error, 'delete this');
     }
 
     return NextResponse.json({ ok: true });
@@ -338,7 +338,7 @@ export async function DELETE(req: NextRequest) {
     .eq('id', id);
 
   if (error) {
-    return databaseProblem(error, 'delete the entry');
+    return databaseProblem(error, 'delete this');
   }
 
   return NextResponse.json({ ok: true });

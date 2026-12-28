@@ -63,7 +63,7 @@ export default function HomeList({ monthKey, refreshCount, apiFetch }: HomeListP
         setData(json);
         setError(null);
       } catch {
-        if (!signal.aborted) setError('Could not load everyone’s entries. Check your connection.');
+        if (!signal.aborted) setError('Could not load everyone’s spending. Check your connection.');
       }
     },
     [apiFetch, monthKey]
@@ -103,7 +103,7 @@ export default function HomeList({ monthKey, refreshCount, apiFetch }: HomeListP
     }`;
 
   return (
-    <section aria-label="Everyone’s Entries" className="space-y-3">
+    <section aria-label="Everyone’s Spending" className="space-y-3">
       {error && (
         <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
           {error}
@@ -146,7 +146,7 @@ export default function HomeList({ monthKey, refreshCount, apiFetch }: HomeListP
       {current && (
         <div className="flex items-baseline justify-between gap-2 px-1">
           <span className="text-xs text-ui-500">
-            {shown.length === 1 ? '1 entry' : `${shown.length} entries`}
+            {shown.length === 1 ? '1 item' : `${shown.length} items`}
             {current.since.startsWith(monthKey) &&
               `, recorded from ${formatDay(current.since, false)}`}
           </span>

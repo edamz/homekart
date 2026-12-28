@@ -384,7 +384,7 @@ export async function notifyHomeEntries({
         const owner = people.find((person) => person.id === envKey);
         // Separate budgets stay private.
         if (!owner || !inHome(owner)) return null;
-        const where = by === envKey ? homeName : `${owner.name}'s entries`;
+        const where = by === envKey ? homeName : `${owner.name}'s spending`;
         const who = listName(by, people);
         return {
           title: `${who} added to ${where}`,

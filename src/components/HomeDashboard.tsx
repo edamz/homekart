@@ -306,7 +306,7 @@ export default function HomeDashboard({
               {lists.some((list) => list.id === person.id) ? (
                 <button
                   type="button"
-                  aria-label={`Open ${person.name}'s entries`}
+                  aria-label={`Open ${person.name}'s spending`}
                   onClick={() => onOpen(person.id)}
                   className="block w-full py-2.5 text-left"
                 >
@@ -363,7 +363,7 @@ export default function HomeDashboard({
             {canOpen ? (
               <button
                 type="button"
-                aria-label={`Open ${person.name}'s entries`}
+                aria-label={`Open ${person.name}'s spending`}
                 onClick={() => onOpen(person.id)}
                 className={cardClass}
               >

@@ -106,7 +106,7 @@ const SERVICE_TABS: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
 const HOME_VIEW_NAMES: Record<HomeView, string> = {
   budget: 'Overview',
   bills: 'Bill Pay',
-  list: 'Everyone’s Entries',
+  list: 'Everyone’s Spending',
 };
 const HOME_LIST_SEEN_KEY = 'homekart_home_list_seen';
 type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'signin' | 'choose_code' | 'ready';
@@ -809,7 +809,7 @@ export default function HomeKartApp() {
         body: JSON.stringify({ id, restore: true }),
       });
       if (!res.ok) {
-        setErrorBanner('Failed to restore entry.');
+        setErrorBanner('Could not restore this.');
         return;
       }
       setErrorBanner(null);
@@ -817,7 +817,7 @@ export default function HomeKartApp() {
       await fetchEntries();
       fetchTrends(monthKey);
     } catch {
-      setErrorBanner('Could not bring the entry back. Check your connection.');
+      setErrorBanner('Could not bring this back. Check your connection.');
     }
   };
 
@@ -828,14 +828,14 @@ export default function HomeKartApp() {
         { method: 'DELETE' }
       );
       if (!res.ok) {
-        setErrorBanner('Failed to permanently delete entry.');
+        setErrorBanner('Could not delete this for good.');
         return;
       }
       setErrorBanner(null);
       setConfirmDeleteId(null);
       setTrashedEntries((prev) => prev.filter((item) => item.id !== id));
     } catch {
-      setErrorBanner('Could not delete the entry. Check your connection.');
+      setErrorBanner('Could not delete this. Check your connection.');
     }
   };
 
@@ -905,7 +905,7 @@ export default function HomeKartApp() {
         if (!isLatest()) return;
       } while (changes !== entryChangesRef.current);
       if (!res.ok) {
-        setErrorBanner(json.error || 'Failed to load entries.');
+        setErrorBanner(json.error || 'Could not load spending.');
       }
       if (res.ok && Array.isArray(json.entries)) {
         setErrorBanner(null);
@@ -920,7 +920,7 @@ export default function HomeKartApp() {
     } catch (e) {
       if (!isLatest()) return;
       console.error('Failed to fetch entries', e);
-      setErrorBanner('Could not load entries. Check your connection.');
+      setErrorBanner('Could not load spending. Check your connection.');
     } finally {
       if (isLatest()) setLoading(false);
     }
@@ -1213,11 +1213,11 @@ export default function HomeKartApp() {
         return null;
       } catch {
         console.error('Add failed', err);
-        return 'Could not add entry. Check your connection and try again.';
+        return 'Could not add this. Check your connection and try again.';
       }
     }
     const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.entry) return json.error || 'Could not add entry.';
+    if (!res.ok || !json.entry) return json.error || 'Could not add this.';
 
     if (newEntry.month_key === monthKey) {
       changeEntries((prev) => {
@@ -1335,7 +1335,7 @@ export default function HomeKartApp() {
       });
       setDuplicateWarning(
         dupCount > 0
-          ? `${dupCount} pasted ${dupCount === 1 ? 'line matches' : 'lines match'} an existing entry this month.`
+          ? `${dupCount} pasted ${dupCount === 1 ? 'line matches' : 'lines match'} something already in this month.`
           : null
       );
       fetchTrends(monthKey);
@@ -1446,7 +1446,7 @@ export default function HomeKartApp() {
       }
     } catch (err) {
       console.error('Moving entries failed', err);
-      setErrorBanner('Could not move every entry. Check your connection and try again.');
+      setErrorBanner('Could not move everything. Check your connection and try again.');
     } finally {
       setMovingMisplaced(false);
       silentRefresh();
@@ -1553,7 +1553,7 @@ export default function HomeKartApp() {
         )
       );
       await fetchEntries();
-      setErrorBanner('Could not reorder entries. Please check their order.');
+      setErrorBanner('Could not save the new order. Please check it.');
     } finally {
       setIsReordering(false);
     }
@@ -1586,7 +1586,7 @@ export default function HomeKartApp() {
       fetchTrends(monthKey);
     } catch (err) {
       console.error('Delete failed', err);
-      setErrorBanner('Could not delete entry on server, so it was put back.');
+      setErrorBanner('Could not delete this, so it was put back.');
       changeEntries((prev) => {
         const next = [...prev];
         next.splice(Math.min(index, next.length), 0, entry);
@@ -1628,7 +1628,7 @@ export default function HomeKartApp() {
       fetchTrends(monthKey);
     } catch (err) {
       console.error('Undo failed', err);
-      setErrorBanner('Could not undo. The entry is still in the Recycle Bin.');
+      setErrorBanner('Could not undo. It is still in the Recycle Bin.');
     }
   };
 
@@ -1829,7 +1829,7 @@ export default function HomeKartApp() {
   const homeOpening = access === 'checking' && tab === 'home' && !showHomeTab;
   /** What everyone uses most comes first, then the budget. */
   const mainTabs: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
-    { id: 'log', label: 'Entries', Icon: List },
+    { id: 'log', label: 'Spending', Icon: List },
     ...(homeTabShown && HOME_TAB_ICONS[homeTabShown]
       ? [{ id: 'home' as const, label: homeTabShown, Icon: HOME_TAB_ICONS[homeTabShown] }]
       : []),
@@ -2091,7 +2091,7 @@ export default function HomeKartApp() {
                 onClick={openQuickAdd}
                 className={`px-4 py-2 rounded-xl font-semibold ${ui.btnPrimary}`}
               >
-                Add an Entry
+                Add Spending
               </button>
             </div>
             <PendingEntries entries={visiblePending} onDiscard={discardPending} />
@@ -2235,7 +2235,7 @@ export default function HomeKartApp() {
                 setHomeRefresh((count) => count + 1);
               }}
               className={headerButton}
-              title="Refresh Entries"
+              title="Refresh Spending"
             >
               <RefreshCw className={`w-[18px] h-[18px] ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -2407,7 +2407,7 @@ export default function HomeKartApp() {
               type="button"
               aria-current={tab === id ? 'page' : undefined}
               onClick={() => setTab(id)}
-              className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-2.5 text-sm font-bold rounded-lg whitespace-nowrap transition pc:flex-none pc:justify-start pc:gap-3 pc:px-3 pc:font-semibold ${
+              className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-2.5 text-sm max-[359px]:flex-auto max-[359px]:text-[13px] font-bold rounded-lg whitespace-nowrap transition pc:flex-none pc:justify-start pc:gap-3 pc:px-3 pc:font-semibold ${
                 tab === id ? ui.tabActive : 'text-slate-200 hover:text-white'
               }`}
             >
@@ -2470,8 +2470,8 @@ export default function HomeKartApp() {
           {homeListNotice && (
             <div className="mb-2 flex items-start gap-2 rounded-lg border border-ui-300 bg-ui-0 px-3 py-2 text-xs text-ui-700">
               <span className="flex-1">
-                Everyone in the home budget can now see each other&apos;s new entries, under{' '}
-                {homeTabName}. Older entries stay private.
+                Everyone in the home budget can now see each other&apos;s new spending, under{' '}
+                {homeTabName}. Older spending stays private.
               </span>
               <button
                 type="button"
@@ -2582,7 +2582,7 @@ export default function HomeKartApp() {
             <div className="flex items-center justify-between bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 text-xs px-3 py-1.5 rounded-lg mb-2.5">
               <span>
                 Found <strong>{filteredEntries.length}</strong>{' '}
-                {filteredEntries.length === 1 ? 'trip' : 'trips'}
+                {filteredEntries.length === 1 ? 'item' : 'items'}
                 {searchAllMonths ? ' (all months)' : ''}
               </span>
               <span className="font-bold tabular-nums">
@@ -2593,12 +2593,12 @@ export default function HomeKartApp() {
 
           {loadedFor !== `${envKey}:${monthKey}` ? (
             <div className="text-center py-12 text-xs text-ui-400">
-              {loading ? 'Loading entries...' : 'Entries are not loaded yet. Trying again...'}
+              {loading ? 'Loading spending...' : 'Spending is not loaded yet. Trying again...'}
             </div>
           ) : entries.length === 0 ? (
             <div className="text-center py-14 px-4 bg-ui-0 rounded-xl border border-dashed border-ui-300">
               <p className="text-sm font-medium text-ui-600">
-                No entries for {formatMonthLabel(monthKey)}
+                Nothing spent in {formatMonthLabel(monthKey)}
               </p>
               <p className="text-xs text-ui-400 mt-1">
                 {hasAddPanel ? 'Type in the add box' : 'Tap the + button below'} to add items, or add via your Shortcut.
@@ -2747,7 +2747,7 @@ entryGroups.map((group) => (
                                   type="date"
                                   value={editDate}
                                   onChange={(e) => setEditDate(e.target.value)}
-                                  aria-label="Entry date"
+                                  aria-label="Date"
                                   className={`min-w-0 bg-ui-0 border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-xs font-semibold text-ui-900 focus:outline-none`}
                                 />
                                 <div className="flex items-center gap-1 shrink-0">

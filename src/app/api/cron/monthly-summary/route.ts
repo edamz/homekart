@@ -46,7 +46,7 @@ async function sendSummary(
   const budget = findBudget(envKey, people);
   const message = {
     title: `${budget ? `${budget.name}, ` : ''}${monthName(month)}: ${current.total.toLocaleString('en-US')} spent`,
-    body: `${current.count} ${current.count === 1 ? 'entry' : 'entries'}.${comparison}`,
+    body: `${current.count} ${current.count === 1 ? 'item' : 'items'}.${comparison}`,
     url: `/?list=${envKey}&tab=export&month=${month}`,
   };
   await Promise.all([
