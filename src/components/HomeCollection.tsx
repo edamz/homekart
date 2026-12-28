@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, Plus, Send, X } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
 import HomeSettle from '@/components/HomeSettle';
-import type { PartStates } from '@/lib/home-part';
+import { saidSent, type PartStates } from '@/lib/home-part';
 import type { HomeMoney } from '@/lib/home-money';
 import { budgetPacing } from '@/lib/pacing';
 import type { Carry, EnvKey, HomeShare, LastMonth, PersonColor } from '@/lib/people-types';
@@ -19,6 +19,11 @@ const saveButton =
 const pillButton =
   'shrink-0 h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1 transition active:scale-95 disabled:opacity-50';
 const doneClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300';
+/** They say they sent it, so this is the one to tap. */
+const confirmClass = 'bg-amber-400 text-amber-950';
+/** Can still be marked, such as for cash, but nothing was said to be sent. */
+const waitingClass =
+  'border border-emerald-600 text-emerald-700 dark:border-emerald-500 dark:text-emerald-300';
 const cardClass = 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm';
 /** Lines the PC's columns up, with room for the button at the end of each row. */
 const TABLE = 'grid grid-cols-[minmax(0,1.3fr)_repeat(3,minmax(0,1fr))] items-center gap-2 pr-32';
@@ -543,6 +548,15 @@ function Contributions({
   }));
   const adding = unlisted.find((person) => person.id === form);
   const gap = estimate === null ? 0 : round(estimate - money.contributed);
+  const to = holder?.name ?? 'Home';
+  /** Their money was sent: it was marked received, or they said so. */
+  const hasSent = (row: { id: string; paid: boolean }) => row.paid || saidSent(parts, row.id);
+  const senders = rows.filter(
+    (row) => row.id !== holder?.id && round(row.amount - row.keep + row.extra) > 0
+  );
+  const allSent = senders.length > 0 && senders.every(hasSent);
+  /** Sent, for whoever holds the money to say it arrived. */
+  const toConfirm = canEdit ? senders.filter((row) => hasSent(row) && !row.paid).length : 0;
 
   const openForm = (row: { id: string; name: string; amount?: number; keep?: number } | null) => {
     setConfirmRemove(false);
@@ -608,7 +622,7 @@ function Contributions({
               ? 'Gets from the Bills and Other Money'
               : isHolder
                 ? 'For Bills and Other'
-                : `Sends to ${holder?.name ?? 'Home'}`}{' '}
+                : `${rows.some((row) => row.id === id && hasSent(row)) ? 'Sent' : 'Sends'} to ${to}`}{' '}
             <strong className="text-sm text-ui-900 tabular-nums">
               {Math.abs(sends).toLocaleString()}
             </strong>
@@ -655,14 +669,24 @@ function Contributions({
         {(money.contributed > 0 || estimate !== null) && (
           <span
             className={`text-xs text-right tabular-nums ${
-              gap > 0 ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-ui-600'
+              gap > 0
+                ? 'font-semibold text-rose-700 dark:text-rose-300'
+                : toConfirm > 0
+                  ? 'font-semibold text-amber-800 dark:text-amber-300'
+                  : 'text-ui-600'
             }`}
           >
             {gap > 0
               ? `${gap.toLocaleString()} not covered yet`
-              : gap < 0
-                ? `${Math.abs(gap).toLocaleString()} more than estimated`
-                : `${money.contributed.toLocaleString()} covered`}
+              : toConfirm > 0
+                ? `${toConfirm} to confirm`
+                : gap < 0
+                  ? `${Math.abs(gap).toLocaleString()} more than estimated`
+                  : money.sent <= 0
+                    ? `${money.contributed.toLocaleString()} covered`
+                    : money.sent < money.toSend
+                      ? `${money.sent.toLocaleString()} of ${money.toSend.toLocaleString()} received`
+                      : `All ${money.sent.toLocaleString()} received`}
           </span>
         )}
       </div>
@@ -670,9 +694,9 @@ function Contributions({
         <div aria-hidden className="px-4 pt-2 text-[11px] text-ui-500">
           <div className={TABLE}>
             <span />
-            <span>Contributes</span>
-            <span>Keeps</span>
-            <span>Sends</span>
+            <span>{allSent ? 'Contributed' : 'Contributes'}</span>
+            <span>{allSent ? 'Kept' : 'Keeps'}</span>
+            <span>{allSent ? 'Sent' : 'Sends'}</span>
           </div>
         </div>
       )}
@@ -682,6 +706,7 @@ function Contributions({
           const isSet = row.amount > 0 || row.keep > 0 || row.extra !== 0;
           const isHolder = row.id === holder?.id;
           const answer = parts?.[row.id]?.answer;
+          const sent = !isHolder && sends > 0 && hasSent(row);
           const pill = (
             <span
               className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
@@ -692,8 +717,8 @@ function Contributions({
             </span>
           );
           const figures = [
-            { label: 'Contributes', value: row.amount },
-            { label: 'Keeps for Groceries', value: row.keep },
+            { label: sent ? 'Contributed' : 'Contributes', value: row.amount },
+            { label: sent ? 'Kept for Groceries' : 'Keeps for Groceries', value: row.keep },
             // Until anyone contributes there is nothing to split.
             ...(money.contributed > 0 || money.extra !== 0
               ? [
@@ -703,7 +728,7 @@ function Contributions({
                         ? 'Gets from the Rest'
                         : isHolder
                           ? 'Bills and Other'
-                          : `Sends to ${holder?.name ?? 'Home'}`,
+                          : `${sent ? 'Sent' : 'Sends'} to ${to}`,
                     value: Math.abs(sends),
                   },
                 ]
@@ -718,9 +743,9 @@ function Contributions({
                     <span key={label} className="text-sm font-bold text-ui-900 tabular-nums">
                       <span className="sr-only">{label} </span>
                       {figure(value)}
-                      {index === 2 && (sends < 0 || isHolder) && (
+                      {index === 2 && (sends < 0 || isHolder || (sent && !allSent)) && (
                         <span className="block text-[11px] font-normal leading-none text-ui-500">
-                          {sends < 0 ? 'gets' : 'for bills'}
+                          {sends < 0 ? 'gets' : isHolder ? 'for bills' : 'sent'}
                         </span>
                       )}
                     </span>
@@ -745,7 +770,9 @@ function Contributions({
                 <span className="mt-1 block text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                   {row.name} sent {answer.total.toLocaleString()} on{' '}
                   {formatTripDate(answer.on, false)}
-                  {answer.total !== sends && ', with the month before settled'}
+                  {!saidSent(parts, row.id)
+                    ? ', before this was changed'
+                    : answer.total !== sends && ', with the month before settled'}
                 </span>
               )}
               {row.extra !== 0 && (
@@ -791,10 +818,10 @@ function Contributions({
                         title={row.paid ? 'Undo' : undefined}
                         disabled={busy}
                         onClick={() => onChange({ action: 'paid', id: row.id, paid: !row.paid })}
-                        className={`${pillButton} ${row.paid ? doneClass : 'bg-emerald-600 text-white'}`}
+                        className={`${pillButton} ${row.paid ? doneClass : sent ? confirmClass : waitingClass}`}
                       >
                         {row.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                        {row.paid ? 'Received' : 'Mark Received'}
+                        {row.paid ? 'Received' : sent ? 'Confirm Received' : 'Mark Received'}
                       </button>
                     ) : (
                       <span

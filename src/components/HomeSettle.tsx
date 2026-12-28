@@ -5,6 +5,7 @@ import { Check } from 'lucide-react';
 import type { HomeCollectionProps } from '@/components/HomeCollection';
 import { fieldClass } from '@/components/SignIn';
 import { shareOut } from '@/lib/home-money';
+import { saidSent } from '@/lib/home-part';
 import type { PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
 
@@ -45,6 +46,7 @@ export default function HomeSettle({
   formatMonth,
   onOpenMonth,
   canEdit,
+  parts: partStates,
   busy,
   onChange,
 }: HomeCollectionProps) {
@@ -329,6 +331,8 @@ export default function HomeSettle({
       {carry.moves.length > 0 && (
         <ul className="mt-2 divide-y divide-ui-100 border-y border-ui-100">
           {carry.moves.map(({ id, name, amount, done }) => {
+            // What they sent has this in it, or was that much less.
+            const isSent = !done && saidSent(partStates, id);
             const kept = round(amount + (carry.back[id] ?? 0));
             const text = amount > 0 ? `${name} sends ${holderName}` : `${holderName} pays ${name}`;
             return (
@@ -362,11 +366,19 @@ export default function HomeSettle({
                     className={`shrink-0 h-8 px-3 rounded-full font-semibold whitespace-nowrap flex items-center gap-1 transition active:scale-95 disabled:opacity-50 ${
                       done
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
-                        : 'bg-emerald-600 text-white'
+                        : isSent
+                          ? 'bg-amber-400 text-amber-950'
+                          : 'bg-emerald-600 text-white'
                     }`}
                   >
                     {done && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                    {done ? 'Done' : 'Mark Done'}
+                    {done
+                      ? 'Done'
+                      : isSent
+                        ? amount > 0
+                          ? 'Confirm Received'
+                          : 'Confirm Done'
+                        : 'Mark Done'}
                   </button>
                 ) : (
                   <span className="font-semibold">{done ? 'Done' : 'Not Done Yet'}</span>

@@ -215,7 +215,7 @@ export async function answerPart(
       holder.id,
       {
         title: `${me.name} sent ${money(mine.owed)}`,
-        body: `For ${monthName(month)}. When you have it, tap Mark Received.`,
+        body: `For ${monthName(month)}. When you have it, tap Confirm Received.`,
         url: `/?tab=home&view=budget&month=${month}`,
       },
       origin
