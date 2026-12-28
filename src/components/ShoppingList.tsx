@@ -29,7 +29,10 @@ interface ShoppingListProps {
   /** Whose list. Give the component a matching `key`, so switching starts afresh. */
   envKey: string;
   ui: {
+    /** Where a total is added. */
     name: string;
+    /** Whose To Buy it is, when it isn't their own. */
+    owner: string | null;
     activeText: string;
     btnPrimary: string;
     btnIcon: string;
@@ -682,7 +685,7 @@ export default function ShoppingList({
               disabled={busy || !(amount > 0)}
               className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3.5 rounded-lg text-xs font-semibold`}
             >
-              Add to {ui.name}&apos;s List
+              Add to {ui.name}
             </button>
           </div>
           {isHome && (
@@ -731,7 +734,7 @@ export default function ShoppingList({
           ? list.name
           : list.id === HOME_TO_BUY
             ? 'the Home list'
-            : `${list.name === MAIN.name ? 'Buy List' : list.name} (${ui.name})`
+            : `${list.name === MAIN.name ? 'Buy List' : list.name}${ui.owner ? ` (${ui.owner})` : ''}`
       }
       ui={ui}
       known={new Set(itemsOn(list.id).map((item) => item.text.toLowerCase()))}

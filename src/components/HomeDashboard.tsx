@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import HomeCollection, { PC_COLUMNS, type ChangePlan } from '@/components/HomeCollection';
+import { HOME_NAME } from '@/lib/budget-name';
 import { homeMoney } from '@/lib/home-money';
 import { budgetPacing } from '@/lib/pacing';
 import { DOTS, NAME_PILLS } from '@/lib/themes';
@@ -111,6 +112,8 @@ interface HomeDashboardProps {
   monthLabel: string;
   /** Lists this person can open. Tapping one of those people opens theirs. */
   lists: OpenList[];
+  /** What the home budget is called. */
+  homeName?: string | null;
   /** Goes up when the refresh button is tapped. */
   refreshCount: number;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
@@ -129,6 +132,7 @@ export default function HomeDashboard({
   monthKey,
   monthLabel,
   lists,
+  homeName,
   refreshCount,
   apiFetch,
   onOpen,
@@ -302,7 +306,7 @@ export default function HomeDashboard({
               {lists.some((list) => list.id === person.id) ? (
                 <button
                   type="button"
-                  aria-label={`Open ${person.name}'s list`}
+                  aria-label={`Open ${person.name}'s entries`}
                   onClick={() => onOpen(person.id)}
                   className="block w-full py-2.5 text-left"
                 >
@@ -359,7 +363,7 @@ export default function HomeDashboard({
             {canOpen ? (
               <button
                 type="button"
-                aria-label={`Open ${person.name}'s list`}
+                aria-label={`Open ${person.name}'s entries`}
                 onClick={() => onOpen(person.id)}
                 className={cardClass}
               >
@@ -445,6 +449,7 @@ export default function HomeDashboard({
           ) : (
             <HomeCollection
               key={monthKey}
+              homeName={homeName ?? HOME_NAME}
               people={people}
               separate={data.separate ?? []}
               estimate={data.estimate}

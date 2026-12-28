@@ -223,20 +223,20 @@ export async function requireList(
         if (!(await isMineLocked(req))) return null;
         return NextResponse.json({ error: 'PIN required.', code: 'mine_locked' }, { status: 403 });
       }
-      return NextResponse.json({ error: 'There is no such list.' }, { status: 404 });
+      return NextResponse.json({ error: 'That budget was not found.' }, { status: 404 });
     }
 
     if (hasValidApiKey(req)) return null;
     const person = await getPerson(req);
     if (!person || !canOpen(person, envKey, people)) {
       return NextResponse.json(
-        { error: 'That list is private.', code: 'not_your_list' },
+        { error: 'That budget is private.', code: 'not_your_list' },
         { status: 403 }
       );
     }
     if (write && !person.canRecord) {
       return NextResponse.json(
-        { error: 'You can look at this list but not change it.', code: 'read_only' },
+        { error: 'You can look at this budget but not change it.', code: 'read_only' },
         { status: 403 }
       );
     }

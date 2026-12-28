@@ -27,10 +27,10 @@ interface StarterCode {
 }
 
 const ROLE_INFO: Record<Role, { label: string; about: string }> = {
-  admin: { label: 'Admin', about: 'Runs Home and bills. Adds people, sets roles and resets PINs.' },
-  manager: { label: 'Manager', about: "Runs Home: collects money and sets everyone's budget." },
+  admin: { label: 'Admin', about: 'Runs the home budget and bills. Adds people, sets roles and resets PINs.' },
+  manager: { label: 'Manager', about: "Runs the home budget: collects money and sets everyone's budget." },
   member: { label: 'Member', about: 'Records spending. Their total shows in Budget, where the manager sets what they can spend.' },
-  separate: { label: 'Separate', about: 'Only their own list, kept out of Home.' },
+  separate: { label: 'Separate', about: 'Only their own entries, kept out of the home budget.' },
 };
 const BILLS_INFO: Record<BillsAccess, { label: string; about: string }> = {
   none: { label: 'Off', about: "Can't open the bills." },
@@ -173,7 +173,7 @@ function SetUp({
     <form onSubmit={submit} className="space-y-3">
       <ul className="text-xs text-ui-600 space-y-1.5 list-disc pl-4">
         <li>Adam, Amee and Kudey each sign in with their own 4-digit PIN, once per phone. You can add more people after.</li>
-        <li>Everyone&apos;s list is private unless they share it.</li>
+        <li>Everyone&apos;s entries are private unless they share them.</li>
         <li>This replaces the household passcode and Adam&apos;s PIN.</li>
         <li>Every phone will ask to sign in, so do this when Amee can be reached.</li>
       </ul>
@@ -320,7 +320,7 @@ export default function PeopleModal({
             {people && (
               <Switch
                 on={homeList}
-                label="Shared Home List"
+                label="Everyone’s Entries"
                 about={
                   homeList
                     ? 'On. Everyone in the home budget sees what the others record. Turning it off hides it.'

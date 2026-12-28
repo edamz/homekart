@@ -134,7 +134,7 @@ export default function AppSettings({
             label="Notifications"
             about={`Shortcut entries, budget alerts, ${
               seesBills ? 'bill reminders, ' : ''
-            }shared lists and a summary each month`}
+            }shared To Buy lists and a summary each month`}
             on={push.enabled}
             disabled={push.busy}
             error={push.error}
@@ -148,7 +148,7 @@ export default function AppSettings({
         {homePush?.supported && (
           <SwitchRow
             label="When Someone Buys Something"
-            about="When anyone else adds to the Home list, or buys what you added to To Buy"
+            about="When anyone else adds to the home budget, or buys what you added to To Buy"
             on={homePush.enabled}
             disabled={homePush.busy}
             error={homePush.error}
@@ -250,7 +250,7 @@ function ShortcutKey({
     return (
       <>
         <p className={noteClass}>
-          Copy it now, it won&apos;t be shown again. It only adds to your own list. A
+          Copy it now, it won&apos;t be shown again. It only adds to your own entries. A
           separate or short-term budget has its own link in its settings.
         </p>
         <code className="block select-all break-all rounded-lg bg-ui-100 p-2 text-[11px] text-ui-900">
@@ -264,7 +264,7 @@ function ShortcutKey({
       <p className={noteClass}>
         {asked
           ? 'The old key stops working in your Shortcuts.'
-          : 'Lets your iPhone Shortcuts add to your own list.'}
+          : 'Lets your iPhone Shortcuts add to your own entries.'}
       </p>
       <div className="flex gap-2">
         {asked ? (

@@ -6,6 +6,7 @@ import { postPeople } from '@/components/PeopleModal';
 import { fieldClass } from '@/components/SignIn';
 import TripForm from '@/components/TripForm';
 import type { Look } from '@/lib/budget-look';
+import { titleOf } from '@/lib/budget-name';
 import { DOTS, THEMES } from '@/lib/themes';
 import type { EnvKey, Me, OpenList } from '@/lib/people-types';
 import { formatTripDate, formatTripDates } from '@/lib/trip-types';
@@ -13,7 +14,7 @@ import type { Trips } from '@/lib/use-trips';
 
 /** A budget someone else shared says whose it is. */
 export function listLabel(list: OpenList): string {
-  return list.budget_of && !list.own ? `${list.name} (${list.budget_of})` : list.name;
+  return list.budget_of && !list.own ? `${list.name} (${list.budget_of})` : titleOf(list);
 }
 
 interface ListPickerProps {
@@ -51,10 +52,11 @@ const BUDGET_TYPES = [
   ['short', 'Short Term'],
 ] as const;
 
+const headingClass = 'px-1 pb-1 text-xs font-bold text-ui-600';
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 
-/** Choosing a list, and making separate budgets. */
+/** Choosing a budget, and making separate budgets. */
 export default function ListPicker({
   top,
   me,
@@ -84,21 +86,25 @@ export default function ListPicker({
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [removed, setRemoved] = useState<Array<{ id: string; name: string }>>([]);
+  const [amounts, setAmounts] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const loadRemoved = useCallback(async () => {
+  const loadMore = useCallback(async () => {
     try {
       const res = await apiFetch('/api/people', { cache: 'no-store' });
-      if (res.ok) setRemoved((await res.json()).removed_budgets ?? []);
+      if (!res.ok) return;
+      const data = await res.json();
+      setRemoved(data.removed_budgets ?? []);
+      setAmounts(data.budget_amounts ?? {});
     } catch {
-      // Only the "Bring Back" buttons need this.
+      // Only the "Bring Back" buttons and the monthly amounts need this.
     }
   }, [apiFetch]);
 
   useEffect(() => {
-    loadRemoved();
-  }, [loadRemoved]);
+    loadMore();
+  }, [loadMore]);
 
   const openForm = (next: 'new' | null) => {
     setForm(next);
@@ -116,7 +122,7 @@ export default function ListPicker({
     else {
       openForm(null);
       await onChanged(result.id);
-      if (!result.id) await loadRemoved();
+      if (!result.id) await loadMore();
     }
     setBusy(false);
   };
@@ -144,6 +150,48 @@ export default function ListPicker({
     </button>
   );
 
+  const separate = lists.filter((list) => list.budget_of);
+  const others = lists.filter((list) => !list.own && !list.budget_of);
+  const about = (list: OpenList) => {
+    if (list.budget_of) {
+      const amount = amounts[list.id];
+      return amount > 0 ? `${amount.toLocaleString('en-US')} a month` : 'Monthly budget';
+    }
+    if (!list.own) return 'Shared with you';
+    return me.role === 'separate' ? 'My own entries' : 'Our shared budget';
+  };
+  const rows = (group: OpenList[]) => (
+    <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100">
+      {group.map((list) => {
+        const isOpen = !openShort && list.id === envKey;
+        const label = listLabel(list);
+        return (
+          <li key={list.id} className="flex items-center">
+            <button
+              type="button"
+              aria-label={label}
+              aria-current={isOpen}
+              onClick={() => onOpen(list.id)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 text-left"
+            >
+              <span
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                  looks[list.id] ? THEMES[looks[list.id]].bar : DOTS[list.color]
+                }`}
+              />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-ui-900">{label}</span>
+                <span className="block truncate text-[11px] text-ui-500">{about(list)}</span>
+              </span>
+              {isOpen && <Check className="h-4 w-4 shrink-0 text-ui-500" />}
+            </button>
+            {settingsButton(list.id, label, isOpen)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/60 flex items-start justify-center px-3 pb-3 pc:justify-start"
@@ -155,49 +203,32 @@ export default function ListPicker({
     >
       <div
         role="dialog"
-        aria-label="Lists"
+        aria-label="Budgets"
         className="bg-ui-0 w-full max-w-md max-h-full rounded-2xl p-4 shadow-2xl space-y-3 overflow-y-auto"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ui-900">Open a List</h2>
+          <h2 className="text-base font-bold text-ui-900">Open a Budget</h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close lists"
+            aria-label="Close budgets"
             className="p-1 text-ui-400 hover:text-ui-600"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100">
-          {lists.map((list) => (
-            <li key={list.id}>
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  aria-current={!openShort && list.id === envKey}
-                  onClick={() => onOpen(list.id)}
-                  className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-3 text-left"
-                >
-                  <span className={`shrink-0 w-2.5 h-2.5 rounded-full ${
-                      looks[list.id] ? THEMES[looks[list.id]].bar : DOTS[list.color]
-                    }`}
-                  />
-                  <span className="truncate text-sm font-semibold text-ui-900">
-                    {listLabel(list)}
-                  </span>
-                  {!openShort && list.id === envKey && <Check className="shrink-0 w-4 h-4 text-ui-500" />}
-                </button>
-                {settingsButton(list.id, listLabel(list), !openShort && list.id === envKey)}
-              </div>
-            </li>
-          ))}
-        </ul>
+        {rows(lists.filter((list) => list.own && !list.budget_of))}
+        {separate.length > 0 && (
+          <section aria-label="Separate Budgets">
+            <h3 className={headingClass}>Separate</h3>
+            {rows(separate)}
+          </section>
+        )}
 
         {allTrips.length > 0 && (
           <section aria-label="Short-Term Budgets">
-            <h3 className="px-1 pb-1 text-xs font-bold text-ui-600">Short Term</h3>
+            <h3 className={headingClass}>Short Term</h3>
             <ul className="rounded-xl border border-ui-200 divide-y divide-ui-100 empty:hidden">
               {shownTrips.map((trip) => (
                 <li key={trip.id}>
@@ -240,6 +271,13 @@ export default function ListPicker({
                 {showEnded ? 'Hide Ended' : `Show Ended (${ended.length})`}
               </button>
             )}
+          </section>
+        )}
+
+        {others.length > 0 && (
+          <section aria-label="Other People">
+            <h3 className={headingClass}>Other People</h3>
+            {rows(others)}
           </section>
         )}
 
@@ -364,6 +402,9 @@ export default function ListPicker({
             </button>
           ))}
         {!form && errorText}
+        <p className="text-center text-xs text-ui-500">
+          Signed in as <strong className="font-semibold text-ui-700">{me.name}</strong>
+        </p>
       </div>
     </div>
   );

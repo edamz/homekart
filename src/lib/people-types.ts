@@ -39,6 +39,8 @@ export type AppTheme = (typeof APP_THEMES)[number];
 export interface OpenList {
   id: EnvKey;
   name: string;
+  /** What the app calls it, where that isn't its name, as with their own: Home. */
+  title?: string;
   color: PersonColor;
   /** Set for a separate budget, with the name of who made it. */
   budget_of?: string;
@@ -59,6 +61,8 @@ export interface Me extends OpenList {
   has_pin: boolean;
   /** Whether the shared Home list is on and open to them. */
   home_list: boolean;
+  /** What the home budget was named, or null while it is just Home. */
+  home_name: string | null;
   bills: BillsAccess;
 }
 

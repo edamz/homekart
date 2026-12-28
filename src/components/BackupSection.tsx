@@ -63,16 +63,16 @@ export default function BackupSection({
         setMessage(`Restored ${found}.${skipped}`);
         onRestored();
       } else if (json.in_file === 0 && !json.home_in_file && !json.trips_in_file) {
-        setMessage(`That file has no entries from ${name}'s list.`);
+        setMessage(`That file has no entries for ${name}.`);
       } else if (json.missing === 0 && others === 0) {
         setMessage(
-          `Nothing is missing from ${name}'s list${json.home_in_file ? ' or the home budget' : ''}.${skipped}`
+          `Nothing is missing for ${name}${json.home_in_file ? ' or the home budget' : ''}.${skipped}`
         );
       } else {
         setRestore({ csv, missing: json.missing, others });
         setMessage(
           others === 0
-            ? `${json.missing} of ${json.in_file} entries in this file are missing from ${name}'s list. Restoring adds them back and changes nothing else.${skipped}`
+            ? `${json.missing} of ${json.in_file} entries in this file are missing for ${name}. Restoring adds them back and changes nothing else.${skipped}`
             : `Missing from the app: ${found}. Restoring adds them back and changes nothing else.${skipped}`
         );
       }

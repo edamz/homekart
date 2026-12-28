@@ -12,7 +12,7 @@ import {
   personTag,
 } from '@/lib/access';
 import { billsAccess } from '@/lib/bills';
-import { readHomeListSince } from '@/lib/home-list';
+import { readHomeInfo, readHomeListSince } from '@/lib/home-list';
 import { saveToInbox, type Note } from '@/lib/inbox-store';
 import { canOpen, findBudget, listName, peopleOf, readPeople, type Person } from '@/lib/people';
 import { HOME_PUSH, HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
@@ -303,13 +303,16 @@ export async function canHearHome(person: Person | null): Promise<boolean> {
 async function notifyHome(
   by: EnvKey,
   origin: string,
-  makeMessage: (people: Person[]) => (PushMessage & Pick<Note, 'about' | 'kind' | 'added'>) | null,
+  makeMessage: (
+    people: Person[],
+    homeName: string
+  ) => (PushMessage & Pick<Note, 'about' | 'kind' | 'added'>) | null,
   allow: (person: Person, people: Person[], device: string) => boolean
 ): Promise<void> {
-  const [rows, since] = await Promise.all([readRows(HOME_PUSH), readHomeListSince()]);
+  const [rows, { since, name }] = await Promise.all([readRows(HOME_PUSH), readHomeInfo()]);
   if (!since) return;
   const people = await readPeople();
-  const made = makeMessage(people);
+  const made = makeMessage(people, name ?? 'Home');
   if (!made) return;
   const { title, body } = made;
   const url = '/?tab=home&view=list';
@@ -377,11 +380,11 @@ export async function notifyHomeEntries({
     await notifyHome(
       by,
       origin,
-      (people) => {
+      (people, homeName) => {
         const owner = people.find((person) => person.id === envKey);
         // Separate budgets stay private.
         if (!owner || !inHome(owner)) return null;
-        const where = by === envKey ? 'Home' : `${owner.name}'s list`;
+        const where = by === envKey ? homeName : `${owner.name}'s entries`;
         const who = listName(by, people);
         return {
           title: `${who} added to ${where}`,
@@ -390,7 +393,7 @@ export async function notifyHomeEntries({
           about: { home: true },
           added: {
             who,
-            where: by === envKey ? 'Home list' : where,
+            where,
             count: entries.length,
             total,
           },

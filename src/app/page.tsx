@@ -82,6 +82,7 @@ import { ListSettings, TripSettings } from '@/components/BudgetSettings';
 import SettingsModal from '@/components/SettingsModal';
 import TrashModal from '@/components/TrashModal';
 import PasteModal from '@/components/PasteModal';
+import { entriesName, HOME_NAME, titleOf } from '@/lib/budget-name';
 import UnlockDialog from '@/components/UnlockDialog';
 
 interface Entry {
@@ -105,7 +106,7 @@ const SERVICE_TABS: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
 const HOME_VIEW_NAMES: Record<HomeView, string> = {
   budget: 'Overview',
   bills: 'Bill Pay',
-  list: 'Everyone’s List',
+  list: 'Everyone’s Entries',
 };
 const HOME_LIST_SEEN_KEY = 'homekart_home_list_seen';
 type Access = 'checking' | 'error' | 'passcode' | 'pin' | 'signin' | 'choose_code' | 'ready';
@@ -123,7 +124,7 @@ const THEME_KEY = 'homekart_open_lists_theme';
 const HOME_TAB_ICONS: Record<string, LucideIcon> = {
   Budget: Wallet,
   'Bill Pay': ReceiptText,
-  Home: House,
+  Everyone: House,
 };
 
 function formatMonthLabel(monthKey: string) {
@@ -1552,7 +1553,7 @@ export default function HomeKartApp() {
         )
       );
       await fetchEntries();
-      setErrorBanner('Could not reorder entries. Please check the list.');
+      setErrorBanner('Could not reorder entries. Please check their order.');
     } finally {
       setIsReordering(false);
     }
@@ -1585,7 +1586,7 @@ export default function HomeKartApp() {
       fetchTrends(monthKey);
     } catch (err) {
       console.error('Delete failed', err);
-      setErrorBanner('Could not delete entry on server; restored to list.');
+      setErrorBanner('Could not delete entry on server, so it was put back.');
       changeEntries((prev) => {
         const next = [...prev];
         next.splice(Math.min(index, next.length), 0, entry);
@@ -1721,14 +1722,13 @@ export default function HomeKartApp() {
     ? (looks[envKey] ?? mainLook(me))
     : (savedLook ?? ownColor ?? currentList.color);
   const ui = {
-    name: currentList.name,
+    name: entriesName(currentList),
     ...THEMES[shownTrip ? looks[shownTrip.id] : listLook],
     // Whose list it is keeps their colour, whatever the app's theme.
     pill: THEMES[(shownTrip && looks[shownTrip.id]) ?? looks[envKey] ?? currentList.color].pill,
   };
-  const listLabel = me?.id === envKey ? 'My List' : `${ui.name}’s List`;
   /** What the header says is open. */
-  const openName = shownTrip?.name ?? currentList.name;
+  const openName = shownTrip?.name ?? titleOf(currentList);
   useEffect(() => {
     if (access !== 'ready' || !me) return;
     try {
@@ -1823,7 +1823,7 @@ export default function HomeKartApp() {
   const showHomeTab = homeViews.length > 0 || inSeparate;
   // Home closes by itself if the role changes while it is open.
   const onHome = showHomeTab && tab === 'home';
-  const homeTabName = showHomeTab ? (seesHome || inSeparate ? 'Budget' : onlyBills ? 'Bill Pay' : 'Home') : null;
+  const homeTabName = showHomeTab ? (seesHome || inSeparate ? 'Budget' : onlyBills ? 'Bill Pay' : 'Everyone') : null;
   /** Until the sign-in is checked, the tab this phone had last time keeps its place. */
   const homeTabShown = access === 'checking' && me === null ? savedHomeTab : homeTabName;
   const homeOpening = access === 'checking' && tab === 'home' && !showHomeTab;
@@ -1965,7 +1965,11 @@ export default function HomeKartApp() {
     <ShoppingList
       key={`${envKey}:${shopOpened}`}
       envKey={envKey}
-      ui={{ ...ui, ...SHOP_COLORS }}
+      ui={{
+        ...ui,
+        ...SHOP_COLORS,
+        owner: me?.id === envKey ? null : currentList.name,
+      }}
       suggestions={frequentStaples}
       canAdd={allowAdd}
       apiFetch={apiFetch}
@@ -2071,7 +2075,7 @@ export default function HomeKartApp() {
         {access === 'error' && (
           <>
             <p className="px-6 text-center">
-              No connection. You can still add to {ui.name}&apos;s list, and it will be sent
+              No connection. You can still add to {ui.name}, and it will be sent
               when you&apos;re back online.
             </p>
             <div className="flex gap-2">
@@ -2207,15 +2211,15 @@ export default function HomeKartApp() {
                     : handleSwitchEnv(nextList.id)
                 }
                 className={`inline-flex min-w-0 items-center gap-1 px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border transition ${ui.pill}`}
-                title={`Switch list (${lists.map((list) => list.name).join(' / ')})`}
+                title={`Switch Budget (${lists.map(titleOf).join(' / ')})`}
               >
-                <span className="max-w-[84px] truncate leading-tight">{openName}</span>
+                <span className="max-w-[132px] truncate leading-tight">{openName}</span>
                 {!me && envKey === 'mine' && isMineShared && <Users className="w-3 h-3" />}
                 <ChevronsUpDown className="w-3 h-3 shrink-0 opacity-70" />
               </button>
             ) : (
               <span
-                className={`max-w-[120px] truncate px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border ${ui.pill}`}
+                className={`max-w-[132px] truncate px-2.5 py-1.5 rounded-full text-xs leading-none font-bold border ${ui.pill}`}
               >
                 {openName}
               </span>
@@ -2388,7 +2392,7 @@ export default function HomeKartApp() {
               className="-ml-1 flex min-w-0 items-center gap-0.5 py-1.5 text-sm font-semibold text-slate-200 hover:text-white"
             >
               <ChevronLeft className="h-4 w-4 shrink-0" />
-              <span className="truncate">Back to {currentList.name}</span>
+              <span className="truncate">Back to {titleOf(currentList)}</span>
             </button>
             <span className="shrink-0 text-xs text-slate-300">Short-Term Budget</span>
           </div>
@@ -2466,8 +2470,8 @@ export default function HomeKartApp() {
           {homeListNotice && (
             <div className="mb-2 flex items-start gap-2 rounded-lg border border-ui-300 bg-ui-0 px-3 py-2 text-xs text-ui-700">
               <span className="flex-1">
-                Everyone in the home budget can now see new entries in each other&apos;s lists, under
-                Home. Older entries stay private.
+                Everyone in the home budget can now see each other&apos;s new entries, under{' '}
+                {homeTabName}. Older entries stay private.
               </span>
               <button
                 type="button"
@@ -2960,6 +2964,7 @@ entryGroups.map((group) => (
           monthKey={monthKey}
           monthLabel={formatMonthLabel(monthKey)}
           lists={lists}
+          homeName={me?.home_name}
           refreshCount={homeRefresh}
           canEdit={canAdd}
           formatMonth={formatMonthLabel}
@@ -2982,8 +2987,8 @@ entryGroups.map((group) => (
             <Choice
               label="Trends of"
               options={[
-                ['home', 'Home Budget'],
-                ['list', listLabel],
+                ['home', me?.home_name ?? HOME_NAME],
+                ['list', ui.name],
               ]}
               value={trendsHome ? 'home' : 'list'}
               onPick={(value) => setTrendsPick(value === 'home')}
@@ -3023,11 +3028,12 @@ entryGroups.map((group) => (
       {tab === 'export' && (
         <ReportTab
           home={reportsHome}
+          homeName={me?.home_name}
           onPickHome={setReportsHome}
           seesHome={seesHome}
           seesBills={seesBills}
-          listName={ui.name}
-          listLabel={listLabel}
+          listName={currentList.name}
+          listLabel={ui.name}
           envKey={envKey}
           monthKey={monthKey}
           currentMonth={getMaldivesMonthKey()}
@@ -3093,7 +3099,7 @@ entryGroups.map((group) => (
 
       {showSettingsModal && !me && (
         <SettingsModal
-          ui={ui}
+          ui={{ ...ui, name: currentList.name }}
           envKey={envKey}
           onOpenPeople={() => {
             setShowSettingsModal(false);

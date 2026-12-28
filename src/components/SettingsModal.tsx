@@ -235,7 +235,7 @@ export default function SettingsModal({
               <div className="pt-1">
                 <span className="block text-xs font-bold text-ui-700">Personal Sign-Ins</span>
                 <p className="text-[11px] text-ui-500 mb-1.5">
-                  Give each person their own PIN and private list, and choose what they can do.
+                  Give each person their own PIN and private entries, and choose what they can do.
                 </p>
                 <button
                   type="button"
@@ -295,8 +295,8 @@ export default function SettingsModal({
               <span className="block pr-3 text-[11px] leading-snug text-ui-500">
                 {push.supported
                   ? envKey === 'mine'
-                    ? 'Shortcut entries, budget alerts, shared lists and a summary each month'
-                    : 'When Adam adds to a shared list'
+                    ? 'Shortcut entries, budget alerts, shared To Buy lists and a summary each month'
+                    : 'When Adam adds to a shared To Buy list'
                   : 'On iPhone, add HomeKart to your Home Screen and open it from there to use this.'}
               </span>
             </div>

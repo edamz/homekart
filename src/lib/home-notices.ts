@@ -1,5 +1,6 @@
 import { inHome, monthAfter, settledWith } from '@/lib/home-rules';
 import { claimValue } from '@/lib/budget';
+import { readHomeInfo } from '@/lib/home-list';
 import { findHolder } from '@/lib/home-money';
 import { readMonthResult } from '@/lib/home-month';
 import { readPlan } from '@/lib/home-plan';
@@ -65,7 +66,7 @@ export async function sendHomeSummary(
   await tell(
     people.filter((person) => person.active && canSeeHome(person.role)).map((person) => person.id),
     {
-      title: `Home, ${monthName(month)}: ${money(spent)} spent${
+      title: `${(await readHomeInfo()).name ?? 'Home'}, ${monthName(month)}: ${money(spent)} spent${
         result.estimate > 0 ? ` of ${money(result.estimate)}` : ''
       }`,
       body: lines.length > 0 ? `${lines.join('. ')}.` : 'Tap to see it.',

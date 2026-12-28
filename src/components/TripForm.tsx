@@ -294,7 +294,7 @@ export default function TripForm({
       <div>
         <span className={labelClass}>Share With</span>
         <p className="mb-1.5 text-[11px] text-ui-500">
-          They can see and add to this budget only. They find it by tapping their name at the top.
+          They can see and add to this budget only. They find it by tapping the budget name at the top.
         </p>
         <SharePills
           people={people.filter((person) => person.allowed && person.id !== myId)}

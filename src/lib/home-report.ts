@@ -1,4 +1,5 @@
 import { isToPay } from '@/lib/bill-dates';
+import { HOME_NAME } from '@/lib/budget-name';
 import { homeMoney, settle } from '@/lib/home-money';
 import type { Bill, HomeData, HomePerson, SettleMove, YearData } from '@/lib/people-types';
 import {
@@ -15,7 +16,6 @@ import {
 
 type MonthName = (monthKey: string) => string;
 
-const HOME_BUDGET = 'Home Budget';
 /** "2027-01-05" as "5 Jan". */
 const shortDay = (dateKey: string) =>
   new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
@@ -219,7 +219,7 @@ export function homeReport({
   const estimate = data.estimate ?? sum(data.shares.map((share) => share.amount));
   const spent = round((bought.total ?? 0) + data.bills.paid);
   return {
-    title: HOME_BUDGET,
+    title: HOME_NAME,
     period,
     spent,
     spentNote: estimate > 0 ? `of ${figure(estimate)}` : undefined,
@@ -255,7 +255,7 @@ export function homeYearReport(
   const billsTotal = sum(months.map((month) => month.bills));
   const active = people.filter((person) => person.contributed > 0 || person.groceries > 0);
   return {
-    title: HOME_BUDGET,
+    title: HOME_NAME,
     period: year,
     spent,
     spentNote: estimate > 0 ? `of ${figure(estimate)}` : undefined,

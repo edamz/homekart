@@ -22,6 +22,7 @@ import {
 import SharePills from '@/components/SharePills';
 import ThemeRow from '@/components/ThemeRow';
 import { CurrencyFields, splitFor, SPLITS, SplitPicker } from '@/components/TripForm';
+import { titleOf } from '@/lib/budget-name';
 import { mainLook, type Look } from '@/lib/budget-look';
 import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
 import { THEMES } from '@/lib/themes';
@@ -112,9 +113,15 @@ export function ListSettings({
   const { account, failed, reload } = useAccount(me.id, apiFetch);
   const isSeparate = list.budget_of !== undefined;
   const isMine = list.own;
+  const namesHome = list.id === me.id && canSeeHome(me.role) && me.can_record;
   /** Looking only stops at their own list, as when it is saved. */
   const canSave = me.can_record || list.id === me.id;
   const sharedWith = account?.sharedWith[list.id] ?? [];
+  const hasPeople =
+    isSeparate ||
+    sharedWith.length > 0 ||
+    me.home_list ||
+    (!canSeeHome(me.role) && me.role !== 'separate');
   const change = async (body: Record<string, unknown>) => {
     const result = await postPeople(apiFetch, { action: 'update_budget', id: list.id, ...body });
     if (!result.error) await onChanged();
@@ -122,9 +129,9 @@ export function ListSettings({
   };
 
   return (
-    <SettingsWindow title={`${list.name} Settings`} onClose={onClose}>
+    <SettingsWindow title={`${titleOf(list)} Settings`} onClose={onClose}>
       {failed && <SettingError text="Could not load everything. Check your connection." />}
-      {((isSeparate && isMine) || budget !== null) && canSave && (
+      {((isSeparate && isMine) || namesHome || budget !== null) && canSave && (
         <SettingsGroup title="Budget">
           {isSeparate && isMine && (
             <FieldRow
@@ -134,6 +141,21 @@ export function ListSettings({
               maxLength={20}
               required
               onSave={(name) => change({ name })}
+            />
+          )}
+          {namesHome && (
+            <FieldRow
+              label="Name"
+              shown={me.home_name ?? 'Home'}
+              value={me.home_name ?? ''}
+              maxLength={20}
+              placeholder="Home"
+              note="Everyone in the home budget sees this name. Leave it blank to go back to Home."
+              onSave={async (name) => {
+                const result = await postPeople(apiFetch, { action: 'home_name', name });
+                if (!result.error) await onChanged();
+                return result.error ?? null;
+              }}
             />
           )}
           {budget !== null && canSave && (
@@ -170,36 +192,38 @@ export function ListSettings({
         )}
       </SettingsGroup>
 
-      {isMine && account && account.others.length > 0 && (
+      {isMine && account && account.others.length > 0 && hasPeople && (
         <SettingsGroup title="People">
-          <SettingRow
-            label={isSeparate ? 'Share With' : 'Share My Whole List With'}
-            value={namesOf(account.others, sharedWith)}
-          >
-            <Share
-              note={
-                isSeparate
-                  ? 'They can see and change everything in this budget only, not your list.'
-                  : 'They can see and change all your entries, To Buy and past months. To share one budget only, open that budget and its settings.'
-              }
-              people={account.others}
-              sharedWith={sharedWith}
-              onShare={async (id, on) => {
-                const result = await postPeople(apiFetch, {
-                  action: 'share',
-                  list: list.id,
-                  id,
-                  on,
-                });
-                if (!result.error) await reload();
-                return result.error ?? null;
-              }}
-            />
-          </SettingRow>
+          {/* Only budgets are shared now. Entries shared before can still be stopped. */}
+          {(isSeparate || sharedWith.length > 0) && (
+            <SettingRow
+              label={isSeparate ? 'Share With' : 'Share All My Entries With'}
+              value={namesOf(account.others, sharedWith)}
+            >
+              <Share
+                note={
+                  isSeparate
+                    ? 'They can see and change everything in this budget only, not your other entries.'
+                    : 'They can see and change all your entries, To Buy and past months. Tap a name to stop sharing.'
+                }
+                people={account.others}
+                sharedWith={sharedWith}
+                onShare={async (id, on) => {
+                  const result = await postPeople(apiFetch, {
+                    action: 'share',
+                    list: list.id,
+                    id,
+                    on,
+                  });
+                  if (!result.error) await reload();
+                  return result.error ?? null;
+                }}
+              />
+            </SettingRow>
+          )}
           {!isSeparate && me.home_list && (
             <p className={`px-3 py-2.5 ${noteClass}`}>
-              Everyone in the home budget can see new entries in your list. Separate budgets stay
-              private.
+              Everyone in the home budget can see your new entries. Separate budgets stay private.
             </p>
           )}
           {!isSeparate && !me.home_list && !canSeeHome(me.role) && me.role !== 'separate' && (
@@ -245,7 +269,7 @@ export function ListSettings({
         <SettingsGroup title="Notifications">
           <SwitchRow
             label="Notifications"
-            about={`When something happens in ${list.name}`}
+            about={`When something happens in ${titleOf(list)}`}
             on={push.enabled}
             disabled={push.busy}
             error={push.error}
@@ -273,7 +297,7 @@ export function ListSettings({
           <DangerRow
             label="Remove Budget"
             confirm={`Remove ${list.name}`}
-            note="Its entries are kept. To bring it back, tap your name at the top."
+            note="Its entries are kept. To bring it back, tap the budget name at the top."
             onConfirm={async () => {
               const problem = await change({ removed: true });
               if (!problem) onClose();
@@ -376,7 +400,7 @@ export function TripSettings({
             {others.length > 0 && (
               <SettingRow label="Share With" value={namesOf(others, trip.members)}>
                 <Share
-                  note="They can see and add to this budget only, not your list. They find it by tapping their name at the top."
+                  note="They can see and add to this budget only, not your other entries. They find it by tapping the budget name at the top."
                   people={others}
                   sharedWith={trip.members}
                   onShare={(id, on) => {

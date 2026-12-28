@@ -35,7 +35,7 @@ export interface ReportSection {
 
 /** A report to look at, save as a picture, copy or open in a spreadsheet. */
 export interface Report {
-  /** Whose it is, such as Home Budget. */
+  /** Whose it is, such as Home. */
   title: string;
   /** The month or year it is for. */
   period: string;
