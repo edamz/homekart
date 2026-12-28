@@ -64,7 +64,7 @@ async function saveEntry(
     await notifyEnv(
       envKey,
       {
-        title: `Added to ${name}'s list`,
+        title: `Added to ${name}'s entries`,
         body: `${parsed.items} — ${parsed.amount.toLocaleString('en-US')}`,
       },
       origin

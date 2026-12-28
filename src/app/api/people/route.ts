@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { readBudget } from '@/lib/home-plan';
 import { saveToInbox } from '@/lib/inbox-store';
 import {
   claimAttempt,
@@ -15,7 +16,7 @@ import {
   safeEqual,
 } from '@/lib/access';
 import { findOwnBudget } from '@/lib/budget-link';
-import { readHomeListSince, setHomeList } from '@/lib/home-list';
+import { readHomeListSince, setHomeList, setHomeName } from '@/lib/home-list';
 import {
   canOpen,
   codeProblem,
@@ -28,8 +29,8 @@ import {
   updatePerson,
   type Person,
 } from '@/lib/people';
-import { APP_THEMES, BILLS_ACCESS, COLORS, ROLES, type BillsAccess, type Role } from '@/lib/people-types';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { APP_THEMES, BILLS_ACCESS, canSeeHome, COLORS, ROLES, type BillsAccess, type Role } from '@/lib/people-types';
+import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
 import { isId, readTrip } from '@/lib/trips';
 
 export const dynamic = 'force-dynamic';
@@ -133,7 +134,7 @@ async function changeBudget(
   people: Person[],
   body: Record<string, unknown>
 ): Promise<NextResponse> {
-  if (!me.canRecord) return fail('You can look at lists but not change them.', 403);
+  if (!me.canRecord) return fail('You can look but not change anything.', 403);
   const budgets = me.budgets ?? [];
   const taken = (name: string, except?: unknown) =>
     budgets.some(
@@ -204,12 +205,22 @@ async function changeSelf(
   people: Person[],
   body: Record<string, unknown>
 ): Promise<NextResponse | null> {
+  if (body.action === 'home_name') {
+    if (!canSeeHome(me.role) || !me.canRecord) {
+      return fail('Only the admin or manager can name the home budget.', 403);
+    }
+    const typed = String(body.name ?? '').trim();
+    const name = cleanName(typed);
+    if (typed && !name) return fail('Enter a name using letters and numbers.');
+    await setHomeName(name && name.toLowerCase() !== 'home' ? name : null);
+    return NextResponse.json({ ok: true });
+  }
   if (body.action === 'share') {
     const other = people.find((person) => person.id === body.id && person.id !== me.id);
     if (!other) return fail('That person was not found.', 404);
     const list = body.list ?? me.id;
     if (list !== me.id && !me.budgets?.some((budget) => budget.id === list)) {
-      return fail('Only the person who made a list can share it.', 403);
+      return fail('Only the person who made a budget can share it.', 403);
     }
     const toggle = (shared: string[]) => [
       ...shared.filter((id) => id !== other.id),
@@ -230,7 +241,7 @@ async function changeSelf(
     if (body.on === true && !before.includes(other.id)) {
       await saveToInbox([other.id], {
         kind: 'shared',
-        title: `${me.name} shared ${budget?.name ?? 'their list'} with you`,
+        title: `${me.name} shared ${budget?.name ?? 'their entries'} with you`,
         body: 'Tap to open it',
         url: `/?list=${list}`,
         about: { list: String(list) },
@@ -356,8 +367,16 @@ export async function GET(req: NextRequest) {
     const me = await getPerson(req);
     if (!me) return fail('Sign in first.', 401);
     const isAdmin = me.role === 'admin';
+    const month = getMaldivesMonthKey();
+    const amounts = await Promise.all(
+      people
+        .flatMap((person) => person.budgets ?? [])
+        .filter((budget) => canOpen(me, budget.id, people))
+        .map(async ({ id }) => [id, (await readBudget(id, month, month, people)).amount])
+    );
     return NextResponse.json({
       on: true,
+      budget_amounts: Object.fromEntries(amounts),
       shared_with: {
         [me.id]: me.sharedWith,
         ...Object.fromEntries(

@@ -42,6 +42,8 @@ interface DraftProps {
 }
 
 export interface HomeCollectionProps {
+  /** What the home budget is called. */
+  homeName: string;
   /** Each person in the home budget. A person's own share has their id. */
   people: Array<{ id: EnvKey; name: string; color: PersonColor; active: boolean }>;
   /** Names of the people in the app who are kept out of the home budget. */
@@ -242,6 +244,7 @@ const toText = (amount: number | null) => (amount ? String(amount) : '');
 
 /** The month's budget with what is spent and left of it. */
 function Budget({
+  homeName,
   estimate,
   money,
   spent,
@@ -333,7 +336,7 @@ function Budget({
         save();
       }}
     >
-      <AmountField label="Home Budget" value={value} onChange={setValue} autoFocus={editing} />
+      <AmountField label="Monthly Budget" value={value} onChange={setValue} autoFocus={editing} />
       <div className="flex gap-2">
         <button type="submit" disabled={busy || (isEmpty && !value)} className={saveButton}>
           Save Amount
@@ -356,7 +359,7 @@ function Budget({
       tone?: string;
       note: React.ReactNode;
     }> = [
-      { label: 'Home Budget', value: total, note: !isOpen && changeButton },
+      { label: homeName, value: total, note: !isOpen && changeButton },
       { label: 'Spent', value: spent, note: `${Math.round((spent / total) * 100)}% of the budget` },
       {
         label: left < 0 ? 'Over' : 'Left',
@@ -387,7 +390,7 @@ function Budget({
       },
     ];
     return (
-      <section aria-label="Home Budget" className={`p-4 ${cardClass}`}>
+      <section aria-label={homeName} className={`p-4 ${cardClass}`}>
         <dl className="grid grid-cols-3 gap-x-4 gap-y-3 xl:grid-cols-6 tabular-nums">
           {figures.map(({ label, value: amount, dot, tone, note }) => (
             <div key={label} className="min-w-0">
@@ -410,11 +413,9 @@ function Budget({
   }
 
   return (
-    <section aria-label="Home Budget" className={`p-4 ${cardClass}`}>
+    <section aria-label={homeName} className={`p-4 ${cardClass}`}>
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-bold text-ui-700">
-          {isEmpty ? `Set Up ${month}` : 'Home Budget'}
-        </h2>
+        <h2 className="text-sm font-bold text-ui-700">{isEmpty ? `Set Up ${month}` : homeName}</h2>
         {!isEmpty && (
           <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
             {total.toLocaleString()}

@@ -63,7 +63,7 @@ export default function HomeList({ monthKey, refreshCount, apiFetch }: HomeListP
         setData(json);
         setError(null);
       } catch {
-        if (!signal.aborted) setError('Could not load the Home list. Check your connection.');
+        if (!signal.aborted) setError('Could not load everyone’s entries. Check your connection.');
       }
     },
     [apiFetch, monthKey]
@@ -103,7 +103,7 @@ export default function HomeList({ monthKey, refreshCount, apiFetch }: HomeListP
     }`;
 
   return (
-    <section aria-label="Home list" className="space-y-3">
+    <section aria-label="Everyone’s Entries" className="space-y-3">
       {error && (
         <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
           {error}

@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     if (!me || !inHome(me) || !since) {
       // This code makes the app check again what the person may open.
       return NextResponse.json(
-        { error: 'The Home list is not open to you.', code: 'not_your_list' },
+        { error: 'Everyone’s entries are not open to you.', code: 'not_your_list' },
         { status: 403 }
       );
     }
@@ -52,15 +52,13 @@ export async function GET(req: NextRequest) {
 
     const entries = rows
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-      .map(
-        (row): HomeListItem => ({
-          id: row.id,
-          person: row.env_key,
-          items: row.items,
-          amount: Number(row.amount || 0),
-          date: row.entry_date ?? getMaldivesDateKey(new Date(row.created_at)),
-        })
-      );
+      .map((row): HomeListItem => ({
+        id: row.id,
+        person: row.env_key,
+        items: row.items,
+        amount: Number(row.amount || 0),
+        date: row.entry_date ?? getMaldivesDateKey(new Date(row.created_at)),
+      }));
     const paid = bills.flatMap((bill): HomeListItem[] =>
       bill.paid
         ? [
@@ -84,6 +82,6 @@ export async function GET(req: NextRequest) {
     });
   } catch (err) {
     console.error('Loading the Home list failed', err);
-    return NextResponse.json({ error: 'Could not load the Home list.' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not load everyone’s entries.' }, { status: 500 });
   }
 }

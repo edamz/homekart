@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
 
   try {
     if (forHome && !(await canHearHome(await getPerson(req)))) {
-      return NextResponse.json({ error: 'The Home list is not open to you.' }, { status: 403 });
+      return NextResponse.json({ error: 'Everyone’s entries are not open to you.' }, { status: 403 });
     }
     if (body.confirm === true) {
       // Goes through the real push service, so "on" means it actually works.
@@ -49,10 +49,10 @@ export async function POST(req: NextRequest) {
         {
           title: 'HomeKart notifications are on',
           body: forHome
-            ? "You'll hear when someone else adds to the Home list."
+            ? "You'll hear when someone else adds to the home budget."
             : envKey === 'spouse' && (await getPeople(req)).length === 0
-              ? "You'll hear when Adam adds to a shared list."
-              : "You'll hear about Shortcut entries, shared lists, your budget and each month's total.",
+              ? "You'll hear when Adam adds to a shared To Buy list."
+              : "You'll hear about Shortcut entries, shared To Buy lists, your budget and each month's total.",
         },
         req.nextUrl.origin
       );

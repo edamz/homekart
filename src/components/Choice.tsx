@@ -26,7 +26,7 @@ export default function Choice<T extends string>({
           type="button"
           aria-pressed={key === value}
           onClick={() => onPick(key)}
-          className={`truncate rounded-lg px-2 py-1.5 text-xs font-semibold ${
+          className={`truncate rounded-lg px-1 min-[360px]:px-2 py-1.5 text-[11px] min-[360px]:text-xs font-semibold ${
             key === value ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
           }`}
         >

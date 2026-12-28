@@ -5,6 +5,7 @@ import { Copy, Download, MoreHorizontal, Share, Sheet } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import Choice from '@/components/Choice';
 import ReportCard from '@/components/ReportCard';
+import { HOME_NAME } from '@/lib/budget-name';
 import { listReport, listYearReport, type ReportEntry } from '@/lib/list-report';
 import { reportAsCsv, reportAsText, type ReportOptions } from '@/lib/report';
 import ColorCircles from '@/components/ColorCircles';
@@ -16,8 +17,8 @@ import { useTouch } from '@/lib/use-wide';
 const OPTIONS_KEY = 'homekart_report_options';
 const DEFAULT_OPTIONS: ReportOptions = { dates: true, numbers: false, bills: true };
 
-const plainButton =
-  'shrink-0 h-11 px-1.5 min-[380px]:px-2.5 rounded-xl border border-ui-300 bg-ui-0 text-[11px] min-[380px]:text-xs font-semibold text-ui-700 whitespace-nowrap hover:bg-ui-50 disabled:opacity-40 flex items-center justify-center gap-1';
+const optionRow =
+  'w-full min-h-11 flex items-center justify-between gap-3 text-xs font-semibold text-ui-700 disabled:opacity-40';
 
 /** The home budget or one list, for a month or a year, to look at and share. */
 export default function ReportTab({
@@ -26,6 +27,7 @@ export default function ReportTab({
   onPickHome,
   seesHome,
   seesBills,
+  homeName,
   listName,
   listLabel,
   envKey,
@@ -50,6 +52,8 @@ export default function ReportTab({
   onPickHome: (home: boolean) => void;
   seesHome: boolean;
   seesBills: boolean;
+  /** What the home budget was named, if anything. */
+  homeName?: string | null;
   listName: string;
   /** What the open list is called in the switch. */
   listLabel: string;
@@ -170,14 +174,18 @@ export default function ReportTab({
     currentMonth,
   ]);
 
-  const plain = showsHome ? homeBudget.report : ownReport;
+  const homeReport = homeBudget.report && {
+    ...homeBudget.report,
+    title: homeName ?? homeBudget.report.title,
+  };
+  const plain = showsHome ? homeReport : ownReport;
   const report = plain && practice ? { ...plain, title: `${plain.title} · Practice` } : plain;
   const failed = showsHome ? homeBudget.failed : needsYear && yearFailed;
   const canShare =
     report !== null &&
     report.sections.length > 0 &&
     (showsHome || report.spent !== 0 || entries.length > 0);
-  const fileName = `HomeKart-${showsHome ? 'Home' : listName}-${period === 'year' ? year : monthKey}`;
+  const fileName = `HomeKart-${showsHome ? (homeName ?? HOME_NAME) : listName}-${period === 'year' ? year : monthKey}`;
 
   const copy = async () => {
     if (!report) return;
@@ -242,67 +250,32 @@ export default function ReportTab({
   return (
     <main className="flex-1 px-2.5 sm:px-3 pt-3 pc:grid pc:grid-cols-[22rem_minmax(0,1fr)] pc:items-start pc:gap-6">
       <div className="space-y-2 mb-3">
-        {seesHome && (
+        <div className={seesHome ? 'grid grid-cols-[minmax(0,9fr)_minmax(0,5fr)] gap-1.5' : ''}>
+          {seesHome && (
+            <Choice
+              label="Report on"
+              options={[
+                ['home', homeName ?? HOME_NAME],
+                ['list', listLabel],
+              ]}
+              value={showsHome ? 'home' : 'list'}
+              onPick={(value) => onPickHome(value === 'home')}
+            />
+          )}
           <Choice
-            label="Report on"
+            label="Period"
             options={[
-              ['home', 'Home Budget'],
-              ['list', listLabel],
+              ['month', 'Month'],
+              ['year', 'Year'],
             ]}
-            value={showsHome ? 'home' : 'list'}
-            onPick={(value) => onPickHome(value === 'home')}
+            value={period}
+            onPick={setPeriod}
           />
-        )}
-        <Choice
-          label="Period"
-          options={[
-            ['month', 'Month'],
-            ['year', 'Year'],
-          ]}
-          value={period}
-          onPick={setPeriod}
-        />
+        </div>
         {!practice && (
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => sendImage(!onPhone)}
-              disabled={busy || !canShare}
-              className={`flex-1 min-w-0 h-11 px-1.5 rounded-xl ${ui.btnPrimary} disabled:opacity-50 text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5`}
-            >
-              <ImageIcon className="shrink-0 w-3.5 h-3.5 max-[379px]:hidden" />
-              {onPhone ? 'Share Image' : 'Save Image'}
-            </button>
-            <button type="button" onClick={copy} disabled={!canShare} className={plainButton}>
-              <Copy className="shrink-0 w-3 h-3 max-[379px]:hidden pc:hidden" />
-              {copied ? 'Copied' : 'Copy Text'}
-            </button>
-            <button
-              type="button"
-              onClick={sendSheet}
-              disabled={busy || !canShare}
-              className={plainButton}
-            >
-              <Sheet className="shrink-0 w-3 h-3 max-[379px]:hidden pc:hidden" />
-              Spreadsheet
-            </button>
-            <button
-              type="button"
-              aria-label="Report Options"
-              aria-expanded={showOptions}
-              onClick={() => setShowOptions((shown) => !shown)}
-              className={`${plainButton} ${showOptions ? '!bg-ui-200' : ''}`}
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-        {showOptions && (
-          <section
-            aria-label="Report Options"
-            className="rounded-xl border border-ui-200 bg-ui-0 px-3 py-2 shadow-sm"
-          >
+          <div className="flex items-center gap-1.5">
             <ColorCircles
+              compact
               label="Style"
               options={(Object.keys(REPORT_THEMES) as ReportThemeKey[]).map((key) => ({
                 key,
@@ -312,12 +285,53 @@ export default function ReportTab({
               value={themeKey}
               onChange={onSelectTheme}
             />
+            <button
+              type="button"
+              aria-label="Report Options"
+              aria-expanded={showOptions}
+              onClick={() => setShowOptions((shown) => !shown)}
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ui-300 text-ui-700 hover:bg-ui-100 ${
+                showOptions ? 'bg-ui-200' : 'bg-ui-0'
+              }`}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+            {/* On the right, where a thumb reaches. */}
+            <button
+              type="button"
+              onClick={() => sendImage(!onPhone)}
+              disabled={busy || !canShare}
+              className={`h-11 shrink-0 px-3 rounded-xl ${ui.btnPrimary} disabled:opacity-50 text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5`}
+            >
+              <ImageIcon className="shrink-0 w-3.5 h-3.5 max-[359px]:hidden" />
+              {onPhone ? 'Share Image' : 'Save Image'}
+            </button>
+          </div>
+        )}
+        {showOptions && (
+          <section
+            aria-label="Report Options"
+            className="divide-y divide-ui-100 rounded-xl border border-ui-200 bg-ui-0 px-3 shadow-sm"
+          >
+            <button type="button" onClick={copy} disabled={!canShare} className={optionRow}>
+              {copied ? 'Copied' : 'Copy Text'}
+              <Copy className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={sendSheet}
+              disabled={busy || !canShare}
+              className={optionRow}
+            >
+              Spreadsheet
+              <Sheet className="w-4 h-4" />
+            </button>
             {onPhone && /Android/.test(navigator.userAgent) && (
               <button
                 type="button"
                 onClick={() => sendImage(true)}
                 disabled={busy || !canShare}
-                className="w-full min-h-10 flex items-center justify-between gap-3 text-xs font-semibold text-ui-700 disabled:opacity-40"
+                className={optionRow}
               >
                 Save Image to Phone
                 <Download className="w-4 h-4" />
@@ -330,7 +344,7 @@ export default function ReportTab({
                 role="switch"
                 aria-checked={options[key]}
                 onClick={() => setOption(key)}
-                className="w-full min-h-10 flex items-center justify-between gap-3 text-xs font-semibold text-ui-700"
+                className={optionRow}
               >
                 {name}
                 <span

@@ -20,8 +20,9 @@ import {
   safeEqual,
 } from '@/lib/access';
 import { billsAccess } from '@/lib/bills';
-import { readHomeListSince } from '@/lib/home-list';
+import { readHomeInfo } from '@/lib/home-list';
 import { canOpen, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
+import { ownTitle } from '@/lib/budget-name';
 import { HOME_PUSH, type OpenList } from '@/lib/people-types';
 import { removeSubscription } from '@/lib/push';
 
@@ -33,10 +34,16 @@ const MIN_RECOVERY_LENGTH = 16;
 async function describeSession(req: NextRequest, people: Person[]): Promise<NextResponse> {
   const person = await getPerson(req);
   if (!person) return NextResponse.json({ signin_required: true });
-  const homeListSince = await readHomeListSince();
+  const home = await readHomeInfo();
   const lists: OpenList[] = people
     .flatMap((owner) => [
-      { id: owner.id, name: owner.name, color: owner.color, own: owner.id === person.id },
+      {
+        id: owner.id,
+        name: owner.name,
+        title: owner.id === person.id ? ownTitle(person.role, home.name) : `${owner.name}’s Entries`,
+        color: owner.color,
+        own: owner.id === person.id,
+      },
       ...(owner.budgets ?? []).map(({ id, name, color }) => ({
         id,
         name,
@@ -59,7 +66,8 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
       can_create_budgets: person.betaBudgets === true && person.canRecord,
       bills: billsAccess(person),
       has_pin: person.hasPin === true,
-      home_list: inHome(person) && homeListSince !== null,
+      home_list: inHome(person) && home.since !== null,
+      home_name: inHome(person) ? home.name : null,
     },
     must_change: person.mustChange === true,
     lists,

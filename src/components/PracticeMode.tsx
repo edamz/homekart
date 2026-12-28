@@ -25,6 +25,7 @@ import MyPartCard from '@/components/MyPartCard';
 import PracticeEntries from '@/components/PracticeEntries';
 import ReportTab from '@/components/ReportTab';
 import ShoppingList from '@/components/ShoppingList';
+import { HOME_NAME } from '@/lib/budget-name';
 import { isWaiting } from '@/lib/home-part';
 import type { HomeMember } from '@/lib/home-rules';
 import {
@@ -245,13 +246,13 @@ export default function PracticeMode({
   };
   const monthAt = PRACTICE_MONTHS.indexOf(month);
   const name = (key: string) => formatMonth(key).split(' ')[0];
-  const ui = { name: as.name, ...THEMES[as.color] };
+  const ui = { name: 'My Entries', owner: null, ...THEMES[as.color] };
   const budget = practice.budget(month, as.id);
   const entries = practice.entries(month, as.id);
   const part = practice.part(month, as.id);
   const partKey = `${as.id}:${part?.at}`;
   const showsPart = part !== null && isWaiting(part) && !justSent && !putOff.includes(partKey);
-  const listLabel = as.id === myId ? 'My List' : `${as.name}’s List`;
+  const listLabel = as.id === myId ? 'My Entries' : `${as.name}’s Entries`;
   const payers = practicePayers(people).map((person) => person.name);
   const waiting = people.filter((person) => {
     const theirs = practice.part(month, person.id);
@@ -262,7 +263,7 @@ export default function PracticeMode({
     { id: 'entries', label: 'Entries', Icon: List },
     seesHome
       ? { id: 'budget', label: 'Budget', Icon: Wallet }
-      : { id: 'budget', label: 'Home', Icon: House },
+      : { id: 'budget', label: 'Everyone', Icon: House },
     { id: 'shop', label: 'To Buy', Icon: ShoppingBasket },
     { id: 'trends', label: 'Trends', Icon: TrendingUp },
     { id: 'report', label: 'Report', Icon: FileSpreadsheet },
@@ -435,7 +436,7 @@ export default function PracticeMode({
                   <Choice
                     label="Trends of"
                     options={[
-                      ['home', 'Home Budget'],
+                      ['home', HOME_NAME],
                       ['list', listLabel],
                     ]}
                     value={ofHome ? 'home' : 'list'}
