@@ -38,7 +38,6 @@ export default function AppSettings({
   imageTheme,
   onImageTheme,
   push,
-  homePush,
   themeTwin,
   hidesEmptyBin,
   onToggleBin,
@@ -58,8 +57,6 @@ export default function AppSettings({
   imageTheme: ReportThemeKey;
   onImageTheme: (key: ReportThemeKey) => void;
   push: PushSetting;
-  /** For the shared Home list. Null while that is off. */
-  homePush: PushSetting | null;
   /** The budget with the same colours as the app. */
   themeTwin?: string;
   hidesEmptyBin: boolean;
@@ -144,16 +141,6 @@ export default function AppSettings({
           <p className={`px-3 py-2.5 ${noteClass}`}>
             On iPhone, add HomeKart to your Home Screen and open it from there to use this.
           </p>
-        )}
-        {homePush?.supported && (
-          <SwitchRow
-            label="When Someone Buys Something"
-            about="When anyone else adds to the home budget, or buys what you added to To Buy"
-            on={homePush.enabled}
-            disabled={homePush.busy}
-            error={homePush.error}
-            onToggle={homePush.toggle}
-          />
         )}
       </SettingsGroup>
 
@@ -250,8 +237,8 @@ function ShortcutKey({
     return (
       <>
         <p className={noteClass}>
-          Copy it now, it won&apos;t be shown again. It only adds to your own entries. A
-          separate or short-term budget has its own link in its settings.
+          Copy it now, it won&apos;t be shown again. It only adds to your own entries. A separate or
+          short-term budget has its own link in its settings.
         </p>
         <code className="block select-all break-all rounded-lg bg-ui-100 p-2 text-[11px] text-ui-900">
           {key}

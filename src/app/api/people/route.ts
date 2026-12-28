@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { readBudget } from '@/lib/home-plan';
+import { inHome } from '@/lib/home-rules';
 import { saveToInbox } from '@/lib/inbox-store';
 import {
   claimAttempt,
@@ -396,6 +397,7 @@ export async function GET(req: NextRequest) {
           id: person.id,
           name: person.name,
           color: person.color,
+          in_home: inHome(person),
           ...(isAdmin
             ? {
                 role: person.role,

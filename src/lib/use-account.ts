@@ -3,7 +3,7 @@ import type { PersonColor } from '@/lib/people-types';
 
 export interface Account {
   /** Everyone else who can sign in. */
-  others: Array<{ id: string; name: string; color: PersonColor }>;
+  others: Array<{ id: string; name: string; color: PersonColor; in_home: boolean }>;
   /** Who each of their own lists is shared with, by list. */
   sharedWith: Record<string, string[]>;
   removedBudgets: Array<{ id: string; name: string }>;
