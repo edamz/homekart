@@ -3151,7 +3151,6 @@ entryGroups.map((group) => (
           imageTheme={exportTheme}
           onImageTheme={handleSelectTheme}
           push={push}
-          homePush={me.home_list ? homePush : null}
           themeTwin={twinOf(null)}
           hidesEmptyBin={autoHideBinIcon}
           onToggleBin={toggleAutoHideBin}
@@ -3193,9 +3192,20 @@ entryGroups.map((group) => (
           onSaveBudget={saveMonthlyBudget}
           onSaveStaples={saveStaples}
           onSelectTheme={selectAppTheme}
-          onOpenAppTheme={() => {
+          homePush={envKey === me.id && me.home_list ? homePush : null}
+          monthKey={monthKey}
+          onOpenAppSetting={(row) => {
             closeSettings();
-            openAppSettings('Theme');
+            openAppSettings(row);
+          }}
+          onOpenHomeBudget={() => {
+            closeSettings();
+            setHomeView('budget');
+            setTab('home');
+          }}
+          onOpenPeople={() => {
+            closeSettings();
+            setShowPeople(true);
           }}
           onOpenBin={() => {
             closeSettings();

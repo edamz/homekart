@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import BackupSection from '@/components/BackupSection';
 import BudgetShortcut from '@/components/BudgetShortcut';
 import { postPeople } from '@/components/PeopleModal';
 import {
+  actionClass,
   ActionRow,
   DangerRow,
   FieldRow,
@@ -25,7 +26,7 @@ import { CurrencyFields, splitFor, SPLITS, SplitPicker } from '@/components/Trip
 import { titleOf } from '@/lib/budget-name';
 import { mainLook, type Look } from '@/lib/budget-look';
 import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
-import { THEMES } from '@/lib/themes';
+import { NAME_PILLS, THEMES } from '@/lib/themes';
 import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
 import { useAccount } from '@/lib/use-account';
 import type { SendTrip } from '@/lib/use-trips';
@@ -75,6 +76,26 @@ function Share({
   );
 }
 
+/** What the home budget is set to in a month. Undefined until that is known. */
+function useHomeBudget(wanted: boolean, monthKey: string, apiFetch: ApiFetch) {
+  const [amount, setAmount] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    if (!wanted) return;
+    let closed = false;
+    apiFetch(`/api/home?month=${encodeURIComponent(monthKey)}`, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = await res.json();
+        if (res.ok && !closed) setAmount(json.estimate ?? null);
+      })
+      // Without it, the row that opens the budget is simply left out.
+      .catch(() => undefined);
+    return () => {
+      closed = true;
+    };
+  }, [wanted, monthKey, apiFetch]);
+  return amount;
+}
+
 /** Settings for one list: a person's own, or a monthly budget. */
 export function ListSettings({
   me,
@@ -85,10 +106,14 @@ export function ListSettings({
   staples,
   binCount,
   push,
+  homePush,
+  monthKey,
   onSaveBudget,
   onSaveStaples,
   onSelectTheme,
-  onOpenAppTheme,
+  onOpenAppSetting,
+  onOpenHomeBudget,
+  onOpenPeople,
   onOpenBin,
   onChanged,
   onRestored,
@@ -102,9 +127,16 @@ export function ListSettings({
   binCount: number;
   /** For a list other than their own, which App Settings has. */
   push: PushSetting | null;
+  /** For what others in the home budget buy. Null while they can't see that. */
+  homePush: PushSetting | null;
+  /** The month that is open. */
+  monthKey: string;
   onSaveBudget: Save<number>;
   onSaveStaples: Save<string[]>;
-  onOpenAppTheme: () => void;
+  /** Opens App Settings at one row, for what is the same in every budget. */
+  onOpenAppSetting: (row: string) => void;
+  onOpenHomeBudget: () => void;
+  onOpenPeople: () => void;
   onOpenBin: () => void;
   /** Loads the lists again. */
   onChanged: () => Promise<void>;
@@ -117,10 +149,18 @@ export function ListSettings({
   /** Looking only stops at their own list, as when it is saved. */
   const canSave = me.can_record || list.id === me.id;
   const sharedWith = account?.sharedWith[list.id] ?? [];
+  /** Everyone else in the home budget, when this is that. */
+  const isHome = list.id === me.id && me.role !== 'separate';
+  const inHome = account?.others.filter((person) => person.in_home) ?? [];
+  const homeBudget = useHomeBudget(
+    isHome && budget === null && canSeeHome(me.role),
+    monthKey,
+    apiFetch
+  );
   const hasPeople =
     isSeparate ||
+    (isHome && inHome.length > 0) ||
     sharedWith.length > 0 ||
-    me.home_list ||
     (!canSeeHome(me.role) && me.role !== 'separate');
   const change = async (body: Record<string, unknown>) => {
     const result = await postPeople(apiFetch, { action: 'update_budget', id: list.id, ...body });
@@ -169,6 +209,13 @@ export function ListSettings({
               onSave={(text) => onSaveBudget(Math.max(0, Number(text) || 0))}
             />
           )}
+          {homeBudget !== undefined && (
+            <ActionRow
+              label="Monthly Budget"
+              value={homeBudget ? homeBudget.toLocaleString() : 'Not Set'}
+              onClick={onOpenHomeBudget}
+            />
+          )}
         </SettingsGroup>
       )}
 
@@ -187,13 +234,38 @@ export function ListSettings({
             label="Theme"
             value="Same as App"
             dot={THEMES[mainLook(me)].bar}
-            onClick={onOpenAppTheme}
+            onClick={() => onOpenAppSetting('Theme')}
           />
         )}
       </SettingsGroup>
 
       {isMine && account && account.others.length > 0 && hasPeople && (
         <SettingsGroup title="People">
+          {isHome && inHome.length > 0 && (
+            <SettingRow label="Share With" value={inHome.map(({ name }) => name).join(', ')}>
+              <p className={noteClass}>
+                {me.role === 'admin'
+                  ? 'Everyone in the home budget. Add someone, or keep them out of it, in People.'
+                  : 'Everyone in the home budget. An admin can add people.'}
+                {me.home_list && ' They can see your new entries, but not your separate budgets.'}
+              </p>
+              <ul className="flex flex-wrap gap-1.5">
+                {inHome.map((person) => (
+                  <li
+                    key={person.id}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${NAME_PILLS[person.color]}`}
+                  >
+                    {person.name}
+                  </li>
+                ))}
+              </ul>
+              {me.role === 'admin' && (
+                <button type="button" onClick={onOpenPeople} className={actionClass}>
+                  Open People
+                </button>
+              )}
+            </SettingRow>
+          )}
           {/* Only budgets are shared now. Entries shared before can still be stopped. */}
           {(isSeparate || sharedWith.length > 0) && (
             <SettingRow
@@ -220,11 +292,6 @@ export function ListSettings({
                 }}
               />
             </SettingRow>
-          )}
-          {!isSeparate && me.home_list && (
-            <p className={`px-3 py-2.5 ${noteClass}`}>
-              Everyone in the home budget can see your new entries. Separate budgets stay private.
-            </p>
           )}
           {!isSeparate && !me.home_list && !canSeeHome(me.role) && me.role !== 'separate' && (
             <p className={`px-3 py-2.5 ${noteClass}`}>
@@ -255,6 +322,16 @@ export function ListSettings({
         </SettingsGroup>
       )}
 
+      {list.id === me.id && me.can_record && account && (
+        <SettingsGroup title="iPhone">
+          <ActionRow
+            label="iPhone Shortcut"
+            value={account.hasKey ? 'On' : 'Off'}
+            onClick={() => onOpenAppSetting('iPhone Shortcuts Key')}
+          />
+        </SettingsGroup>
+      )}
+
       {isSeparate && me.can_record && (
         <BudgetShortcut
           id={list.id}
@@ -274,6 +351,19 @@ export function ListSettings({
             disabled={push.busy}
             error={push.error}
             onToggle={push.toggle}
+          />
+        </SettingsGroup>
+      )}
+
+      {homePush?.supported && (
+        <SettingsGroup title="Notifications">
+          <SwitchRow
+            label="Notifications"
+            about="When someone else adds an entry, or buys what you added to To Buy"
+            on={homePush.enabled}
+            disabled={homePush.busy}
+            error={homePush.error}
+            onToggle={homePush.toggle}
           />
         </SettingsGroup>
       )}
