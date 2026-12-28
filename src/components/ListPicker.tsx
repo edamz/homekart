@@ -32,8 +32,8 @@ interface ListPickerProps {
   today: string;
   onOpen: (id: EnvKey) => void;
   onOpenShort: (id: string) => void;
-  /** Opens the settings of what is open. */
-  onOpenSettings: () => void;
+  /** Opens a list or short-term budget at its settings. */
+  onOpenSettings: (id: string) => void;
   /** Reloads the lists, then opens the one named, if any. */
   onChanged: (openId?: EnvKey) => Promise<void>;
   onClose: () => void;
@@ -127,15 +127,20 @@ export default function ListPicker({
     </p>
   );
 
-  /** Next to the one that is open, since its settings are for that one only. */
-  const settingsButton = (
+  /** With its name spelled out for the one that is open. */
+  const settingsButton = (id: string, name: string, isOpen: boolean) => (
     <button
       type="button"
-      onClick={onOpenSettings}
-      className="mr-2 flex shrink-0 items-center gap-1 rounded-full border border-emerald-600 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+      aria-label={isOpen ? undefined : `Settings for ${name}`}
+      onClick={() => onOpenSettings(id)}
+      className={
+        isOpen
+          ? 'mr-2 flex shrink-0 items-center gap-1 rounded-full border border-emerald-600 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300'
+          : 'mr-1 flex h-11 w-11 shrink-0 items-center justify-center text-ui-500 hover:text-ui-700'
+      }
     >
-      <Settings className="h-3.5 w-3.5" />
-      Settings
+      <Settings className={isOpen ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]'} />
+      {isOpen && 'Settings'}
     </button>
   );
 
@@ -184,7 +189,7 @@ export default function ListPicker({
                   </span>
                   {!openShort && list.id === envKey && <Check className="shrink-0 w-4 h-4 text-ui-500" />}
                 </button>
-                {!openShort && list.id === envKey && settingsButton}
+                {settingsButton(list.id, listLabel(list), !openShort && list.id === envKey)}
               </div>
             </li>
           ))}
@@ -220,7 +225,7 @@ export default function ListPicker({
                       <Check className="shrink-0 w-4 h-4 text-ui-500" />
                     )}
                   </button>
-                  {trip.id === openShort && settingsButton}
+                  {settingsButton(trip.id, trip.name, trip.id === openShort)}
                   </div>
                 </li>
               ))}

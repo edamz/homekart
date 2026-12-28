@@ -9,12 +9,12 @@ import {
   resolveBills,
   resolvePlan,
   settleHow,
-  yearTotals,
   type BillsMonth,
   type HomeMember,
   type HomePlan,
   type StoredMonth,
 } from '@/lib/home-rules';
+import { homeTrends, trendMonths } from '@/lib/home-trends';
 import type { Bill, EnvKey, HomeData } from '@/lib/people-types';
 
 /** The months to practise with. The first one is already over. */
@@ -158,22 +158,21 @@ export function startPractice(
       store(bills, month, { bills: next });
       return { ok: true, id: newId };
     }
-    if (pathname === '/api/home/year') {
-      const current = searchParams.get('current') ?? START;
-      return {
-        year: START.slice(0, 4),
-        current,
-        starts: START,
-        ...yearTotals(
-          PRACTICE_MONTHS.filter((key) => key <= current).map((key) => ({
-            month: key,
-            plan: planFor(key),
-            bills: resolveBills(bills, key),
-            spent: spent[key] ?? {},
-          })),
-          people
-        ),
-      };
+    if (pathname === '/api/home/trends') {
+      return homeTrends({
+        month,
+        // As if the open month is almost over.
+        today: `${month}-28`,
+        start: START,
+        people,
+        months: trendMonths(month, month, START).map((key) => ({
+          month: key,
+          plan: planFor(key),
+          bills: resolveBills(bills, key),
+          spent: spent[key] ?? {},
+        })),
+        bills,
+      });
     }
     return { error: 'That is not part of practice mode.' };
   };

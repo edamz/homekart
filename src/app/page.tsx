@@ -34,6 +34,7 @@ import {
   ReceiptText,
 } from 'lucide-react';
 import { capitalizeItems } from '@/lib/item-name';
+import type { ListTrends as ListTrendsData } from '@/lib/trends';
 import { useInbox } from '@/lib/use-inbox';
 import { getMaldivesDateKey, getMaldivesMonthKey, parseSmartLine } from '@/lib/supabase';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
@@ -47,7 +48,9 @@ import HomeBills from '@/components/HomeBills';
 import HomeList from '@/components/HomeList';
 import HomeDashboard from '@/components/HomeDashboard';
 import ListPicker from '@/components/ListPicker';
-import HomeYear from '@/components/HomeYear';
+import Choice from '@/components/Choice';
+import HomeTrends from '@/components/HomeTrends';
+import ListTrends from '@/components/ListTrends';
 import SeparateBudget from '@/components/SeparateBudget';
 import ShortTerm from '@/components/ShortTerm';
 import PeopleModal from '@/components/PeopleModal';
@@ -131,14 +134,6 @@ const SHOP_COLORS = {
   activeBgSoft: 'bg-amber-50 dark:bg-amber-400/10',
   activeBorderSoft: 'border-amber-200 dark:border-amber-400/30',
 };
-
-interface TrendMonthData {
-  monthKey: string;
-  label: string;
-  shortLabel: string;
-  total: number;
-  count: number;
-}
 
 function formatMonthLabel(monthKey: string) {
   const [year, month] = monthKey.split('-').map(Number);
@@ -379,10 +374,11 @@ export default function HomeKartApp() {
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  const [trendMonths, setTrendMonths] = useState<TrendMonthData[]>([]);
-  /** Amee's total for the month shown, or null when it isn't known. */
-  const [spouseTotal, setSpouseTotal] = useState<number | null>(null);
-  const [loadingTrends, setLoadingTrends] = useState(false);
+  /** The open list over the last months, or null until it has loaded. */
+  const [trends, setTrends] = useState<ListTrendsData | null>(null);
+  const [trendsFailed, setTrendsFailed] = useState(false);
+  /** Whether Trends shows the home budget, or null to go by whether it has started. */
+  const [trendsPick, setTrendsPick] = useState<boolean | null>(null);
 
   const [deletedBackup, setDeletedBackup] = useState<{
     entry: Entry;
@@ -442,8 +438,8 @@ export default function HomeKartApp() {
     lastEntriesSigRef.current = getEntriesSignature(saved?.entries ?? []);
     setAllEntries([]);
     setTrashedEntries([]);
-    setTrendMonths([]);
-    setSpouseTotal(null);
+    setTrends(null);
+    setTrendsFailed(false);
     setMonthlyBudget(saved?.budget ?? 0);
     setDeletedBackup(null);
     setShowSettingsModal(false);
@@ -763,25 +759,16 @@ export default function HomeKartApp() {
   }, [showPasteModal]);
 
   const fetchTrends = useCallback(async (targetMonthKey: string) => {
-    setLoadingTrends(true);
+    // Another list or month may be opened meanwhile.
+    const isShown = () => shownRef.current === `${envKey}:${targetMonthKey}`;
     try {
       const res = await apiFetch(`/api/trends?month=${encodeURIComponent(targetMonthKey)}&env=${encodeURIComponent(envKey)}`);
       const json = await res.json();
-      if (res.ok && Array.isArray(json.keys) && json.totals) {
-        const results: TrendMonthData[] = json.keys.map((k: string) => ({
-          monthKey: k,
-          label: formatMonthLabel(k),
-          shortLabel: formatShortMonth(k),
-          total: Number(json.totals[k]?.total || 0),
-          count: Number(json.totals[k]?.count || 0),
-        }));
-        setTrendMonths(results);
-        setSpouseTotal(typeof json.spouse_total === 'number' ? json.spouse_total : null);
-      }
+      if (!isShown()) return;
+      if (res.ok && Array.isArray(json.months)) setTrends(json);
+      setTrendsFailed(!res.ok);
     } catch {
-      // Ignore trend fetch errors
-    } finally {
-      setLoadingTrends(false);
+      if (isShown()) setTrendsFailed(true);
     }
   }, [envKey]);
 
@@ -812,6 +799,11 @@ export default function HomeKartApp() {
       setLoadingTrash(false);
     }
   }, [envKey]);
+
+  const showsListSettings = settingsFor === envKey;
+  useEffect(() => {
+    if (showsListSettings) fetchTrash();
+  }, [showsListSettings, fetchTrash]);
 
   useEffect(() => {
     if (access === 'ready') fetchTrash();
@@ -1041,16 +1033,8 @@ export default function HomeKartApp() {
   const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
 
   const prevMonthKey = useMemo(() => shiftMonthKey(monthKey, -1), [monthKey]);
-  const prevMonthData = useMemo(
-    () => trendMonths.find((m) => m.monthKey === prevMonthKey) || null,
-    [trendMonths, prevMonthKey]
-  );
-
-  const monthDiff = prevMonthData ? totalAmount - prevMonthData.total : 0;
-  const monthDiffPercent =
-    prevMonthData && prevMonthData.total > 0
-      ? Math.round((monthDiff / prevMonthData.total) * 100)
-      : null;
+  const prevMonth = trends?.months.find(({ month }) => month === prevMonthKey);
+  const monthDiff = Math.round((totalAmount - (prevMonth?.spent ?? 0)) * 100) / 100;
 
   const searchPool = searchAllMonths && allEntries.length > 0 ? allEntries : entries;
 
@@ -1713,22 +1697,6 @@ export default function HomeKartApp() {
 
   const pacing = budgetPacing(monthKey, monthlyBudget, budgetRemaining);
 
-  const maxTrendTotal = useMemo(() => {
-    const maxVal = Math.max(...trendMonths.map((m) => m.total), 1);
-    return maxVal;
-  }, [trendMonths]);
-
-  const sixMonthAverage = useMemo(() => {
-    const active = trendMonths.filter((m) => m.total > 0);
-    if (active.length === 0) return 0;
-    return Math.round(
-      active.reduce((sum, m) => sum + m.total, 0) / active.length
-    );
-  }, [trendMonths]);
-
-  const avgPerTrip =
-    entries.length > 0 ? Math.round(totalAmount / entries.length) : 0;
-
   const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
   const trips = useTrips(
     access === 'ready' ? me : null,
@@ -1742,6 +1710,7 @@ export default function HomeKartApp() {
   /** A separate budget is open. Nothing about the home budget belongs with it. */
   const inSeparate = me !== null && currentList.budget_of !== undefined;
   const seesHome = me !== null && canSeeHome(me.role) && !inSeparate;
+  const trendsHome = seesHome && (trendsPick ?? trends?.home_started !== false);
   const seesBills = me !== null && me.bills !== 'none' && !inSeparate;
   const seesList = me?.home_list === true && !inSeparate;
   const homeViews: HomeView[] = [
@@ -1766,6 +1735,7 @@ export default function HomeKartApp() {
     // Whose list it is keeps their colour, whatever the app's theme.
     pill: THEMES[(shownTrip && looks[shownTrip.id]) ?? looks[envKey] ?? currentList.color].pill,
   };
+  const listLabel = me?.id === envKey ? 'My List' : `${ui.name}’s List`;
   /** What the header says is open. */
   const openName = shownTrip?.name ?? currentList.name;
   useEffect(() => {
@@ -1819,7 +1789,6 @@ export default function HomeKartApp() {
     setShowSettingsModal(true);
   };
   const openBudgetSettings = () => {
-    if (!shownTrip) fetchTrash();
     setSettingsFor(shownTrip?.id ?? envKey);
   };
   const saveStaples = async (staples: string[]): Promise<string | null> => {
@@ -2358,17 +2327,17 @@ export default function HomeKartApp() {
             <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
               {totalAmount.toLocaleString()}
             </span>
-            {prevMonthData && prevMonthData.total > 0 && (
+            {prevMonth && prevMonth.spent > 0 && (
               <span
                 className={`text-[11px] font-semibold block mt-1 leading-none ${
                   monthDiff <= 0 ? 'text-emerald-400' : 'text-amber-400'
                 }`}
               >
                 {monthDiff === 0
-                  ? `Same as ${prevMonthData.shortLabel}`
+                  ? `Same as ${formatShortMonth(prevMonthKey)}`
                   : monthDiff < 0
-                    ? `↓ ${Math.abs(monthDiff).toLocaleString()} vs ${prevMonthData.shortLabel}`
-                    : `↑ ${monthDiff.toLocaleString()} vs ${prevMonthData.shortLabel}`}
+                    ? `↓ ${Math.abs(monthDiff).toLocaleString()} vs ${formatShortMonth(prevMonthKey)}`
+                    : `↑ ${monthDiff.toLocaleString()} vs ${formatShortMonth(prevMonthKey)}`}
               </span>
             )}
           </div>
@@ -2998,12 +2967,23 @@ entryGroups.map((group) => (
       {tab === 'shop' && shoppingList(canAdd)}
 
       {tab === 'trends' && (
-        <main className="flex-1 px-3 pt-3 space-y-3 pc:grid pc:grid-cols-2 pc:items-start pc:gap-3 pc:space-y-0">
-          <div className="space-y-3">
+        <main className="flex-1 px-3 pt-3 space-y-3">
           {seesHome && (
-            <HomeYear
-              year={monthKey.slice(0, 4)}
+            <Choice
+              label="Trends of"
+              options={[
+                ['home', 'Home Budget'],
+                ['list', listLabel],
+              ]}
+              value={trendsHome ? 'home' : 'list'}
+              onPick={(value) => setTrendsPick(value === 'home')}
+            />
+          )}
+          {trendsHome ? (
+            <HomeTrends
+              month={monthKey}
               refreshCount={homeRefresh}
+              wide={wide}
               apiFetch={apiFetch}
               formatMonth={formatMonthLabel}
               onOpenMonth={(month) => {
@@ -3012,197 +2992,21 @@ entryGroups.map((group) => (
                 setTab('home');
               }}
             />
+          ) : (
+            <ListTrends
+              data={trends}
+              failed={trendsFailed}
+              own={me === null || me.id === envKey}
+              barColor={ui.bar}
+              wide={wide}
+              formatMonth={formatMonthLabel}
+              formatDate={formatEntryDate}
+              onOpenMonth={(month) => {
+                setMonthKey(month);
+                setTab('log');
+              }}
+            />
           )}
-          {envKey === 'mine' && spouseTotal !== null && (
-            <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-ui-500">
-                  Household
-                </h2>
-                <span className="text-xl font-extrabold text-ui-900 tabular-nums">
-                  {(Math.round((totalAmount + spouseTotal) * 100) / 100).toLocaleString()}
-                </span>
-              </div>
-              <div className="mt-2 flex h-2 gap-0.5 rounded-full overflow-hidden bg-ui-100">
-                {totalAmount + spouseTotal > 0 && (
-                  <>
-                    <div className="bg-emerald-500" style={{ flexGrow: totalAmount }} />
-                    <div className="bg-violet-500" style={{ flexGrow: spouseTotal }} />
-                  </>
-                )}
-              </div>
-              <div className="mt-2 flex justify-between text-xs text-ui-600 tabular-nums">
-                <span>
-                  Adam <strong className="text-ui-900">{totalAmount.toLocaleString()}</strong>
-                </span>
-                <span>
-                  Amee <strong className="text-ui-900">{spouseTotal.toLocaleString()}</strong>
-                </span>
-              </div>
-            </div>
-          )}
-
-          <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-ui-500">
-                Month Comparison
-              </h2>
-              {monthDiffPercent !== null && (
-                <span
-                  className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                    monthDiff <= 0
-                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70'
-                      : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70'
-                  }`}
-                >
-                  {monthDiff === 0
-                    ? '0%'
-                    : `${monthDiff > 0 ? '+' : ''}${monthDiffPercent}%`}
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-ui-50 rounded-lg p-3 border border-ui-200">
-                <span className="text-[11px] font-medium text-ui-500 block">
-                  {formatMonthLabel(monthKey)}
-                </span>
-                <span className="text-lg font-extrabold text-ui-900 tabular-nums mt-0.5 block">
-                  {totalAmount.toLocaleString()}
-                </span>
-                <span className="text-[11px] text-ui-400">
-                  {entries.length} {entries.length === 1 ? 'trip' : 'trips'}
-                </span>
-              </div>
-
-              <div className="bg-ui-50 rounded-lg p-3 border border-ui-200">
-                <span className="text-[11px] font-medium text-ui-500 block">
-                  {formatMonthLabel(prevMonthKey)}
-                </span>
-                <span className="text-lg font-extrabold text-ui-700 tabular-nums mt-0.5 block">
-                  {prevMonthData ? prevMonthData.total.toLocaleString() : '—'}
-                </span>
-                <span className="text-[11px] text-ui-400">
-                  {prevMonthData
-                    ? `${prevMonthData.count} ${
-                        prevMonthData.count === 1 ? 'trip' : 'trips'
-                      }`
-                    : 'No Data'}
-                </span>
-              </div>
-            </div>
-
-            {prevMonthData && prevMonthData.total > 0 && (
-              <div className="mt-3 pt-2.5 border-t border-ui-100 text-xs text-ui-600 flex items-center justify-between">
-                <span>Difference vs {prevMonthData.shortLabel}:</span>
-                <span
-                  className={`font-bold tabular-nums ${
-                    monthDiff <= 0 ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'
-                  }`}
-                >
-                  {monthDiff === 0
-                    ? '0'
-                    : monthDiff < 0
-                    ? `-${Math.abs(monthDiff).toLocaleString()} (Saved)`
-                    : `+${monthDiff.toLocaleString()} (Higher)`}
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-ui-0 rounded-xl border border-ui-200 p-3.5 shadow-sm">
-              <span className="text-[11px] uppercase tracking-wider text-ui-400 block">
-                Avg Per Trip
-              </span>
-              <span className="text-base font-extrabold text-ui-900 tabular-nums mt-0.5 block">
-                {avgPerTrip.toLocaleString()}
-              </span>
-            </div>
-            <div className="bg-ui-0 rounded-xl border border-ui-200 p-3.5 shadow-sm">
-              <span className="text-[11px] uppercase tracking-wider text-ui-400 block">
-                6-Month Avg
-              </span>
-              <span className="text-base font-extrabold text-ui-900 tabular-nums mt-0.5 block">
-                {sixMonthAverage.toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          </div>
-
-          <div className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-ui-500">
-                6-Month Spending Trend
-              </h2>
-              <span className="text-[11px] text-ui-400">{wide ? 'Click' : 'Tap'} bar to open</span>
-            </div>
-
-            {loadingTrends && trendMonths.length === 0 ? (
-              <div className="py-10 text-center text-xs text-ui-400">
-                Loading trend data...
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {trendMonths.map((item) => {
-                  const isSelected = item.monthKey === monthKey;
-                  const widthPct =
-                    item.total > 0
-                      ? Math.max(6, Math.round((item.total / maxTrendTotal) * 100))
-                      : 0;
-
-                  return (
-                    <button
-                      key={item.monthKey}
-                      type="button"
-                      onClick={() => {
-                        setMonthKey(item.monthKey);
-                        setTab('log');
-                      }}
-                      className="w-full text-left group"
-                    >
-                      <div className="flex items-center justify-between text-xs mb-1">
-                        <span
-                          className={`font-semibold ${
-                            isSelected ? ui.activeText : 'text-ui-700'
-                          }`}
-                        >
-                          {item.label}
-                          <span className="ml-1.5 text-[10px] font-normal text-ui-400">
-                            {item.count} {item.count === 1 ? 'trip' : 'trips'}
-                          </span>
-                          {monthlyBudget > 0 && item.total > monthlyBudget && (
-                            <span className="ml-1.5 text-[10px] bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 px-1.5 py-0.5 rounded font-bold">
-                              Over
-                            </span>
-                          )}
-                          {isSelected && (
-                            <span className={`ml-1.5 text-[10px] ${ui.activeBgSoft} ${ui.activeText} border ${ui.activeBorderSoft} px-1.5 py-0.5 rounded font-bold`}>
-                              Selected
-                            </span>
-                          )}
-                        </span>
-                        <span className="font-bold tabular-nums text-ui-900">
-                          {item.total.toLocaleString()}
-                        </span>
-                      </div>
-                      <div className="w-full h-3 bg-ui-100 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            isSelected
-                              ? ui.bar
-                              : `bg-ui-400 ${ui.trendHover}`
-                          }`}
-                          style={{ width: `${widthPct}%` }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
         </main>
       )}
 
@@ -3213,7 +3017,7 @@ entryGroups.map((group) => (
           seesHome={seesHome}
           seesBills={seesBills}
           listName={ui.name}
-          listLabel={me?.id === envKey ? 'My List' : `${ui.name}’s List`}
+          listLabel={listLabel}
           envKey={envKey}
           monthKey={monthKey}
           currentMonth={getMaldivesMonthKey()}
@@ -3358,7 +3162,8 @@ entryGroups.map((group) => (
         />
       )}
 
-      {settingsFor === envKey && me && !shownTrip && (
+      {/* Not before its own settings are in, as another list may have just been open. */}
+      {showsListSettings && budgetLoadedFor.startsWith(`${envKey}:`) && me && !shownTrip && (
         <ListSettings
           key={envKey}
           me={me}
@@ -3450,9 +3255,17 @@ entryGroups.map((group) => (
           apiFetch={apiFetch}
           openShort={shownTrip?.id ?? null}
           today={getMaldivesDateKey()}
-          onOpenSettings={() => {
+          onOpenSettings={(id) => {
             setListsTop(null);
-            openBudgetSettings();
+            // Its settings open over it, so closing them leaves that budget open.
+            if (shortTerm.some((trip) => trip.id === id)) {
+              setShortOpen(id);
+              setTab('short');
+            } else {
+              if (shownTrip) setTab('log');
+              handleSwitchEnv(id);
+            }
+            setSettingsFor(id);
           }}
           onOpenShort={(id) => {
             setListsTop(null);

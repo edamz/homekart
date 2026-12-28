@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import HomeBills from '@/components/HomeBills';
 import HomeDashboard from '@/components/HomeDashboard';
-import HomeYear from '@/components/HomeYear';
+import HomeTrends from '@/components/HomeTrends';
 import ReportCard from '@/components/ReportCard';
 import { fieldClass } from '@/components/SignIn';
 import type { HomeMember } from '@/lib/home-rules';
@@ -19,9 +19,10 @@ import {
 import type { ReportOptions } from '@/lib/report';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import { NAME_PILLS } from '@/lib/themes';
+import { useWide } from '@/lib/use-wide';
 import { useHomeReport } from '@/lib/use-home-report';
 
-const VIEWS = { budget: 'Budget', report: 'Report', year: 'Year' } as const;
+const VIEWS = { budget: 'Budget', report: 'Report', trends: 'Trends' } as const;
 type View = keyof typeof VIEWS;
 const REPORT_OPTIONS: ReportOptions = { dates: true, numbers: false, bills: true };
 const EXAMPLES = Object.keys(PRACTICE_EXAMPLES) as PracticeExample[];
@@ -79,6 +80,7 @@ export default function PracticeMode({
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onClose: () => void;
 }) {
+  const wide = useWide();
   const [people, setPeople] = useState<HomeMember[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -129,10 +131,9 @@ export default function PracticeMode({
   const practiceFetch = useCallback(
     async (url: string, init?: RequestInit) => {
       if (!practice) throw new Error('Not started');
-      // The year goes up to the month that is open.
-      return practice.fetch(url.includes('/year') ? `${url}&current=${month}` : url, init);
+      return practice.fetch(url, init);
     },
-    [practice, month]
+    [practice]
   );
   const { report } = useHomeReport({
     open: practice !== null && view === 'report',
@@ -317,11 +318,12 @@ export default function PracticeMode({
               )}
             </main>
           )}
-          {view === 'year' && (
-            <main className="px-3 pt-3 pc:max-w-lg">
-              <HomeYear
-                year={month.slice(0, 4)}
+          {view === 'trends' && (
+            <main className="px-3 pt-3">
+              <HomeTrends
+                month={month}
                 refreshCount={refresh}
+                wide={wide}
                 apiFetch={practiceFetch}
                 formatMonth={formatMonth}
                 onOpenMonth={openMonth}
