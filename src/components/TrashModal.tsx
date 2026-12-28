@@ -67,7 +67,7 @@ export default function TrashModal({
           </button>
         </div>
         <p className="text-xs text-ui-500 mb-2">
-          Deleted entries are excluded from monthly totals, budgets, and
+          Deleted items are excluded from monthly totals, budgets, and
           6-month trends.
         </p>
 
@@ -98,7 +98,7 @@ export default function TrashModal({
         <div className="flex-1 overflow-y-auto divide-y divide-ui-100 border border-ui-200 rounded-xl">
           {loadingTrash ? (
             <div className="py-8 text-center text-xs text-ui-400">
-              Loading deleted entries...
+              Loading deleted items...
             </div>
           ) : visible.length === 0 ? (
             <div className="py-10 text-center text-xs text-ui-400">

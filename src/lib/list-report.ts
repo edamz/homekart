@@ -47,7 +47,7 @@ export function listReport({
     of: budget,
     sections: [
       {
-        title: entries.length === 1 ? '1 Entry' : `${entries.length} Entries`,
+        title: entries.length === 1 ? '1 Item' : `${entries.length} Items`,
         hideTitle: true,
         rows: entries.map((entry, index) => ({
           label: options.numbers ? `${index + 1}. ${entry.items}` : entry.items,
@@ -107,7 +107,7 @@ export function listYearReport({
                 ...against(0, spent),
                 label: monthName(month),
                 note: [
-                  `${count} ${count === 1 ? 'entry' : 'entries'}`,
+                  `${count} ${count === 1 ? 'item' : 'items'}`,
                   month === currentMonth ? 'so far' : '',
                 ]
                   .filter(Boolean)

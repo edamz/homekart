@@ -64,7 +64,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(message.title || 'HomeKart', {
-        body: message.body || 'A new entry was added.',
+        body: message.body || 'Something was added.',
         icon: '/icon-192.png',
         data: { url: message.url || '/' },
       }),

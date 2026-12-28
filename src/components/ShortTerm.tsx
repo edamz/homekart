@@ -586,7 +586,7 @@ function Spending({
           <span className="text-xs text-ui-500">
             {trip.items.length === 0
               ? 'Nothing yet'
-              : `${trip.items.length} ${trip.items.length === 1 ? 'entry' : 'entries'}`}
+              : `${trip.items.length} ${trip.items.length === 1 ? 'item' : 'items'}`}
           </span>
         </div>
       )}

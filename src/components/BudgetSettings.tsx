@@ -247,7 +247,7 @@ export function ListSettings({
                 {me.role === 'admin'
                   ? 'Everyone in the home budget. Add someone, or keep them out of it, in People.'
                   : 'Everyone in the home budget. An admin can add people.'}
-                {me.home_list && ' They can see your new entries, but not your separate budgets.'}
+                {me.home_list && ' They can see your new spending, but not your separate budgets.'}
               </p>
               <ul className="flex flex-wrap gap-1.5">
                 {inHome.map((person) => (
@@ -269,14 +269,14 @@ export function ListSettings({
           {/* Only budgets are shared now. Entries shared before can still be stopped. */}
           {(isSeparate || sharedWith.length > 0) && (
             <SettingRow
-              label={isSeparate ? 'Share With' : 'Share All My Entries With'}
+              label={isSeparate ? 'Share With' : 'Share All My Spending With'}
               value={namesOf(account.others, sharedWith)}
             >
               <Share
                 note={
                   isSeparate
-                    ? 'They can see and change everything in this budget only, not your other entries.'
-                    : 'They can see and change all your entries, To Buy and past months. Tap a name to stop sharing.'
+                    ? 'They can see and change everything in this budget only, not your other spending.'
+                    : 'They can see and change all your spending, To Buy and past months. Tap a name to stop sharing.'
                 }
                 people={account.others}
                 sharedWith={sharedWith}
@@ -359,7 +359,7 @@ export function ListSettings({
         <SettingsGroup title="Notifications">
           <SwitchRow
             label="Notifications"
-            about="When someone else adds an entry, or buys what you added to To Buy"
+            about="When someone else spends, or buys what you added to To Buy"
             on={homePush.enabled}
             disabled={homePush.busy}
             error={homePush.error}
@@ -387,7 +387,7 @@ export function ListSettings({
           <DangerRow
             label="Remove Budget"
             confirm={`Remove ${list.name}`}
-            note="Its entries are kept. To bring it back, tap the budget name at the top."
+            note="Everything in it is kept. To bring it back, tap the budget name at the top."
             onConfirm={async () => {
               const problem = await change({ removed: true });
               if (!problem) onClose();
@@ -490,7 +490,7 @@ export function TripSettings({
             {others.length > 0 && (
               <SettingRow label="Share With" value={namesOf(others, trip.members)}>
                 <Share
-                  note="They can see and add to this budget only, not your other entries. They find it by tapping the budget name at the top."
+                  note="They can see and add to this budget only, not your other spending. They find it by tapping the budget name at the top."
                   people={others}
                   sharedWith={trip.members}
                   onShare={(id, on) => {

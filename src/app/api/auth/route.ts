@@ -40,7 +40,7 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
       {
         id: owner.id,
         name: owner.name,
-        title: owner.id === person.id ? ownTitle(person.role, home.name) : `${owner.name}’s Entries`,
+        title: owner.id === person.id ? ownTitle(person.role, home.name) : `${owner.name}’s Spending`,
         color: owner.color,
         own: owner.id === person.id,
       },

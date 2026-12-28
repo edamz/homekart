@@ -50,7 +50,7 @@ export default function PracticeEntries({
 
   const addCard = (
     <form
-      aria-label="Add an Entry"
+      aria-label="Add Spending"
       onSubmit={(e) => {
         e.preventDefault();
         if (!parsed || !(parsed.amount > 0)) return;
@@ -117,11 +117,11 @@ export default function PracticeEntries({
   const list =
     entries.length === 0 ? (
       <div className="rounded-xl border border-dashed border-ui-300 bg-ui-0 px-4 py-12 text-center">
-        <p className="text-sm font-medium text-ui-600">No entries for {monthName}</p>
+        <p className="text-sm font-medium text-ui-600">Nothing spent in {monthName}</p>
         <p className="mt-1 text-xs text-ui-500">Add a made-up one and watch the budget change.</p>
       </div>
     ) : (
-      <section aria-label="Entries" className={`${cardClass} space-y-3`}>
+      <section aria-label="Spending" className={`${cardClass} space-y-3`}>
         {days.map((day) => {
           const its = entries.filter(({ date }) => date === day);
           return (

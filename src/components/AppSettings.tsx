@@ -129,7 +129,7 @@ export default function AppSettings({
         {push.supported ? (
           <SwitchRow
             label="Notifications"
-            about={`Shortcut entries, budget alerts, ${
+            about={`What your Shortcuts add, budget alerts, ${
               seesBills ? 'bill reminders, ' : ''
             }shared To Buy lists and a summary each month`}
             on={push.enabled}
@@ -237,8 +237,8 @@ function ShortcutKey({
     return (
       <>
         <p className={noteClass}>
-          Copy it now, it won&apos;t be shown again. It only adds to your own entries. A separate or
-          short-term budget has its own link in its settings.
+          Copy it now, it won&apos;t be shown again. It only adds to your own spending. A separate
+          or short-term budget has its own link in its settings.
         </p>
         <code className="block select-all break-all rounded-lg bg-ui-100 p-2 text-[11px] text-ui-900">
           {key}
@@ -251,7 +251,7 @@ function ShortcutKey({
       <p className={noteClass}>
         {asked
           ? 'The old key stops working in your Shortcuts.'
-          : 'Lets your iPhone Shortcuts add to your own entries.'}
+          : 'Lets your iPhone Shortcuts add to your own spending.'}
       </p>
       <div className="flex gap-2">
         {asked ? (

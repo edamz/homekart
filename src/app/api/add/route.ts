@@ -24,7 +24,7 @@ async function saveEntry(
   const { envKey, name } = access;
 
   if (!rawEntry || typeof rawEntry !== 'string') {
-    return NextResponse.json({ error: 'Missing entry text' }, { status: 400 });
+    return NextResponse.json({ error: 'Say what was bought and how much.' }, { status: 400 });
   }
 
   const parsed = parseSmartLine(rawEntry);
@@ -56,7 +56,7 @@ async function saveEntry(
     .single();
 
   if (error) {
-    return databaseProblem(error, 'add the entry');
+    return databaseProblem(error, 'add this');
   }
 
   // Amee's list never sent these, so it stays quiet.
@@ -64,7 +64,7 @@ async function saveEntry(
     await notifyEnv(
       envKey,
       {
-        title: `Added to ${name}'s entries`,
+        title: `Added to ${name}'s spending`,
         body: `${parsed.items} — ${parsed.amount.toLocaleString('en-US')}`,
       },
       origin

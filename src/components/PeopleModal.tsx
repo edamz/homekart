@@ -30,7 +30,7 @@ const ROLE_INFO: Record<Role, { label: string; about: string }> = {
   admin: { label: 'Admin', about: 'Runs the home budget and bills. Adds people, sets roles and resets PINs.' },
   manager: { label: 'Manager', about: "Runs the home budget: collects money and sets everyone's budget." },
   member: { label: 'Member', about: 'Records spending. Their total shows in Budget, where the manager sets what they can spend.' },
-  separate: { label: 'Separate', about: 'Only their own entries, kept out of the home budget.' },
+  separate: { label: 'Separate', about: 'Only their own spending, kept out of the home budget.' },
 };
 const BILLS_INFO: Record<BillsAccess, { label: string; about: string }> = {
   none: { label: 'Off', about: "Can't open the bills." },
@@ -173,7 +173,7 @@ function SetUp({
     <form onSubmit={submit} className="space-y-3">
       <ul className="text-xs text-ui-600 space-y-1.5 list-disc pl-4">
         <li>Adam, Amee and Kudey each sign in with their own 4-digit PIN, once per phone. You can add more people after.</li>
-        <li>Everyone&apos;s entries are private unless they share them.</li>
+        <li>Everyone&apos;s spending is private unless they share it.</li>
         <li>This replaces the household passcode and Adam&apos;s PIN.</li>
         <li>Every phone will ask to sign in, so do this when Amee can be reached.</li>
       </ul>
@@ -320,11 +320,11 @@ export default function PeopleModal({
             {people && (
               <Switch
                 on={homeList}
-                label="Everyone’s Entries"
+                label="Everyone’s Spending"
                 about={
                   homeList
                     ? 'On. Everyone in the home budget sees what the others record. Turning it off hides it.'
-                    : 'Everyone in the home budget will see what the others record from now on. Earlier entries stay private.'
+                    : 'Everyone in the home budget will see what the others record from now on. Earlier spending stays private.'
                 }
                 onChange={(on) => change({ action: 'home_list', on })}
               />
@@ -405,7 +405,7 @@ export default function PeopleModal({
                           <Switch
                             on={person.active}
                             label="Can Sign In"
-                            about="Off signs them out. Their entries are kept."
+                            about="Off signs them out. Their spending is kept."
                             onChange={(on) => change({ action: 'update', id: person.id, active: on })}
                           />
                           <Switch
@@ -421,7 +421,7 @@ export default function PeopleModal({
                           <div className="rounded-xl bg-ui-100 p-3 space-y-2">
                             <p className="text-xs text-ui-700">
                               {person.name}&apos;s old PIN stops working and their phones are
-                              signed out. Entries are kept.
+                              signed out. Spending is kept.
                             </p>
                             <div className="flex gap-2">
                               <button

@@ -14,7 +14,7 @@ export function ownTitle(role: Role, homeName: string | null): string {
 /** Whose entries these are, or the separate budget they belong to. */
 export function entriesName(list: OpenList): string {
   if (list.budget_of) return list.name;
-  return list.own ? 'My Entries' : `${list.name}’s Entries`;
+  return list.own ? 'My Spending' : `${list.name}’s Spending`;
 }
 
 /** What to call an open budget, in the header and wherever it is opened. */

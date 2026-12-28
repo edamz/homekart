@@ -246,13 +246,13 @@ export default function PracticeMode({
   };
   const monthAt = PRACTICE_MONTHS.indexOf(month);
   const name = (key: string) => formatMonth(key).split(' ')[0];
-  const ui = { name: 'My Entries', owner: null, ...THEMES[as.color] };
+  const ui = { name: 'My Spending', owner: null, ...THEMES[as.color] };
   const budget = practice.budget(month, as.id);
   const entries = practice.entries(month, as.id);
   const part = practice.part(month, as.id);
   const partKey = `${as.id}:${part?.at}`;
   const showsPart = part !== null && isWaiting(part) && !justSent && !putOff.includes(partKey);
-  const listLabel = as.id === myId ? 'My Entries' : `${as.name}’s Entries`;
+  const listLabel = as.id === myId ? 'My Spending' : `${as.name}’s Spending`;
   const payers = practicePayers(people).map((person) => person.name);
   const waiting = people.filter((person) => {
     const theirs = practice.part(month, person.id);
@@ -260,7 +260,7 @@ export default function PracticeMode({
   });
 
   const tabs: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
-    { id: 'entries', label: 'Entries', Icon: List },
+    { id: 'entries', label: 'Spending', Icon: List },
     seesHome
       ? { id: 'budget', label: 'Budget', Icon: Wallet }
       : { id: 'budget', label: 'Everyone', Icon: House },
