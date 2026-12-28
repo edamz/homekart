@@ -250,8 +250,8 @@ function ShortcutKey({
     return (
       <>
         <p className={noteClass}>
-          Copy it now, it won&apos;t be shown again. It only adds to your own list, not a separate
-          budget.
+          Copy it now, it won&apos;t be shown again. It only adds to your own list. A
+          separate or short-term budget has its own link in its settings.
         </p>
         <code className="block select-all break-all rounded-lg bg-ui-100 p-2 text-[11px] text-ui-900">
           {key}

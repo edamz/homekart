@@ -48,6 +48,8 @@ export interface Person {
   /** Has a starter PIN, so they must choose their own before anything else. */
   mustChange?: boolean;
   shortcutHash?: string;
+  /** Links that add to one budget from a Shortcut, as hashes, by budget. */
+  budgetKeys?: Record<string, string>;
   /** Fingerprint or Face ID sign-ins. Only the public half is here; the phone keeps the rest. */
   passkeys?: Array<{ id: string; publicKey: string; counter: number }>;
   added: string;
@@ -95,6 +97,12 @@ export function codeProblem(pin: string): string | null {
 export function newShortcutKey(id: EnvKey): { key: string; shortcutHash: string } {
   const key = `hk_${id}_${randomBytes(24).toString('hex')}`;
   return { key, shortcutHash: hashKey(key) };
+}
+
+/** Like a Shortcut key, for one budget only. */
+export function newBudgetKey(id: EnvKey): { key: string; hash: string } {
+  const key = `hb_${id}_${randomBytes(24).toString('hex')}`;
+  return { key, hash: hashKey(key) };
 }
 
 export function hashKey(key: string): string {

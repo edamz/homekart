@@ -14,12 +14,14 @@ import {
   requireList,
   safeEqual,
 } from '@/lib/access';
+import { findOwnBudget } from '@/lib/budget-link';
 import { readHomeListSince, setHomeList } from '@/lib/home-list';
 import {
   canOpen,
   codeProblem,
   findBudget,
   newCode,
+  newBudgetKey,
   newShortcutKey,
   PERSON_PREFIX,
   starterCode,
@@ -264,6 +266,20 @@ async function changeSelf(
     await updatePerson(me.id, (latest) => ({ ...latest, shortcutHash }));
     return NextResponse.json({ ok: true, key });
   }
+  if (body.action === 'budget_key') {
+    const budget = await findOwnBudget(me, people, body.budget);
+    if (!budget) return fail('That budget was not found.', 404);
+    const turnOn = body.on === true;
+    if (turnOn && !me.canRecord) return fail('You can look at this but not change it.', 403);
+    if (turnOn && budget.trip?.end) return fail('This budget has ended.');
+    const id = String(body.budget);
+    const made = turnOn ? newBudgetKey(me.id) : null;
+    await updatePerson(me.id, (latest) => {
+      const { [id]: _, ...others } = latest.budgetKeys ?? {};
+      return { ...latest, budgetKeys: made ? { ...others, [id]: made.hash } : others };
+    });
+    return NextResponse.json({ ok: true, ...(made ? { key: made.key } : {}) });
+  }
   return null;
 }
 
@@ -352,6 +368,7 @@ export async function GET(req: NextRequest) {
         .filter((budget) => budget.removed)
         .map(({ id, name }) => ({ id, name })),
       has_shortcut_key: Boolean(me.shortcutHash),
+      budget_keys: Object.keys(me.budgetKeys ?? {}),
       ...(isAdmin ? { home_list: (await readHomeListSince()) !== null } : {}),
       has_passkey: (me.passkeys ?? []).length > 0,
       people: people
