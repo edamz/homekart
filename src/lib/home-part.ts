@@ -50,6 +50,10 @@ export type PartStates = Record<
   { state: 'new' | 'changed' | 'sent'; answer: PartAnswer | null }
 >;
 
+/** They say they sent it, and nothing in their part changed since. */
+export const saidSent = (parts: PartStates | null | undefined, id: EnvKey) =>
+  parts?.[id]?.state === 'sent' && parts[id].answer?.kind === 'sent';
+
 /** Someone's part, or null for whoever holds the money and those with nothing this month. */
 export function partFor(
   plan: Pick<HomePlan, 'shares' | 'gives' | 'carry'>,

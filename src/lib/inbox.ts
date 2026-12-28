@@ -125,7 +125,7 @@ async function readNeeds(me: Person, people: Person[], seen: string): Promise<In
       id: `receive-${month}-${id}`,
       kind: 'part' as const,
       title: `${name} sent ${money(amount)}`,
-      body: `For ${monthName(month)}. When you have it, tap Mark Received.`,
+      body: `For ${monthName(month)}. When you have it, tap Confirm Received.`,
       url: `/?tab=home&view=budget&month=${month}`,
       at,
     })),
