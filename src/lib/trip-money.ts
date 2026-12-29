@@ -14,18 +14,24 @@ const addUp = (amounts: number[]) =>
 export const totalIn = ({ put_in, money }: Pick<MoneyTrip, 'put_in' | 'money'>) =>
   addUp([...Object.values(put_in), ...money.map(({ amount }) => amount)]);
 
+/** What was spent by card or transfer, which whoever paid put in themselves. */
+export const cardPayments = (trip: Pick<MoneyTrip, 'put_in' | 'money' | 'items'>) =>
+  totalIn(trip) === 0 ? [] : trip.items.filter(({ cash }) => !cash);
+
 /**
- * What was spent once the money had run out. Whoever paid put that in themselves.
+ * What was spent in cash once it had run out. Whoever paid put that in themselves.
  * A day's money comes before its spending, whichever was recorded first.
  */
 export function overspends(trip: Pick<MoneyTrip, 'put_in' | 'money' | 'items'>) {
   if (totalIn(trip) === 0) return [];
   let left = toCents(totalIn({ put_in: trip.put_in, money: [] }));
   const money = [...trip.money].sort((a, b) => a.date.localeCompare(b.date));
-  const items = [...trip.items].sort(
-    (a, b) =>
-      a.date.localeCompare(b.date) || a.added.localeCompare(b.added) || a.id.localeCompare(b.id)
-  );
+  const items = trip.items
+    .filter(({ cash }) => cash)
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) || a.added.localeCompare(b.added) || a.id.localeCompare(b.id)
+    );
   const over: Array<{ id: string; by: string; amount: number; date: string; added: string }> = [];
   for (const { id, by, amount, date, added } of items) {
     while (money.length > 0 && money[0].date <= date) {
@@ -39,9 +45,15 @@ export function overspends(trip: Pick<MoneyTrip, 'put_in' | 'money' | 'items'>) 
   return over;
 }
 
+/** All that people paid themselves, on top of the cash they handed over. */
+const paidIn = (trip: Pick<MoneyTrip, 'put_in' | 'money' | 'items'>) => [
+  ...cardPayments(trip),
+  ...overspends(trip),
+];
+
 /** How much there is to spend: what was put in, or the amount set when nothing was. */
 export const budgetOf = (trip: Pick<MoneyTrip, 'budget' | 'put_in' | 'money' | 'items'>) =>
-  addUp([totalIn(trip), ...overspends(trip).map(({ amount }) => amount)]) || trip.budget;
+  addUp([totalIn(trip), ...paidIn(trip).map(({ amount }) => amount)]) || trip.budget;
 
 /** Shares out whole cents by what each put in, so the shares always add up. */
 function shareOut(cents: number, puts: number[]): number[] {
@@ -60,13 +72,13 @@ function shareOut(cents: number, puts: number[]): number[] {
 
 /** Who put in what, their part of it all, and their share of what is left. */
 export function shareMoney(trip: MoneyTrip) {
-  const over = overspends(trip);
-  const total = addUp([totalIn(trip), ...over.map(({ amount }) => amount)]);
+  const own = paidIn(trip);
+  const total = addUp([totalIn(trip), ...own.map(({ amount }) => amount)]);
   const left = (toCents(total) - toCents(addUp(trip.items.map(({ amount }) => amount)))) / 100;
   const puts = new Map<string, number>();
   for (const [id, amount] of [
     ...Object.entries(trip.put_in),
-    ...[...trip.money, ...over].map(({ by, amount }): [string, number] => [by, amount]),
+    ...[...trip.money, ...own].map(({ by, amount }): [string, number] => [by, amount]),
   ]) {
     puts.set(id, (puts.get(id) ?? 0) + toCents(amount));
   }
@@ -86,5 +98,6 @@ export function shareMoney(trip: MoneyTrip) {
       rest: (due - done) / 100,
     };
   });
-  return { total, left, people };
+  const cashSpent = addUp(trip.items.filter(({ cash }) => cash).map(({ amount }) => amount));
+  return { total, left, cashSpent, people };
 }

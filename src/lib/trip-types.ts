@@ -75,6 +75,8 @@ export interface TripItem {
   for?: EnvKey[];
   /** What was really paid, when it was in other money. `amount` is what that is at home. */
   foreign?: { currency: string; amount: number; rate: number };
+  /** Paid from the cash everyone put in. Otherwise it was by card or transfer. */
+  cash?: true;
 }
 
 /** Money sent between people to settle up. */

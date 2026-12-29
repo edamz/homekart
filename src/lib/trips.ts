@@ -352,6 +352,7 @@ function parseItem(raw: Partial<TripItem>, idNow: (id: string) => string): TripI
     added,
     ...(sharing.length > 0 ? { for: sharing.map(idNow) } : {}),
     ...(foreign ? { foreign } : {}),
+    ...(raw.cash === true ? { cash: true as const } : {}),
   };
 }
 

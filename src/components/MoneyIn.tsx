@@ -13,8 +13,9 @@ import {
   Problem,
   type Look,
 } from '@/components/TripForm';
+import { round, sum } from '@/lib/report';
 import { DOTS } from '@/lib/themes';
-import { overspends, shareMoney, totalIn } from '@/lib/trip-money';
+import { cardPayments, overspends, shareMoney, totalIn } from '@/lib/trip-money';
 import {
   formatTripDate,
   HOME_CURRENCY,
@@ -26,7 +27,7 @@ import type { SendTrip } from '@/lib/use-trips';
 
 /** Who can have put money in: everyone in the budget, and whoever did before. */
 export function putters(trip: TripWithItems, people: TripPerson[]): TripPerson[] {
-  const since = [...trip.money, ...overspends(trip)];
+  const since = [...trip.money, ...cardPayments(trip), ...overspends(trip)];
   return people.filter(
     ({ id }) => trip.members.includes(id) || id in trip.put_in || since.some(({ by }) => by === id)
   );
@@ -216,7 +217,8 @@ export default function MoneyIn({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { total, left, people: puts } = shareMoney(trip);
+  const { total, left, cashSpent, people: puts } = shareMoney(trip);
+  const cards = cardPayments(trip);
   if (total === 0) return null;
   const personOf = (id: string) => people.find((person) => person.id === id);
   const nameOf = (id: string) => personOf(id)?.name ?? 'Someone Removed';
@@ -269,6 +271,23 @@ export default function MoneyIn({
           </li>
         ))}
       </ul>
+      <dl
+        aria-label="Cash"
+        className="mt-3 grid grid-cols-3 gap-2 border-t border-ui-100 pt-3 text-center"
+      >
+        {[
+          ['Cash In', round(cashSpent + left)],
+          ['Cash Spent', cashSpent],
+          ['Cash Left', left],
+        ].map(([label, amount]) => (
+          <div key={label} className="min-w-0 rounded-lg bg-ui-100 px-1 py-1.5">
+            <dt className="text-[11px] text-ui-600">{label}</dt>
+            <dd className="text-sm font-bold tabular-nums text-ui-900">
+              {amount.toLocaleString()}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <div className="mt-3 border-t border-ui-100 pt-2.5">
         <h3 className="text-xs font-bold text-ui-600">Recorded</h3>
         <ul aria-label="Recorded" className="mt-1.5 space-y-1.5 text-xs text-ui-600">
@@ -277,13 +296,30 @@ export default function MoneyIn({
               <span className="w-12 shrink-0">{formatTripDate(date, false)}</span>
               <span className="min-w-0 flex-1 break-words">
                 From <strong className="text-ui-900">{nameOf(by)}</strong>
-                {isOver && ' · Paid over budget'}
+                {isOver && ' · Cash had run out'}
               </span>
               <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
                 +{amount.toLocaleString()}
               </strong>
             </li>
           ))}
+          {puts.map(({ id }) => {
+            // Together, as there can be one for nearly everything bought.
+            const paid = cards.filter(({ by }) => by === id);
+            return (
+              paid.length > 0 && (
+                <li key={`card-${id}`} className="flex items-baseline gap-2">
+                  <span className="min-w-0 flex-1 break-words">
+                    Paid by <strong className="text-ui-900">{nameOf(id)}</strong> · Card or
+                    Transfer, {paid.length} {paid.length === 1 ? 'item' : 'items'}
+                  </span>
+                  <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
+                    +{sum(paid.map(({ amount }) => amount)).toLocaleString()}
+                  </strong>
+                </li>
+              )
+            );
+          })}
         </ul>
       </div>
       {isShared && (

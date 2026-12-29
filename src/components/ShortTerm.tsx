@@ -81,6 +81,7 @@ function Summary({
   const { spent, types, months } = sumTrip(trip.items);
   const budget = budgetOf(trip);
   const left = round((budget ?? 0) - spent);
+  const leftLabel = left < 0 ? 'Over' : totalIn(trip) > 0 ? 'Cash Left' : 'Left';
   const full = Math.max(budget ?? 0, spent, 1);
   const day = daysBetween(trip.start, trip.end ?? today);
   const wide = useWide();
@@ -152,7 +153,7 @@ function Summary({
             </div>
             {budget !== null && (
               <div>
-                <p className={noteClass}>{left < 0 ? 'Over' : 'Left'}</p>
+                <p className={noteClass}>{leftLabel}</p>
                 <p
                   className={`${bigClass} ${
                     left < 0
@@ -202,7 +203,7 @@ function Summary({
         </span>
         {budget !== null && (
           <span>
-            {left < 0 ? 'Over' : 'Left'}{' '}
+            {leftLabel}{' '}
             <strong
               className={`text-lg font-extrabold tabular-nums ${
                 left < 0
@@ -271,6 +272,9 @@ function AddSpending({
   );
   const [type, setType] = useState<TripType | null>(again?.type ?? null);
   const [date, setDate] = useState(today);
+  /** Only asked when people put cash in. */
+  const asksCash = totalIn(trip) > 0;
+  const [isCash, setIsCash] = useState(again?.cash === true);
   /** Whether amounts are typed in the trip's foreign money. */
   const [isForeign, setIsForeign] = useState(!again || againForeign !== undefined);
   const [error, setError] = useState<string | null>(null);
@@ -298,13 +302,20 @@ function AddSpending({
     const problem = await onAdd(
       idRef.current,
       { items: parsed.items, amount },
-      { ...parsed, type, date, ...(currency ? { currency, rate } : {}) }
+      {
+        ...parsed,
+        type,
+        date,
+        ...(currency ? { currency, rate } : {}),
+        ...(asksCash ? { cash: isCash } : {}),
+      }
     );
     setBusy(false);
     setError(problem);
     if (problem) return;
     idRef.current = null;
     setText('');
+    setIsCash(false);
   };
 
   return (
@@ -418,6 +429,28 @@ function AddSpending({
                 </button>
               ))}
             </div>
+            {asksCash && (
+              <div className="space-y-1">
+                <span className={labelClass}>Paid With</span>
+                <Choice
+                  label="Paid With"
+                  options={[
+                    ['card', 'Card or Transfer'],
+                    ['cash', 'Cash'],
+                  ]}
+                  value={isCash ? 'cash' : 'card'}
+                  onPick={(next) => {
+                    setIsCash(next === 'cash');
+                    idRef.current = null;
+                  }}
+                />
+                <p className="text-[11px] text-ui-600">
+                  {isCash
+                    ? 'Comes out of the cash.'
+                    : `Leaves the cash alone. Counts as money in from ${people.find(({ id }) => id === myId)?.name ?? 'you'}.`}
+                </p>
+              </div>
+            )}
             <label className="flex items-center gap-2 text-xs font-semibold text-ui-600">
               Day
               <input
@@ -441,6 +474,7 @@ function ItemForm({
   item,
   sharers,
   payers,
+  asksCash,
   ui,
   onSend,
   onAgain,
@@ -449,6 +483,8 @@ function ItemForm({
   item: TripItem;
   /** Who can have paid. */
   payers: TripPerson[];
+  /** Only asked when people put cash in. */
+  asksCash: boolean;
   /** Who can share it, or nobody when the cost isn't split. */
   sharers: Sharer[];
   ui: Look;
@@ -468,6 +504,7 @@ function ItemForm({
   const [type, setType] = useState(item.type);
   const [date, setDate] = useState(item.date);
   const [by, setBy] = useState(item.by);
+  const [isCash, setIsCash] = useState(item.cash === true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -487,6 +524,7 @@ function ItemForm({
       type,
       date,
       by,
+      ...(asksCash ? { cash: isCash } : {}),
       ...(foreign ? { currency: foreign.currency, rate: foreign.rate } : {}),
       // While the cost isn't split, who shared it is left as it was.
       ...(sharers.length > 0
@@ -542,6 +580,19 @@ function ItemForm({
                     {person.name}
                   </option>
                 ))}
+              </select>
+            </label>
+          )}
+          {asksCash && (
+            <label className={`col-span-2 ${labelClass}`}>
+              Paid With
+              <select
+                value={isCash ? 'cash' : 'card'}
+                onChange={(e) => setIsCash(e.target.value === 'cash')}
+                className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
+              >
+                <option value="card">Card or Transfer</option>
+                <option value="cash">Cash</option>
               </select>
             </label>
           )}
@@ -729,6 +780,7 @@ function Spending({
           ...datesOf(item.date),
           TRIP_TYPE_INFO[item.type].label,
           nameOf(item.by),
+          item.cash ? 'Cash' : '',
         ])
       )
     : trip.items;
@@ -823,10 +875,11 @@ function Spending({
                         {item.foreign &&
                           ` · ${item.foreign.amount.toLocaleString()} ${item.foreign.currency}`}
                         {sharedBy(item)}
+                        {item.cash && totalIn(trip) > 0 && ' · Cash'}
                       </span>
                       {over.has(item.id) && (
                         <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                          {over.get(item.id)?.toLocaleString()} over budget
+                          {over.get(item.id)?.toLocaleString()} more than the cash left
                         </span>
                       )}
                     </span>
@@ -850,6 +903,7 @@ function Spending({
                           (person) => trip.members.includes(person.id) || person.id === item.by
                         )}
                         sharers={sharers}
+                        asksCash={totalIn(trip) > 0}
                         ui={ui}
                         onSend={onSend}
                         onAgain={
