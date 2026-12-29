@@ -4,6 +4,7 @@ import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
 import type { Person } from '@/lib/people';
 import { COLORS } from '@/lib/people-types';
+import { rearrange } from '@/lib/rearrange';
 import { shareMoney } from '@/lib/trip-money';
 import { convert, TRIP_SPLITS, TRIP_TYPES, type Trip, type TripItem } from '@/lib/trip-types';
 import {
@@ -258,6 +259,26 @@ export async function POST(req: NextRequest) {
         // Back in its old place in the day.
         added: new Date(when > 0 ? Math.min(when, Date.now()) : Date.now()).toISOString(),
       });
+      return done();
+    }
+
+    if (body.action === 'arrange') {
+      const order: unknown[] = Array.isArray(body.order) ? body.order : [];
+      if (!isDay(body.date) || order.length > 500 || !order.every(isId)) {
+        return fail('Nothing to change.');
+      }
+      const { items, money } = await readRecorded(trip);
+      const onDay = <T extends { date: string }>(rows: T[]) =>
+        rows.filter(({ date }) => date === body.date);
+      const times = rearrange([...onDay(items), ...onDay(money)], order as string[]);
+      const moved = <T extends { id: string; added: string }>(rows: T[]) =>
+        rows
+          .filter(({ id, added }) => times.has(id) && times.get(id) !== added)
+          .map((row) => ({ ...row, added: times.get(row.id) ?? row.added }));
+      await Promise.all([
+        ...moved(items).map((item) => replaceItem(trip.id, item)),
+        ...moved(money).map((put) => replaceMoney(trip.id, put)),
+      ]);
       return done();
     }
 
