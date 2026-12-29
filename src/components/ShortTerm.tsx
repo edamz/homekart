@@ -448,7 +448,7 @@ function AddSpending({
                           : 'border-ui-300 bg-ui-0 text-ui-700'
                       }`}
                     >
-                      {cash ? 'Cash' : 'Other'}
+                      {cash ? 'Cash' : 'Online'}
                     </button>
                   ))}
                 </div>
@@ -595,11 +595,11 @@ function ItemForm({
             <label className={`col-span-2 ${labelClass}`}>
               Paid With
               <select
-                value={isCash ? 'cash' : 'card'}
+                value={isCash ? 'cash' : 'online'}
                 onChange={(e) => setIsCash(e.target.value === 'cash')}
                 className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
               >
-                <option value="card">Other (Card or Transfer)</option>
+                <option value="online">Online</option>
                 <option value="cash">Cash</option>
               </select>
             </label>
@@ -658,7 +658,7 @@ function PaidPill({ isCash }: { isCash: boolean }) {
           : 'bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200'
       }`}
     >
-      {isCash ? 'Cash' : 'Other'}
+      {isCash ? 'Cash' : 'Online'}
     </span>
   );
 }
@@ -803,7 +803,7 @@ function Spending({
           ...datesOf(item.date),
           TRIP_TYPE_INFO[item.type].label,
           nameOf(item.by),
-          totalIn(trip) > 0 ? (item.cash ? 'Cash' : 'Other') : '',
+          totalIn(trip) > 0 ? (item.cash ? 'Cash' : 'Online') : '',
         ])
       )
     : trip.items;
