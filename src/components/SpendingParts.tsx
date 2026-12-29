@@ -193,8 +193,9 @@ export function EditForm({
 }: {
   /** What it was called before. */
   name: string;
-  items: string;
-  onItems: (value: string) => void;
+  /** Left out for money put in, which has only an amount. */
+  items?: string;
+  onItems?: (value: string) => void;
   amount: string;
   onAmount: (value: string) => void;
   amountLabel?: string;
@@ -240,16 +241,18 @@ export function EditForm({
       className="min-w-0 flex-1 space-y-2.5"
     >
       <div className="grid grid-cols-2 gap-2.5">
-        <label className={`col-span-2 ${labelClass}`}>
-          Item
-          <ItemBox
-            aria-label="Item"
-            value={items}
-            onChange={onItems}
-            onEnter={save}
-            className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
-          />
-        </label>
+        {onItems && (
+          <label className={`col-span-2 ${labelClass}`}>
+            Item
+            <ItemBox
+              aria-label="Item"
+              value={items ?? ''}
+              onChange={onItems}
+              onEnter={save}
+              className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
+            />
+          </label>
+        )}
         <label className={labelClass}>
           {amountLabel}
           <input

@@ -1,4 +1,5 @@
 import type { EnvKey, PersonColor } from '@/lib/people-types';
+import { budgetOf, shareMoney } from '@/lib/trip-money';
 import { settleTrip } from '@/lib/trip-settle';
 import { round, sideFor, sum, type Report } from '@/lib/report';
 
@@ -57,6 +58,8 @@ export interface Trip {
   /** Money used there, and how much one of it is at home. */
   currency: string | null;
   rate: number | null;
+  /** What each person put in at the start. */
+  put_in: Record<EnvKey, number>;
 }
 
 export interface TripItem {
@@ -83,9 +86,27 @@ export interface TripPayment {
   added: string;
 }
 
+/** Money put in after the start. */
+export interface TripMoney {
+  id: string;
+  by: EnvKey;
+  amount: number;
+  date: string;
+  added: string;
+}
+
+/** The surplus one person got back, or below zero, what they paid of an overspend. */
+export interface TripReturn {
+  by: EnvKey;
+  amount: number;
+  added: string;
+}
+
 export interface TripWithItems extends Trip {
   items: TripItem[];
   payments: TripPayment[];
+  money: TripMoney[];
+  returns: TripReturn[];
   /** Whether the person asking may change, end or delete it. */
   can_manage: boolean;
 }
@@ -160,9 +181,16 @@ export function tripReport(
 ): Report {
   const { spent, types, months, people: paid } = sumTrip(trip.items);
   const most = Math.max(1, ...types.map(({ amount }) => amount));
-  const budget = trip.budget ?? 0;
+  const budget = budgetOf(trip) ?? 0;
+  const { total: putIn, left, people: puts } = shareMoney(trip);
   const transfers =
-    trip.split === 'none' || trip.members.length < 2 ? [] : settleTrip(trip, people).transfers;
+    putIn > 0 || trip.split === 'none' || trip.members.length < 2
+      ? []
+      : settleTrip(trip, people).transfers;
+  const labelOf = (id: string) => {
+    const person = people.find((other) => other.id === id);
+    return { label: person?.name ?? 'Someone Removed', color: person?.color ?? null };
+  };
   return {
     title: trip.name,
     period: trip.end
@@ -193,14 +221,30 @@ export function tripReport(
         ? [
             {
               title: 'Who Paid',
-              rows: paid.map(([id, amount]) => {
-                const person = people.find((other) => other.id === id);
-                return {
-                  label: person?.name ?? 'Someone Removed',
-                  color: person?.color ?? null,
-                  amount,
-                };
-              }),
+              rows: paid.map(([id, amount]) => ({ ...labelOf(id), amount })),
+            },
+          ]
+        : []),
+      ...(putIn > 0
+        ? [
+            {
+              title: 'Money In',
+              total: putIn,
+              rows: puts.map(({ id, amount, percent }) => ({
+                ...labelOf(id),
+                note: `${percent}%`,
+                amount,
+              })),
+            },
+          ]
+        : []),
+      ...(puts.length > 1 && left !== 0
+        ? [
+            {
+              title: left < 0 ? 'Share of the Overspend' : 'Share of the Surplus',
+              total: Math.abs(left),
+              tone: left < 0 ? ('bad' as const) : ('good' as const),
+              rows: puts.map(({ id, due }) => ({ ...labelOf(id), amount: Math.abs(due) })),
             },
           ]
         : []),

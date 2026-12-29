@@ -16,6 +16,8 @@ import {
   SearchBox,
   UndoBar,
 } from '@/components/SpendingParts';
+import MoneyIn, { AddMoney, MoneyForm, putters } from '@/components/MoneyIn';
+import NamePill from '@/components/NamePill';
 import SettleUp from '@/components/SettleUp';
 import {
   cardClass,
@@ -30,7 +32,7 @@ import { round } from '@/lib/report';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { saveFile, shareFile } from '@/lib/save-file';
 import { parseSmartLine } from '@/lib/supabase';
-import { NAME_PILLS } from '@/lib/themes';
+import { budgetOf, totalIn } from '@/lib/trip-money';
 import { sharersOf, type Sharer } from '@/lib/trip-settle';
 import {
   convert,
@@ -43,6 +45,7 @@ import {
   TRIP_TYPE_INFO,
   TRIP_TYPES,
   type TripItem,
+  type TripMoney,
   type TripPerson,
   type TripType,
   type TripWithItems,
@@ -51,20 +54,14 @@ import type { SendTrip, Trips } from '@/lib/use-trips';
 import { useTouch, useWide } from '@/lib/use-wide';
 
 type ListLook = Look & { activeBgSoft: string; beat: string };
+/** What was just deleted, and what puts it back. */
+interface Deleted {
+  id: string;
+  name: string;
+  restore: Record<string, unknown>;
+}
 /** How long a delete can be undone. */
 const UNDO_MS = 5000;
-
-function NamePill({ person }: { person: TripPerson | undefined }) {
-  return (
-    <span
-      className={`inline-block max-w-full truncate rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-        person ? NAME_PILLS[person.color] : 'bg-ui-100 text-ui-700'
-      }`}
-    >
-      {person?.name ?? 'Someone Removed'}
-    </span>
-  );
-}
 
 /** What it came to against its budget. */
 function Summary({
@@ -82,8 +79,9 @@ function Summary({
   onOpenSettings?: () => void;
 }) {
   const { spent, types, months } = sumTrip(trip.items);
-  const left = round((trip.budget ?? 0) - spent);
-  const full = Math.max(trip.budget ?? 0, spent, 1);
+  const budget = budgetOf(trip);
+  const left = round((budget ?? 0) - spent);
+  const full = Math.max(budget ?? 0, spent, 1);
   const day = daysBetween(trip.start, trip.end ?? today);
   const wide = useWide();
   const when = trip.end
@@ -139,7 +137,7 @@ function Summary({
                 )}
               </h2>
               <p className={`${bigClass} text-ui-900`}>
-                {trip.budget === null ? 'No Budget' : trip.budget.toLocaleString()}
+                {budget === null ? 'No Budget' : budget.toLocaleString()}
               </p>
               <p className={noteClass}>{when}</p>
             </div>
@@ -152,7 +150,7 @@ function Summary({
                 </p>
               )}
             </div>
-            {trip.budget !== null && (
+            {budget !== null && (
               <div>
                 <p className={noteClass}>{left < 0 ? 'Over' : 'Left'}</p>
                 <p
@@ -184,16 +182,16 @@ function Summary({
             Ended
           </span>
         ) : (
-          trip.budget !== null && (
+          budget !== null && (
             <strong className="text-2xl font-extrabold tabular-nums text-ui-900">
-              {trip.budget.toLocaleString()}
+              {budget.toLocaleString()}
             </strong>
           )
         )}
       </div>
       <p className="text-xs text-ui-500">
         {when}
-        {trip.end && trip.budget !== null && ` · Budget ${trip.budget.toLocaleString()}`}
+        {trip.end && budget !== null && ` · Budget ${budget.toLocaleString()}`}
       </p>
       <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-ui-600">
         <span>
@@ -202,7 +200,7 @@ function Summary({
             {spent.toLocaleString()}
           </strong>
         </span>
-        {trip.budget !== null && (
+        {budget !== null && (
           <span>
             {left < 0 ? 'Over' : 'Left'}{' '}
             <strong
@@ -234,6 +232,8 @@ type AddItem = (
 /** Adds what was spent, such as "Taxi 150". */
 function AddSpending({
   trip,
+  people,
+  myId,
   today,
   ui,
   panel,
@@ -241,9 +241,12 @@ function AddSpending({
   again,
   inputRef,
   onAdd,
-  onClose,
+  onAddMoney,
+  onClose: closeBox,
 }: {
   trip: TripWithItems;
+  people: TripPerson[];
+  myId: string;
   today: string;
   ui: Look;
   /** Always open beside the list, on a PC. */
@@ -253,10 +256,16 @@ function AddSpending({
   again: TripItem | null;
   inputRef: React.RefObject<HTMLInputElement | null>;
   onAdd: AddItem;
+  onAddMoney: (money: Omit<TripMoney, 'added'>) => Promise<string | null>;
   onClose: () => void;
 }) {
   /** Its foreign amount, while the budget still uses that money. */
   const againForeign = again?.foreign?.currency === trip.currency ? again?.foreign : undefined;
+  const [kind, setKind] = useState<'spending' | 'money'>('spending');
+  const onClose = () => {
+    setKind('spending');
+    closeBox();
+  };
   const [text, setText] = useState(
     again ? `${again.items} ${againForeign?.amount ?? again.amount}` : ''
   );
@@ -300,102 +309,129 @@ function AddSpending({
 
   return (
     <AddFrame name={trip.name} panel={panel} open={open} onClose={onClose}>
-      <form
-        onSubmit={add}
+      <div
+        className="space-y-3"
         onKeyDown={(e) => {
           if (e.key === 'Escape') onClose();
         }}
-        aria-label="Add Spending"
-        className="space-y-2.5"
       >
-        <div className="flex gap-2">
-          <input
-            type="text"
-            ref={inputRef}
-            data-add-box={panel || undefined}
-            aria-label="What was it and how much"
-            autoComplete="off"
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              idRef.current = null;
+        <Choice
+          label="What to Add"
+          options={[
+            ['spending', 'Spending'],
+            ['money', 'Money In'],
+          ]}
+          value={kind}
+          onPick={setKind}
+        />
+        {kind === 'money' ? (
+          <AddMoney
+            trip={trip}
+            people={people}
+            myId={myId}
+            today={today}
+            ui={ui}
+            onAdd={async (money) => {
+              const problem = await onAddMoney(money);
+              // On a PC the box stays open, ready for the next person's.
+              if (!problem && !panel) setKind('spending');
+              return problem;
             }}
-            placeholder="e.g. Taxi 150"
-            className={`flex-1 ${fieldClass} ${ui.focusBorder}`}
           />
-          <button
-            type="submit"
-            aria-label="Add"
-            disabled={busy || !text.trim()}
-            className={`flex w-12 shrink-0 items-center justify-center rounded-xl ${ui.btnIcon}`}
-          >
-            <Plus className="h-5 w-5" />
-          </button>
-        </div>
-        {trip.currency && trip.rate && (
-          <div className="flex items-center justify-between gap-3">
-            <div
-              role="group"
-              aria-label="Amounts In"
-              className="grid grid-cols-2 gap-1 rounded-lg bg-ui-100 p-0.5"
-            >
-              {[trip.currency, HOME_CURRENCY].map((code, index) => (
+        ) : (
+          <form onSubmit={add} aria-label="Add Spending" className="space-y-2.5">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                ref={inputRef}
+                data-add-box={panel || undefined}
+                aria-label="What was it and how much"
+                autoComplete="off"
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  idRef.current = null;
+                }}
+                placeholder="e.g. Taxi 150"
+                className={`flex-1 ${fieldClass} ${ui.focusBorder}`}
+              />
+              <button
+                type="submit"
+                aria-label="Add"
+                disabled={busy || !text.trim()}
+                className={`flex w-12 shrink-0 items-center justify-center rounded-xl ${ui.btnIcon}`}
+              >
+                <Plus className="h-5 w-5" />
+              </button>
+            </div>
+            {trip.currency && trip.rate && (
+              <div className="flex items-center justify-between gap-3">
+                <div
+                  role="group"
+                  aria-label="Amounts In"
+                  className="grid grid-cols-2 gap-1 rounded-lg bg-ui-100 p-0.5"
+                >
+                  {[trip.currency, HOME_CURRENCY].map((code, index) => (
+                    <button
+                      key={code}
+                      type="button"
+                      aria-pressed={isForeign === (index === 0)}
+                      onClick={() => {
+                        setIsForeign(index === 0);
+                        idRef.current = null;
+                      }}
+                      className={`rounded-md px-3 py-1 text-xs font-semibold ${
+                        isForeign === (index === 0)
+                          ? 'bg-ui-0 text-ui-900 shadow-sm'
+                          : 'text-ui-600'
+                      }`}
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </div>
+                {typed && rate && (
+                  <span className="text-xs font-semibold tabular-nums text-ui-700">
+                    = {convert(typed.amount, rate).toLocaleString()} {HOME_CURRENCY}
+                  </span>
+                )}
+              </div>
+            )}
+            <div role="group" aria-label="What It Was For" className="flex flex-wrap gap-1.5">
+              {TRIP_TYPES.map((option) => (
                 <button
-                  key={code}
+                  key={option}
                   type="button"
-                  aria-pressed={isForeign === (index === 0)}
+                  aria-pressed={type === option}
                   onClick={() => {
-                    setIsForeign(index === 0);
-                    idRef.current = null;
+                    setType(option);
+                    setError(null);
                   }}
-                  className={`rounded-md px-3 py-1 text-xs font-semibold ${
-                    isForeign === (index === 0) ? 'bg-ui-0 text-ui-900 shadow-sm' : 'text-ui-600'
+                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                    type === option
+                      ? 'border-ui-900 bg-ui-900 text-ui-0'
+                      : 'border-ui-300 bg-ui-0 text-ui-700'
                   }`}
                 >
-                  {code}
+                  <span className={`h-2 w-2 rounded-full ${TRIP_TYPE_INFO[option].dot}`} />
+                  {TRIP_TYPE_INFO[option].label}
                 </button>
               ))}
             </div>
-            {typed && rate && (
-              <span className="text-xs font-semibold tabular-nums text-ui-700">
-                = {convert(typed.amount, rate).toLocaleString()} {HOME_CURRENCY}
-              </span>
-            )}
-          </div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-ui-600">
+              Day
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className={`rounded-lg border border-ui-300 bg-ui-0 px-2 py-1 text-base pc:text-sm font-normal text-ui-900 focus:outline-none ${ui.focusBorder}`}
+              />
+            </label>
+            <Problem text={error} />
+          </form>
         )}
-        <div role="group" aria-label="What It Was For" className="flex flex-wrap gap-1.5">
-          {TRIP_TYPES.map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={type === option}
-              onClick={() => {
-                setType(option);
-                setError(null);
-              }}
-              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                type === option
-                  ? 'border-ui-900 bg-ui-900 text-ui-0'
-                  : 'border-ui-300 bg-ui-0 text-ui-700'
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${TRIP_TYPE_INFO[option].dot}`} />
-              {TRIP_TYPE_INFO[option].label}
-            </button>
-          ))}
-        </div>
-        <label className="flex items-center gap-2 text-xs font-semibold text-ui-600">
-          Day
-          <input
-            type="date"
-            required
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={`rounded-lg border border-ui-300 bg-ui-0 px-2 py-1 text-base pc:text-sm font-normal text-ui-900 focus:outline-none ${ui.focusBorder}`}
-          />
-        </label>
-        <Problem text={error} />
-      </form>
+      </div>
     </AddFrame>
   );
 }
@@ -553,7 +589,83 @@ function ItemForm({
   );
 }
 
-/** Everything bought, the newest day first. */
+const rowClass = 'flex min-w-0 flex-1 items-start justify-between gap-3 py-0.5 text-left';
+
+/** Money put in, among what was bought that day. */
+function MoneyRow({
+  money,
+  name,
+  from,
+  canEdit,
+  isOpen,
+  isNew,
+  ui,
+  onOpen,
+  onSend,
+  onRemove,
+}: {
+  money: TripMoney;
+  /** Who it is from. */
+  name: string;
+  /** Who it can be from. */
+  from: TripPerson[];
+  canEdit: boolean;
+  isOpen: boolean;
+  isNew: boolean;
+  ui: ListLook;
+  onOpen: (id: string | null) => void;
+  onSend: SendTrip;
+  onRemove: () => void;
+}) {
+  const amount = money.amount.toLocaleString();
+  const row = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold text-ui-900">Money In</span>
+        <span className="block break-words text-[11px] text-ui-600">From {name}</span>
+      </span>
+      <strong className="shrink-0 text-sm leading-5 tabular-nums text-emerald-700 dark:text-emerald-400">
+        +{amount}
+      </strong>
+    </>
+  );
+  return (
+    <li
+      id={`item-${money.id}`}
+      className={`flex items-start gap-2 pl-3 pr-2.5 ${
+        isOpen ? `${ui.activeBgSoft} py-2.5` : 'bg-emerald-50 py-1.5 dark:bg-emerald-950/40'
+      } ${isNew ? `heartbeat ${ui.beat}` : ''}`}
+    >
+      {isOpen ? (
+        <MoneyForm money={money} from={from} ui={ui} onSend={onSend} onClose={() => onOpen(null)} />
+      ) : canEdit ? (
+        <>
+          <button
+            type="button"
+            aria-label={`Change Money In from ${name}, ${amount}`}
+            onClick={() => onOpen(money.id)}
+            className={rowClass}
+          >
+            {row}
+            <Pencil className="mt-[3px] hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
+          </button>
+          <button
+            type="button"
+            aria-label={`Delete Money In from ${name}`}
+            onClick={onRemove}
+            className={rowBinClass}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </>
+      ) : (
+        <div className={rowClass}>{row}</div>
+      )}
+    </li>
+  );
+}
+
+/** Everything bought and all money put in, the newest day first. */
 function Spending({
   trip,
   people,
@@ -565,6 +677,7 @@ function Spending({
   formatDay,
   onSend,
   onRemove,
+  onRemoveMoney,
   onAgain,
 }: {
   trip: TripWithItems;
@@ -579,13 +692,15 @@ function Spending({
   formatDay: (iso: string) => string;
   onSend: SendTrip;
   onRemove: (item: TripItem) => void;
+  onRemoveMoney: (money: TripMoney) => void;
   /** Left out once it has ended. */
   onAgain?: (item: TripItem) => void;
 }) {
   const wide = useWide();
   const [search, setSearch] = useState('');
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name;
-  const sharers = trip.split === 'none' ? [] : sharersOf(trip, people);
+  // Money put in is shared by percent instead.
+  const sharers = trip.split === 'none' || totalIn(trip) > 0 ? [] : sharersOf(trip, people);
   /** Such as "Kudey only", when not everyone shares it. */
   const sharedBy = (item: TripItem) => {
     const some = sharers.filter(({ ids }) => ids.some((id) => item.for?.includes(id)));
@@ -597,25 +712,31 @@ function Spending({
   const year = trip.start.slice(0, 4);
 
   const asked = search.trim().toLowerCase();
+  const matches = (parts: Array<string | number | undefined>) =>
+    parts.some((part) =>
+      String(part ?? '')
+        .toLowerCase()
+        .includes(asked)
+    );
+  const datesOf = (date: string) => [date, formatDay(date), formatTripDate(date)];
   const found = asked
     ? trip.items.filter((item) =>
-        [
+        matches([
           item.items,
           item.amount,
           item.foreign?.amount,
-          item.date,
-          formatDay(item.date),
-          formatTripDate(item.date),
+          ...datesOf(item.date),
           TRIP_TYPE_INFO[item.type].label,
           nameOf(item.by),
-        ].some((part) =>
-          String(part ?? '')
-            .toLowerCase()
-            .includes(asked)
-        )
+        ])
       )
     : trip.items;
-  const days = [...new Set(found.map((item) => item.date))].sort().reverse();
+  const foundMoney = asked
+    ? trip.money.filter(({ amount, date, by }) =>
+        matches(['Money In', amount, ...datesOf(date), nameOf(by)])
+      )
+    : trip.money;
+  const days = [...new Set([...found, ...foundMoney].map(({ date }) => date))].sort().reverse();
 
   return (
     <div className={wide ? `space-y-3 p-4 ${cardClass}` : 'space-y-2'}>
@@ -629,21 +750,30 @@ function Spending({
           </span>
         </div>
       )}
-      {trip.items.length > 0 && (
+      {trip.items.length + trip.money.length > 0 && (
         <div className="flex">
           <SearchBox value={search} onChange={setSearch} ui={ui} />
         </div>
       )}
       {asked && (
         <FoundBar
-          count={found.length}
+          count={found.length + foundMoney.length}
           total={round(found.reduce((sum, item) => sum + item.amount, 0))}
+          note={
+            foundMoney.length > 0
+              ? `, ${round(foundMoney.reduce((sum, { amount }) => sum + amount, 0)).toLocaleString()} put in`
+              : ''
+          }
         />
       )}
       {days.map((day) => {
-        const items = found
-          .filter((item) => item.date === day)
-          .sort((a, b) => b.added.localeCompare(a.added));
+        const items = found.filter((item) => item.date === day);
+        const rows = [
+          ...items.map((item) => ({ item, money: null, added: item.added })),
+          ...foundMoney
+            .filter(({ date }) => date === day)
+            .map((money) => ({ item: null, money, added: money.added })),
+        ].sort((a, b) => b.added.localeCompare(a.added));
         const total = items.reduce((sum, item) => sum + item.amount, 0);
         return (
           <section key={day} aria-label={formatDay(day)}>
@@ -652,14 +782,33 @@ function Spending({
                 {formatDay(day)}
                 {!day.startsWith(year) && `, ${day.slice(0, 4)}`}
               </h3>
-              <span className="tabular-nums">{round(total).toLocaleString()}</span>
+              {items.length > 0 && (
+                <span className="tabular-nums">{round(total).toLocaleString()}</span>
+              )}
             </div>
             <ul
               className={`divide-y divide-ui-100 ${
                 wide ? 'border-t border-ui-100' : `overflow-hidden ${cardClass}`
               }`}
             >
-              {items.map((item) => {
+              {rows.map(({ item, money }) => {
+                if (!item) {
+                  return (
+                    <MoneyRow
+                      key={money.id}
+                      money={money}
+                      name={nameOf(money.by) ?? 'Someone Removed'}
+                      from={putters(trip, people)}
+                      canEdit={canEdit}
+                      isOpen={openId === money.id}
+                      isNew={addedId === money.id}
+                      ui={ui}
+                      onOpen={setOpenId}
+                      onSend={onSend}
+                      onRemove={() => onRemoveMoney(money)}
+                    />
+                  );
+                }
                 const row = (
                   <>
                     <span className="min-w-0 flex-1">
@@ -680,8 +829,6 @@ function Spending({
                     </strong>
                   </>
                 );
-                const rowClass =
-                  'flex min-w-0 flex-1 items-start justify-between gap-3 py-0.5 text-left';
                 return (
                   <li
                     key={item.id}
@@ -890,7 +1037,7 @@ export default function ShortTerm({
   const inputRef = useRef<HTMLInputElement>(null);
   /** Deleted here, so it goes before the server answers. */
   const [goneIds, setGoneIds] = useState<string[]>([]);
-  const [deleted, setDeleted] = useState<TripItem | null>(null);
+  const [deleted, setDeleted] = useState<Deleted | null>(null);
   const [error, setError] = useState<string | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deletingRef = useRef<Promise<string | null>>(Promise.resolve(null));
@@ -900,40 +1047,47 @@ export default function ShortTerm({
     },
     []
   );
-  const trip = { ...saved, items: saved.items.filter(({ id }) => !goneIds.includes(id)) };
+  const trip = {
+    ...saved,
+    items: saved.items.filter(({ id }) => !goneIds.includes(id)),
+    money: saved.money.filter(({ id }) => !goneIds.includes(id)),
+  };
   const canAdd = trips.canRecord && !trip.end;
 
   const putBack = (id: string) => setGoneIds((ids) => ids.filter((other) => other !== id));
-  const removeItem = async (item: TripItem) => {
+  const remove = async (gone: Deleted, body: Record<string, unknown>) => {
     if (undoTimer.current) clearTimeout(undoTimer.current);
     setError(null);
-    setGoneIds((ids) => [...ids, item.id]);
-    setDeleted(item);
+    setGoneIds((ids) => [...ids, gone.id]);
+    setDeleted(gone);
     undoTimer.current = setTimeout(() => setDeleted(null), UNDO_MS);
-    const request = send({ id: trip.id, item_id: item.id, action: 'remove_item' });
+    const request = send({ id: trip.id, ...body });
     deletingRef.current = request;
     const problem = await request;
     if (!problem) return;
-    putBack(item.id);
-    setDeleted((current) => (current?.id === item.id ? null : current));
-    setError(`${item.items} was put back. ${problem}`);
+    putBack(gone.id);
+    setDeleted((current) => (current?.id === gone.id ? null : current));
+    setError(`${gone.name} was put back. ${problem}`);
   };
+  const removeItem = (item: TripItem) => {
+    const { id, foreign, ...rest } = item;
+    const restore = { ...rest, ...foreign, action: 'restore_item', item_id: id };
+    remove({ id, name: item.items, restore }, { action: 'remove_item', item_id: id });
+  };
+  const removeMoney = ({ id, ...rest }: TripMoney) =>
+    remove(
+      { id, name: 'Money In', restore: { ...rest, action: 'add_money', money_id: id } },
+      { action: 'remove_money', money_id: id }
+    );
   const undoRemove = async () => {
     if (!deleted) return;
     if (undoTimer.current) clearTimeout(undoTimer.current);
     setDeleted(null);
     // Putting it back before the delete lands would lose it.
     if (await deletingRef.current) return;
-    const { id, foreign, ...item } = deleted;
-    const problem = await send({
-      ...item,
-      ...foreign,
-      action: 'restore_item',
-      id: trip.id,
-      item_id: id,
-    });
+    const problem = await send({ id: trip.id, ...deleted.restore });
     if (problem) setError(`Could not undo. ${problem}`);
-    else putBack(id);
+    else putBack(deleted.id);
   };
 
   const openAdd = (item?: TripItem) => {
@@ -956,11 +1110,19 @@ export default function ShortTerm({
       onOpenSettings={onOpenSettings}
     />
   );
+  const showAdded = (id: string) => {
+    setAdding(false);
+    setAddedId(id);
+    setTimeout(() => setAddedId((current) => (current === id ? null : current)), HEARTBEAT_MS);
+    revealRow(`item-${id}`, { fromTop: true });
+  };
   const add = canAdd && (
     <AddSpending
       key={again?.count ?? 0}
       again={again?.item ?? null}
       trip={trip}
+      people={people}
+      myId={myId}
       today={today}
       ui={ui}
       panel={wide}
@@ -968,15 +1130,13 @@ export default function ShortTerm({
       inputRef={inputRef}
       onAdd={async (itemId, shown, details) => {
         const problem = await trips.add(trip.id, itemId, shown, details);
-        if (problem) return problem;
-        setAdding(false);
-        setAddedId(itemId);
-        setTimeout(
-          () => setAddedId((current) => (current === itemId ? null : current)),
-          HEARTBEAT_MS
-        );
-        revealRow(`item-${itemId}`, { fromTop: true });
-        return null;
+        if (!problem) showAdded(itemId);
+        return problem;
+      }}
+      onAddMoney={async ({ id, ...money }) => {
+        const problem = await send({ action: 'add_money', id: trip.id, money_id: id, ...money });
+        if (!problem) showAdded(id);
+        return problem;
       }}
       onClose={() => setAdding(false)}
     />
@@ -993,6 +1153,7 @@ export default function ShortTerm({
       formatDay={formatDay}
       onSend={(body) => send({ id: trip.id, ...body })}
       onRemove={removeItem}
+      onRemoveMoney={removeMoney}
       onAgain={canAdd ? openAdd : undefined}
     />
   );
@@ -1004,8 +1165,10 @@ export default function ShortTerm({
       />
     </div>
   );
+  const hasMoney = totalIn(trip) > 0;
+  const Settling = hasMoney ? MoneyIn : SettleUp;
   const settle = (
-    <SettleUp
+    <Settling
       trip={trip}
       people={people}
       canEdit={canEdit}
@@ -1016,8 +1179,9 @@ export default function ShortTerm({
   const breakdown = (
     <Breakdown trip={trip} people={people} themeKey={themeKey} ui={ui} formatMonth={formatMonth} />
   );
-  const editing = trip.items.some(({ id }) => id === openId);
-  const shownView = trip.items.length > 0 ? view : 'spending';
+  const editing = [...trip.items, ...trip.money].some(({ id }) => id === openId);
+  const hasSummary = trip.items.length > 0 || hasMoney;
+  const shownView = hasSummary ? view : 'spending';
   return (
     <main className="flex-1 space-y-3 px-3 pt-3">
       <Problem text={error} />
@@ -1040,7 +1204,7 @@ export default function ShortTerm({
       ) : (
         <div className="space-y-3">
           {summary}
-          {trip.items.length > 0 && (
+          {hasSummary && (
             <Choice
               label="Show"
               options={[
@@ -1069,7 +1233,7 @@ export default function ShortTerm({
       {!wide && canAdd && shownView === 'spending' && !editing && (
         <AddButton ui={ui} onClick={() => openAdd()} />
       )}
-      {deleted && <UndoBar name={deleted.items} ui={ui} onUndo={undoRemove} />}
+      {deleted && <UndoBar name={deleted.name} ui={ui} onUndo={undoRemove} />}
     </main>
   );
 }

@@ -4,9 +4,11 @@ import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
 import type { Person } from '@/lib/people';
 import { COLORS } from '@/lib/people-types';
+import { shareMoney } from '@/lib/trip-money';
 import { convert, TRIP_SPLITS, TRIP_TYPES, type Trip, type TripItem } from '@/lib/trip-types';
 import {
   addItem,
+  addMoney,
   addPayment,
   addTrip,
   canStartTrips,
@@ -16,13 +18,20 @@ import {
   readCurrency,
   readForeign,
   readItem,
+  readMoney,
+  readPutIn,
+  readRecorded,
   readTrip,
   readTrips,
   removeItem,
+  removeMoney,
   removePayment,
+  removeReturn,
   removeTrip,
   replaceItem,
+  replaceMoney,
   replaceTrip,
+  saveReturn,
 } from '@/lib/trips';
 
 export const dynamic = 'force-dynamic';
@@ -47,18 +56,22 @@ export async function GET(req: NextRequest) {
     if (!me) return noAccess();
     const [people, trips] = await Promise.all([getPeople(req), readTrips(me.id)]);
     const named = new Set(
-      trips.flatMap(({ trip, items }) => [
+      trips.flatMap(({ trip, items, money }) => [
         trip.owner,
         ...trip.members,
         ...items.map((item) => item.by),
+        ...Object.keys(trip.put_in),
+        ...money.map(({ by }) => by),
       ])
     );
     return NextResponse.json({
       trips: trips
-        .map(({ trip, items, payments }) => ({
+        .map(({ trip, items, payments, money, returns }) => ({
           ...trip,
           items,
           payments,
+          money,
+          returns,
           can_manage: canManage(trip, me),
         }))
         .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name)),
@@ -184,7 +197,7 @@ export async function POST(req: NextRequest) {
         COLORS.find((option) => !used.includes(option)) ??
         COLORS.find((option) => option !== me.color) ??
         COLORS[0];
-      const trip = { id: body.id, ...details, color, end: null, owner: me.id };
+      const trip = { id: body.id, ...details, color, end: null, owner: me.id, put_in: {} };
       await addTrip(trip);
       await tellAdded(trip, me, [me.id]);
       return done();
@@ -258,6 +271,52 @@ export async function POST(req: NextRequest) {
       return done();
     }
 
+    if (body.action === 'add_money' || body.action === 'change_money') {
+      if (!isId(body.money_id)) return fail('Nothing to change.');
+      const amount = readAmount(body.amount);
+      if (amount === null) return fail('Enter how much was put in.');
+      if (!known(body.by)) return fail('Choose who it is from.');
+      if (!isDay(body.date)) return fail('Choose the day.');
+      const put = { id: body.money_id, by: body.by, amount, date: body.date };
+      if (body.action === 'add_money') {
+        // One that was deleted has the time it was added, and goes back in its old place.
+        const when = Date.parse(String(body.added));
+        if (trip.end && !(when > 0)) {
+          return fail('This budget has ended. Open it again to add to it.');
+        }
+        const added = new Date(when > 0 ? Math.min(when, Date.now()) : Date.now()).toISOString();
+        await addMoney(trip.id, { ...put, added });
+        return done();
+      }
+      const before = await readMoney(trip.id, body.money_id);
+      if (!before) return gone();
+      return (await replaceMoney(trip.id, { ...before, ...put })) ? done() : gone();
+    }
+    if (body.action === 'remove_money') {
+      if (!isId(body.money_id)) return fail('Nothing to change.');
+      await removeMoney(trip.id, body.money_id);
+      return done();
+    }
+
+    if (body.action === 'return') {
+      if (!trip.end) return fail('End the budget first.');
+      const share = shareMoney({ ...trip, ...(await readRecorded(trip)) }).people.find(
+        ({ id }) => id === body.by
+      );
+      // Something was changed on another phone since they saw it.
+      if (!share || share.due === 0 || share.due !== Number(body.amount)) {
+        return fail('That has changed. Check it again.');
+      }
+      const added = new Date().toISOString();
+      await saveReturn(trip.id, { by: share.id, amount: share.due, added });
+      return done();
+    }
+    if (body.action === 'undo_return') {
+      if (!known(body.by)) return fail('Nothing to change.');
+      await removeReturn(trip.id, body.by);
+      return done();
+    }
+
     if (!canManage(trip, me)) return fail('Only who started it can do that.', 403);
     if (body.action === 'remove') {
       await removeTrip(trip.id);
@@ -268,7 +327,13 @@ export async function POST(req: NextRequest) {
       const details = readDetails(body, trip.owner, people, trip.members);
       if (typeof details === 'string') return fail(details);
       if (trip.end && details.start > trip.end) return fail('It can’t start after it ended.');
-      next = { ...trip, ...details };
+      // Left as it was by an app opened before there was any.
+      const asked = body.put_in === undefined ? trip.put_in : readPutIn(body.put_in);
+      if (!asked) return fail('Enter each amount as a number.');
+      const put_in = Object.fromEntries(
+        Object.entries(asked).filter(([id]) => known(id) || id in trip.put_in)
+      );
+      next = { ...trip, ...details, put_in };
     } else if (body.action === 'end') {
       if (!isDay(body.end)) return fail('Choose the day it ended.');
       if (body.end < trip.start) return fail('It can’t end before it started.');

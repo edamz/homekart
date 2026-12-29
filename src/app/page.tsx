@@ -1710,7 +1710,7 @@ export default function HomeKartApp() {
   /** The short-term budget on screen, which the whole app takes the colours of. */
   const shownTrip = tab === 'short' ? shortTerm.find(({ id }) => id === shortOpen) : undefined;
   // It closes by itself if it was removed or is no longer theirs to see.
-  const tripGone = tab === 'short' && !shownTrip;
+  const tripGone = tab === 'short' && !shownTrip && trips.hasLoaded;
   useEffect(() => {
     if (tripGone) setTab('log');
   }, [tripGone]);
@@ -2871,6 +2871,9 @@ entryGroups.map((group) => (
         <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">
           <HomeList monthKey={monthKey} refreshCount={homeRefresh} apiFetch={apiFetch} />
         </main>
+      )}
+      {tab === 'short' && !shownTrip && (
+        <main className="flex-1 p-6 text-center text-sm text-ui-500">Loading...</main>
       )}
       {shownTrip && me && trips.data && (
         <ShortTerm
