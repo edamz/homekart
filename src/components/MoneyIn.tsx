@@ -14,7 +14,7 @@ import {
   type Look,
 } from '@/components/TripForm';
 import { DOTS } from '@/lib/themes';
-import { shareMoney, totalIn } from '@/lib/trip-money';
+import { overspends, shareMoney, totalIn } from '@/lib/trip-money';
 import {
   formatTripDate,
   HOME_CURRENCY,
@@ -25,11 +25,12 @@ import {
 import type { SendTrip } from '@/lib/use-trips';
 
 /** Who can have put money in: everyone in the budget, and whoever did before. */
-export const putters = (trip: TripWithItems, people: TripPerson[]) =>
-  people.filter(
-    ({ id }) =>
-      trip.members.includes(id) || id in trip.put_in || trip.money.some(({ by }) => by === id)
+export function putters(trip: TripWithItems, people: TripPerson[]): TripPerson[] {
+  const since = [...trip.money, ...overspends(trip)];
+  return people.filter(
+    ({ id }) => trip.members.includes(id) || id in trip.put_in || since.some(({ by }) => by === id)
   );
+}
 
 /** Records money put in along the way: how much, and who it is from. */
 export function AddMoney({
@@ -199,7 +200,7 @@ export function MoneyForm({
   );
 }
 
-/** What everyone put in, their percent, and how what is left or short is shared by it. */
+/** What everyone put in, their percent, and how what is left is shared by it. */
 export default function MoneyIn({
   trip,
   people,
@@ -220,17 +221,18 @@ export default function MoneyIn({
   const personOf = (id: string) => people.find((person) => person.id === id);
   const nameOf = (id: string) => personOf(id)?.name ?? 'Someone Removed';
   const recorded = [
-    ...[...trip.money].sort(
-      (a, b) => b.date.localeCompare(a.date) || b.added.localeCompare(a.added)
-    ),
+    ...[
+      ...trip.money.map((money) => ({ ...money, isOver: false })),
+      ...overspends(trip).map((over) => ({ ...over, isOver: true })),
+    ].sort((a, b) => b.date.localeCompare(a.date) || b.added.localeCompare(a.added)),
     ...Object.entries(trip.put_in).map(([by, amount]) => ({
       id: `start-${by}`,
       by,
       amount,
       date: trip.start,
+      isOver: false,
     })),
   ];
-  const isOver = left < 0;
   const isShared = puts.length > 1 && (left !== 0 || puts.some(({ done }) => done !== 0));
   const send = async (body: Record<string, unknown>) => {
     setBusy(true);
@@ -270,11 +272,12 @@ export default function MoneyIn({
       <div className="mt-3 border-t border-ui-100 pt-2.5">
         <h3 className="text-xs font-bold text-ui-600">Recorded</h3>
         <ul aria-label="Recorded" className="mt-1.5 space-y-1.5 text-xs text-ui-600">
-          {recorded.map(({ id, by, amount, date }) => (
+          {recorded.map(({ id, by, amount, date, isOver }) => (
             <li key={id} className="flex items-baseline gap-2">
               <span className="w-12 shrink-0">{formatTripDate(date, false)}</span>
               <span className="min-w-0 flex-1 break-words">
                 From <strong className="text-ui-900">{nameOf(by)}</strong>
+                {isOver && ' · Paid over budget'}
               </span>
               <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
                 +{amount.toLocaleString()}
@@ -287,22 +290,10 @@ export default function MoneyIn({
         <div className="mt-3 border-t border-ui-100 pt-2.5">
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="text-sm font-bold text-ui-700">
-              {trip.end
-                ? isOver
-                  ? 'Share the Overspend'
-                  : 'Share the Surplus'
-                : isOver
-                  ? 'Overspent So Far'
-                  : 'Surplus So Far'}
+              {trip.end ? 'Share the Surplus' : 'Surplus So Far'}
             </h3>
-            <strong
-              className={`text-lg font-extrabold tabular-nums ${
-                isOver
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-emerald-700 dark:text-emerald-400'
-              }`}
-            >
-              {Math.abs(left).toLocaleString()}
+            <strong className="text-lg font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
+              {left.toLocaleString()}
             </strong>
           </div>
           <ul aria-label="Shares" className="mt-2 space-y-2">

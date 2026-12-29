@@ -32,7 +32,7 @@ import { round } from '@/lib/report';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { saveFile, shareFile } from '@/lib/save-file';
 import { parseSmartLine } from '@/lib/supabase';
-import { budgetOf, totalIn } from '@/lib/trip-money';
+import { budgetOf, overspends, totalIn } from '@/lib/trip-money';
 import { sharersOf, type Sharer } from '@/lib/trip-settle';
 import {
   convert,
@@ -708,6 +708,7 @@ function Spending({
       ? ` · For ${some.map(({ name }) => name).join(', ')}`
       : '';
   };
+  const over = new Map(overspends(trip).map(({ id, amount }) => [id, amount]));
   // Another year than the budget began in is written out.
   const year = trip.start.slice(0, 4);
 
@@ -822,6 +823,11 @@ function Spending({
                         {item.foreign &&
                           ` · ${item.foreign.amount.toLocaleString()} ${item.foreign.currency}`}
                         {sharedBy(item)}
+                        {over.has(item.id) && (
+                          <span className="font-semibold text-amber-700 dark:text-amber-300">
+                            · {over.get(item.id)?.toLocaleString()} over budget
+                          </span>
+                        )}
                       </span>
                     </span>
                     <strong className="shrink-0 text-sm leading-5 tabular-nums text-ui-900">
