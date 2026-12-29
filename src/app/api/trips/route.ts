@@ -155,6 +155,7 @@ function readSpending(
     // Left out of what is stored when undefined, so everyone shares it.
     for: sharing.length > 0 && sharing.length < trip.members.length ? sharing : undefined,
     foreign: foreign ?? undefined,
+    cash: body.cash === true ? true : undefined,
   };
 }
 
@@ -227,7 +228,13 @@ export async function POST(req: NextRequest) {
       }
       const item = await readItem(trip.id, body.item_id);
       if (!item) return gone();
-      const next = { ...item, ...spending, by: spending.by ?? item.by };
+      const next = {
+        ...item,
+        ...spending,
+        by: spending.by ?? item.by,
+        // An app opened before there was a choice says nothing about it.
+        cash: body.cash === undefined ? item.cash : spending.cash,
+      };
       return (await replaceItem(trip.id, next)) ? done() : gone();
     }
     if (body.action === 'remove_item') {
