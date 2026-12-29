@@ -823,12 +823,12 @@ function Spending({
                         {item.foreign &&
                           ` · ${item.foreign.amount.toLocaleString()} ${item.foreign.currency}`}
                         {sharedBy(item)}
-                        {over.has(item.id) && (
-                          <span className="font-semibold text-amber-700 dark:text-amber-300">
-                            · {over.get(item.id)?.toLocaleString()} over budget
-                          </span>
-                        )}
                       </span>
+                      {over.has(item.id) && (
+                        <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                          {over.get(item.id)?.toLocaleString()} over budget
+                        </span>
+                      )}
                     </span>
                     <strong className="shrink-0 text-sm leading-5 tabular-nums text-ui-900">
                       {item.amount.toLocaleString()}
