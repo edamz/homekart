@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, figureOf, round } from '@/lib/money';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -52,7 +53,6 @@ function shortMonth(monthKey: string, shownMonth: string): string {
   });
 }
 
-const round = (value: number) => Math.round(value * 100) / 100;
 const COMMON_NAMES = [
   'Rent',
   'Electricity',
@@ -340,8 +340,8 @@ export default function HomeBills({
             }`}
           >
             {left < 0
-              ? `You will be short by ${Math.abs(left).toLocaleString()}.`
-              : `After bills will be ${left.toLocaleString()}.`}
+              ? `You will be short by ${figure(Math.abs(left))}.`
+              : `After bills will be ${figure(left)}.`}
           </p>
         )}
         {errorText}
@@ -449,7 +449,7 @@ export default function HomeBills({
       <div className="pt-2.5 border-t border-ui-100">
         <div className="flex items-baseline justify-between gap-2 text-[11px] text-ui-500">
           <h4 className="font-semibold">Paid Before</h4>
-          {usual !== null && <span>Usually {usual.toLocaleString()}</span>}
+          {usual !== null && <span>Usually {figure(usual)}</span>}
         </div>
         <dl className="mt-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1">
           {(showAllPast ? newest : newest.slice(0, PAST_SHOWN)).map((month) => (
@@ -463,7 +463,7 @@ export default function HomeBills({
                   />
                 </span>
                 <span className="text-right text-xs font-bold text-ui-800 tabular-nums">
-                  {month.amount.toLocaleString()}
+                  {figure(month.amount)}
                 </span>
               </dd>
             </div>
@@ -494,9 +494,7 @@ export default function HomeBills({
             {cost === null ? (
               <p className="py-1 text-lg font-bold text-ui-500">No Amount Yet</p>
             ) : (
-              <p className="text-3xl font-extrabold text-ui-900 tabular-nums">
-                {cost.toLocaleString()}
-              </p>
+              <p className="text-3xl font-extrabold text-ui-900 tabular-nums">{figure(cost)}</p>
             )}
           </div>
           {editButton(shown)}
@@ -564,17 +562,17 @@ export default function HomeBills({
           <span className="shrink-0 flex items-center gap-1.5 text-sm font-bold text-ui-900 tabular-nums">
             {shown.paid ? (
               <>
-                {shown.paid.amount.toLocaleString()}
+                {figure(shown.paid.amount)}
                 <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" strokeWidth={3} />
               </>
             ) : shown.occasional ? (
               last && (
                 <span className="text-xs font-normal text-ui-500">
-                  Last {last.amount.toLocaleString()} in {shortMonth(last.month, monthKey)}
+                  Last {figure(last.amount)} in {shortMonth(last.month, monthKey)}
                 </span>
               )
             ) : (
-              shown.amount?.toLocaleString()
+              figureOf(shown.amount)
             )}
             <ChevronDown className={`w-4 h-4 text-ui-400 ${isOpen ? 'rotate-180' : ''}`} />
           </span>
@@ -769,7 +767,7 @@ function Money({ left, total }: { left: number; total: number }) {
                   : 'text-emerald-700 dark:text-emerald-400'
             }`}
           >
-            {value.toLocaleString()}
+            {figure(value)}
           </dd>
         </div>
       ))}
@@ -820,7 +818,7 @@ function PayForm({
             min="0"
             step="any"
             aria-label={`Amount paid for ${bill.name}`}
-            placeholder={usual === null ? 'Amount' : `Usually ${usual.toLocaleString()}`}
+            placeholder={usual === null ? 'Amount' : `Usually ${figure(usual)}`}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             className={`!w-auto min-w-0 flex-1 ${fieldClass}`}

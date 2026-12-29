@@ -1,5 +1,6 @@
 'use client';
 
+import { figure } from '@/lib/money';
 import React, { useEffect, useState } from 'react';
 import { Plus, ClipboardPaste } from 'lucide-react';
 import { AddFrame } from '@/components/SpendingParts';
@@ -141,7 +142,7 @@ export default function QuickAddSheet({
           <span className="font-bold">Parsed:</span>
           <span className="truncate max-w-[180px]">{quickPreview.items}</span>
           <span>·</span>
-          <span className="font-bold tabular-nums">{quickPreview.amount.toLocaleString()}</span>
+          <span className="font-bold tabular-nums">{figure(quickPreview.amount)}</span>
           {quickPreview.dateLabel && (
             <>
               <span>·</span>
@@ -156,7 +157,7 @@ export default function QuickAddSheet({
           {lastPrices.map(({ items, amount, date }) => (
             <li key={items}>
               Last time: {items}{' '}
-              <strong className="text-ui-900 tabular-nums">{amount.toLocaleString()}</strong>
+              <strong className="text-ui-900 tabular-nums">{figure(amount)}</strong>
               <span className="text-ui-500"> · {formatPriceDate(date)}</span>
             </li>
           ))}

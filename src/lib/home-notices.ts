@@ -1,3 +1,4 @@
+import { figure, round } from '@/lib/money';
 import { inHome, monthAfter, settledWith } from '@/lib/home-rules';
 import { claimValue } from '@/lib/budget';
 import { readHomeInfo } from '@/lib/home-list';
@@ -17,8 +18,6 @@ const REMIND_UNTIL_DAY = 9;
 /** The days before a month ends when its next budget should be checked. */
 const NEW_MONTH_DAYS = 5;
 
-const round = (value: number) => Math.round(value * 100) / 100;
-const money = (amount: number) => amount.toLocaleString('en-US');
 const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 
@@ -47,7 +46,7 @@ export async function sendHomeSummary(
   if (!(await claimValue('home:month_summary', month, (sent) => sent !== month))) return;
 
   const leftOrOver = (amount: number) =>
-    amount < 0 ? `${money(-amount)} over` : `${money(amount)} left`;
+    amount < 0 ? `${figure(-amount)} over` : `${figure(amount)} left`;
   const notSent = round(result.toSend - result.sent);
   const { left } = settledWith(result.inPot, result);
   const lines = [
@@ -57,17 +56,17 @@ export async function sendHomeSummary(
       .map((person) => `${person.name}: ${leftOrOver(round(person.budget - person.spent))}`),
     ...result.people
       .filter((person) => person.budget <= 0 && person.spent > 0)
-      .map((person) => `${person.name} spent ${money(person.spent)}`),
-    ...(notSent > 0 ? [`${money(notSent)} was not marked received`] : []),
+      .map((person) => `${person.name} spent ${figure(person.spent)}`),
+    ...(notSent > 0 ? [`${figure(notSent)} was not marked received`] : []),
     ...(result.sent > 0 && left !== 0
-      ? [left > 0 ? `Tap to share out ${money(left)}` : `Tap to make up ${money(-left)}`]
+      ? [left > 0 ? `Tap to share out ${figure(left)}` : `Tap to make up ${figure(-left)}`]
       : []),
   ];
   await tell(
     people.filter((person) => person.active && canSeeHome(person.role)).map((person) => person.id),
     {
-      title: `${(await readHomeInfo()).name ?? 'Home'}, ${monthName(month)}: ${money(spent)} spent${
-        result.estimate > 0 ? ` of ${money(result.estimate)}` : ''
+      title: `${(await readHomeInfo()).name ?? 'Home'}, ${monthName(month)}: ${figure(spent)} spent${
+        result.estimate > 0 ? ` of ${figure(result.estimate)}` : ''
       }`,
       body: lines.length > 0 ? `${lines.join('. ')}.` : 'Tap to see it.',
       // The month is settled at the top of the next one.
@@ -95,8 +94,8 @@ export async function remindAboutCollection(
   await tell(
     [holder.id],
     {
-      title: `${money(total)} still to come for ${monthName(month)}`,
-      body: `Not marked received: ${waiting.map(({ name, amount }) => `${name} ${money(amount)}`).join(', ')}`,
+      title: `${figure(total)} still to come for ${monthName(month)}`,
+      body: `Not marked received: ${waiting.map(({ name, amount }) => `${name} ${figure(amount)}`).join(', ')}`,
       url: `/?tab=home&view=budget&month=${month}`,
     },
     origin
@@ -127,7 +126,7 @@ export async function remindAboutNewMonth(
     {
       title: `Check ${monthName(next)}'s budget`,
       body: plan.from
-        ? `It will be the same as ${monthName(plan.from)}${total > 0 ? `, ${money(total)}` : ''}, unless you change it. Save it, then send everyone their part.`
+        ? `It will be the same as ${monthName(plan.from)}${total > 0 ? `, ${figure(total)}` : ''}, unless you change it. Save it, then send everyone their part.`
         : 'It is not set yet. Tap to set it up, then send everyone their part.',
       url: `/?tab=home&view=budget&month=${next}`,
     },

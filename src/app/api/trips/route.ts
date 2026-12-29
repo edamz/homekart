@@ -13,6 +13,8 @@ import {
   addPayment,
   addTrip,
   canStartTrips,
+  deleteForever,
+  emptyBin,
   isDay,
   isId,
   readAmount,
@@ -32,6 +34,7 @@ import {
   replaceItem,
   replaceMoney,
   replaceTrip,
+  restoreDeleted,
   saveReturn,
 } from '@/lib/trips';
 
@@ -57,22 +60,26 @@ export async function GET(req: NextRequest) {
     if (!me) return noAccess();
     const [people, trips] = await Promise.all([getPeople(req), readTrips(me.id)]);
     const named = new Set(
-      trips.flatMap(({ trip, items, money }) => [
+      trips.flatMap(({ trip, items, money, bin }) => [
         trip.owner,
         ...trip.members,
         ...items.map((item) => item.by),
         ...Object.keys(trip.put_in),
         ...money.flatMap(({ by, to }) => (to ? [by, to] : [by])),
+        ...bin.flatMap(({ kind, row }) =>
+          kind === 'money' && row.to ? [row.by, row.to] : [row.by]
+        ),
       ])
     );
     return NextResponse.json({
       trips: trips
-        .map(({ trip, items, payments, money, returns }) => ({
+        .map(({ trip, items, payments, money, returns, bin }) => ({
           ...trip,
           items,
           payments,
           money,
           returns,
+          bin,
           can_manage: canManage(trip, me),
         }))
         .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name)),
@@ -244,7 +251,21 @@ export async function POST(req: NextRequest) {
       return done();
     }
 
-    // Undoes a delete, also in a budget that has ended.
+    // Also in a budget that has ended.
+    if (body.action === 'restore_deleted' || body.action === 'delete_forever') {
+      if (!isId(body.deleted_id)) return fail('Nothing to change.');
+      if (body.action === 'restore_deleted') {
+        return (await restoreDeleted(trip.id, body.deleted_id)) ? done() : gone();
+      }
+      await deleteForever(trip.id, body.deleted_id);
+      return done();
+    }
+    if (body.action === 'empty_bin') {
+      await emptyBin(trip.id);
+      return done();
+    }
+
+    // How an app opened before there was a Recycle Bin undoes a delete.
     if (body.action === 'restore_item') {
       if (!isId(body.item_id)) return fail('Nothing to change.');
       const spending = readSpending({ ...body, for: undefined }, trip);
@@ -259,6 +280,7 @@ export async function POST(req: NextRequest) {
         // Back in its old place in the day.
         added: new Date(when > 0 ? Math.min(when, Date.now()) : Date.now()).toISOString(),
       });
+      await deleteForever(trip.id, body.item_id);
       return done();
     }
 
@@ -321,6 +343,7 @@ export async function POST(req: NextRequest) {
         }
         const added = new Date(when > 0 ? Math.min(when, Date.now()) : Date.now()).toISOString();
         await addMoney(trip.id, { ...put, added });
+        await deleteForever(trip.id, put.id);
         return done();
       }
       return (await replaceMoney(trip.id, { ...before, ...put })) ? done() : gone();

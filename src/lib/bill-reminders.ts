@@ -1,3 +1,4 @@
+import { figure, figureOf } from '@/lib/money';
 import { monthBefore } from '@/lib/home-rules';
 import { billsAccess, readBills } from '@/lib/bills';
 import { claimValue } from '@/lib/budget';
@@ -56,7 +57,7 @@ export async function billsToPay(today: string): Promise<DueBill[]> {
 }
 
 function nameAndAmount({ bill }: DueBill): string {
-  return bill.amount === null ? bill.name : `${bill.name} ${bill.amount.toLocaleString('en-US')}`;
+  return bill.amount === null ? bill.name : `${bill.name} ${figure(bill.amount)}`;
 }
 
 /**
@@ -96,7 +97,7 @@ export async function remindAboutBills(
   for (const [group, when] of groups) {
     if (group.length === 0) continue;
     const [first] = group;
-    const amount = first.bill.amount?.toLocaleString('en-US');
+    const amount = figureOf(first.bill.amount);
     const single =
       when === 'overdue'
         ? `${amount ? `${amount}, was` : 'Was'} due ${formatDay(first.due)}.`

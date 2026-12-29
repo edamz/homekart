@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, figureOf, round } from '@/lib/money';
 import React, { useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import NamePill from '@/components/NamePill';
@@ -12,7 +13,6 @@ import {
   Problem,
   type Look,
 } from '@/components/TripForm';
-import { round } from '@/lib/report';
 import { DOTS } from '@/lib/themes';
 import { budgetOf, onlineMoney, overspends, planOf, shareMoney } from '@/lib/trip-money';
 import {
@@ -311,7 +311,7 @@ export function Tiles({ label, tiles }: { label: string; tiles: Array<[string, n
       {tiles.map(([name, amount]) => (
         <div key={name} className="min-w-0 rounded-lg bg-ui-100 px-1 py-1.5">
           <dt className="text-[11px] text-ui-600">{name}</dt>
-          <dd className="text-sm font-bold tabular-nums text-ui-900">{amount.toLocaleString()}</dd>
+          <dd className="text-sm font-bold tabular-nums text-ui-900">{figure(amount)}</dd>
         </div>
       ))}
     </dl>
@@ -328,7 +328,7 @@ function Plan({ trip, people }: { trip: TripWithItems; people: TripPerson[] }) {
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-bold text-ui-700">Plan</h2>
         <strong className="text-lg font-extrabold tabular-nums text-ui-900">
-          {budgetOf(trip)?.toLocaleString()}
+          {figureOf(budgetOf(trip))}
         </strong>
       </div>
       <table className="mt-1 w-full table-fixed text-right text-sm tabular-nums">
@@ -350,8 +350,8 @@ function Plan({ trip, people }: { trip: TripWithItems; people: TripPerson[] }) {
                 <th className="py-1 text-left font-normal">
                   <NamePill person={people.find((person) => person.id === id)} />
                 </th>
-                <td className="text-ui-700">{planned.toLocaleString()}</td>
-                <td className="text-ui-900">{given.toLocaleString()}</td>
+                <td className="text-ui-700">{figure(planned)}</td>
+                <td className="text-ui-900">{figure(given)}</td>
                 <td
                   className={`font-bold ${
                     rest > 0
@@ -360,7 +360,7 @@ function Plan({ trip, people }: { trip: TripWithItems; people: TripPerson[] }) {
                   }`}
                 >
                   {rest > 0 ? (
-                    rest.toLocaleString()
+                    figure(rest)
                   ) : (
                     <Check aria-label="Done" className="ml-auto h-4 w-4" strokeWidth={3} />
                   )}
@@ -414,9 +414,7 @@ function Given({ trip, people, canEdit, ui, onSend }: MoneyProps) {
     <section aria-label="Money Given" className={`p-4 ${cardClass}`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-bold text-ui-700">Money Given</h2>
-        <strong className="text-lg font-extrabold tabular-nums text-ui-900">
-          {total.toLocaleString()}
-        </strong>
+        <strong className="text-lg font-extrabold tabular-nums text-ui-900">{figure(total)}</strong>
       </div>
       <div className="mt-1.5 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-ui-200">
         {puts.map(({ id, percent }) => (
@@ -433,7 +431,7 @@ function Given({ trip, people, canEdit, ui, onSend }: MoneyProps) {
             <span className="min-w-0 flex-1">
               <NamePill person={personOf(id)} />
             </span>
-            <span className="text-ui-700">{amount.toLocaleString()}</span>
+            <span className="text-ui-700">{figure(amount)}</span>
             <strong className="w-14 shrink-0 text-right text-ui-900">{percent}%</strong>
           </li>
         ))}
@@ -485,7 +483,7 @@ function Given({ trip, people, canEdit, ui, onSend }: MoneyProps) {
                 {isOver && ' · Cash had run out'}
               </span>
               <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
-                +{amount.toLocaleString()}
+                +{figure(amount)}
               </strong>
             </li>
           ))}
@@ -500,7 +498,7 @@ function Given({ trip, people, canEdit, ui, onSend }: MoneyProps) {
                     money
                   </span>
                   <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
-                    +{amount.toLocaleString()}
+                    +{figure(amount)}
                   </strong>
                 </li>
               )
@@ -515,7 +513,7 @@ function Given({ trip, people, canEdit, ui, onSend }: MoneyProps) {
               {trip.end ? 'Share the Surplus' : 'Surplus So Far'}
             </h3>
             <strong className="text-lg font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
-              {left.toLocaleString()}
+              {figure(left)}
             </strong>
           </div>
           <ul aria-label="Shares" className="mt-2 space-y-2">
@@ -531,12 +529,11 @@ function Given({ trip, people, canEdit, ui, onSend }: MoneyProps) {
                       {(rest || done) < 0 ? 'sends' : 'gets back'}
                     </span>
                     <span className="block text-lg font-extrabold tabular-nums text-ui-900">
-                      {Math.abs(rest || done).toLocaleString()}
+                      {figure(Math.abs(rest || done))}
                     </span>
                     {rest !== 0 && done !== 0 && (
                       <span className="block text-[11px] text-ui-500">
-                        {Math.abs(done).toLocaleString()} already{' '}
-                        {done < 0 ? 'received' : 'returned'}
+                        {figure(Math.abs(done))} already {done < 0 ? 'received' : 'returned'}
                       </span>
                     )}
                   </span>
@@ -576,10 +573,10 @@ function Given({ trip, people, canEdit, ui, onSend }: MoneyProps) {
                   <span className="min-w-0 break-words text-ui-600">
                     <strong className="text-ui-900">{nameOf(id)}</strong> · {percent}%
                     {done !== 0 &&
-                      ` · ${Math.abs(done).toLocaleString()} already ${done < 0 ? 'received' : 'returned'}`}
+                      ` · ${figure(Math.abs(done))} already ${done < 0 ? 'received' : 'returned'}`}
                   </span>
                   <strong className="text-sm tabular-nums text-ui-900">
-                    {Math.abs(due).toLocaleString()}
+                    {figure(Math.abs(due))}
                   </strong>
                 </li>
               )

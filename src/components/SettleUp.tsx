@@ -1,9 +1,9 @@
 'use client';
 
+import { figure, round } from '@/lib/money';
 import React, { useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { cardClass, Problem, type Look } from '@/components/TripForm';
-import { round } from '@/lib/report';
 import { getMaldivesDateKey } from '@/lib/supabase';
 import { settleTrip, type Transfer } from '@/lib/trip-settle';
 import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
@@ -73,7 +73,7 @@ export default function SettleUp({
                 <strong className="text-ui-900">{transfer.to.name}</strong>
               </span>
               <span className="block text-lg font-extrabold tabular-nums text-ui-900">
-                {transfer.amount.toLocaleString()}
+                {figure(transfer.amount)}
               </span>
             </span>
             {canEdit && (
@@ -101,10 +101,8 @@ export default function SettleUp({
                 <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={3} />
                 <span className="min-w-0 break-words">
                   {nameOf(payment.from)} sent {nameOf(payment.to)}{' '}
-                  <strong className="tabular-nums text-ui-900">
-                    {payment.amount.toLocaleString()}
-                  </strong>{' '}
-                  · {formatTripDate(getMaldivesDateKey(new Date(payment.added)), false)}
+                  <strong className="tabular-nums text-ui-900">{figure(payment.amount)}</strong> ·{' '}
+                  {formatTripDate(getMaldivesDateKey(new Date(payment.added)), false)}
                 </span>
               </span>
               {canEdit && (
@@ -135,8 +133,8 @@ export default function SettleUp({
           {sharers.map((sharer) => (
             <tr key={sharer.id}>
               <td className="break-words py-0.5 font-semibold text-ui-900">{sharer.name}</td>
-              <td className="py-0.5 text-right">{sharer.paid.toLocaleString()}</td>
-              <td className="py-0.5 text-right">{round(sharer.share).toLocaleString()}</td>
+              <td className="py-0.5 text-right">{figure(sharer.paid)}</td>
+              <td className="py-0.5 text-right">{figure(round(sharer.share))}</td>
             </tr>
           ))}
         </tbody>

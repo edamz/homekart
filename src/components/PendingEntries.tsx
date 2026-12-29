@@ -1,5 +1,6 @@
 'use client';
 
+import { figure } from '@/lib/money';
 import React from 'react';
 import { CloudOff, X } from 'lucide-react';
 
@@ -21,7 +22,7 @@ export default function PendingEntries({
         {entries.map((entry) => (
           <li key={entry.id} className="flex items-center justify-between gap-2 pt-1.5">
             <span className="min-w-0 break-words">
-              {entry.items} · <strong>{entry.amount.toLocaleString()}</strong>
+              {entry.items} · <strong>{figure(entry.amount)}</strong>
               {entry.error && (
                 <span className="block text-rose-700 dark:text-rose-300">{entry.error}</span>
               )}

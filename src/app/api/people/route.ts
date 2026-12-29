@@ -1,3 +1,4 @@
+import { round } from '@/lib/money';
 import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { readBudget } from '@/lib/home-plan';
@@ -153,7 +154,7 @@ async function changeBudget(
     if (taken(name)) return fail('You already have a budget with that name.');
     if (budgets.length >= MAX_BUDGETS) return fail(`You can have up to ${MAX_BUDGETS} budgets.`);
 
-    const amount = Number(body.amount ?? 0);
+    const amount = round(Number(body.amount ?? 0));
     const id = newId('b');
     if (Number.isFinite(amount) && amount > 0) {
       const { error } = await getSupabaseAdmin().from('homekart_settings').insert({

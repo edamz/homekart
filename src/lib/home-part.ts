@@ -1,7 +1,6 @@
+import { round } from '@/lib/money';
 import type { HomePlan } from '@/lib/home-rules';
 import type { EnvKey } from '@/lib/people-types';
-
-const round = (value: number) => Math.round(value * 100) / 100;
 
 /** One person's own part of a month in the home budget. */
 export interface PartAmounts {

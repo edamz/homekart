@@ -1,3 +1,4 @@
+import { figure, round } from '@/lib/money';
 import { billsToPay } from '@/lib/bill-reminders';
 import { billsAccess } from '@/lib/bills';
 import { claimValue } from '@/lib/budget';
@@ -16,7 +17,6 @@ import { INBOX } from '@/lib/inbox-store';
 const seenKey = (id: EnvKey) => `inbox-seen:${id}`;
 const DAY_MS = 86400000;
 
-const money = (amount: number) => amount.toLocaleString('en-US');
 const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 const dayText = (date: string) =>
@@ -88,11 +88,11 @@ function groupNotes(notes: Array<StoredNote & { id: string }>, seen: string): In
     const item = { id, kind, title, body, url, at, isNew: at > seen };
     const count = group.reduce((sum, note) => sum + (note.added?.count ?? 0), 0);
     if (!added || group.length === 1) return item;
-    const total = Math.round(group.reduce((sum, n) => sum + (n.added?.total ?? 0), 0) * 100) / 100;
+    const total = round(group.reduce((sum, n) => sum + (n.added?.total ?? 0), 0));
     return {
       ...item,
       title: `${added.who} added ${count} items`,
-      body: total > 0 ? `${added.where} · ${money(total)}` : added.where,
+      body: total > 0 ? `${added.where} · ${figure(total)}` : added.where,
     };
   });
 }
@@ -113,9 +113,9 @@ async function readNeeds(me: Person, people: Person[], seen: string): Promise<In
       kind: 'part' as const,
       title:
         owed > 0
-          ? `Send ${holder} ${money(owed)}`
+          ? `Send ${holder} ${figure(owed)}`
           : owed < 0
-            ? `${holder} sends you ${money(-owed)}`
+            ? `${holder} sends you ${figure(-owed)}`
             : `Your Part for ${monthName(month)}`,
       body: owed === 0 ? 'Nothing to send' : `Your part for ${monthName(month)}`,
       url: `/?tab=part&month=${month}`,
@@ -124,7 +124,7 @@ async function readNeeds(me: Person, people: Person[], seen: string): Promise<In
     ...toReceive.map(({ id, name, month, amount, at }) => ({
       id: `receive-${month}-${id}`,
       kind: 'part' as const,
-      title: `${name} sent ${money(amount)}`,
+      title: `${name} sent ${figure(amount)}`,
       body: `For ${monthName(month)}. When you have it, tap Confirm Received.`,
       url: `/?tab=home&view=budget&month=${month}`,
       at,
@@ -138,7 +138,7 @@ async function readNeeds(me: Person, people: Person[], seen: string): Promise<In
         title: `${bill.name} is ${when}`,
         body: [
           'Bill Pay',
-          ...(bill.amount === null ? [] : [money(bill.amount)]),
+          ...(bill.amount === null ? [] : [figure(bill.amount)]),
           ...(due < today ? [`was due ${dayText(due)}`] : []),
         ].join(' · '),
         url: `/?tab=home&view=bills&month=${month}`,

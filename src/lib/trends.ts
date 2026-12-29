@@ -1,10 +1,9 @@
+import { round, sum } from '@/lib/money';
 import type { PersonColor, YearMonth } from '@/lib/people-types';
 
 /** How many months Trends compares, with the open month last. */
 export const TREND_MONTHS = 6;
 
-export const round = (value: number) => Math.round(value * 100) / 100;
-export const sum = (values: number[]) => round(values.reduce((total, value) => total + value, 0));
 export const average = (values: number[]) =>
   values.length === 0 ? 0 : Math.round(sum(values) / values.length);
 

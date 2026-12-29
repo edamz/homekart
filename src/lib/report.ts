@@ -1,3 +1,4 @@
+import { figure, round } from '@/lib/money';
 import type { PersonColor } from '@/lib/people-types';
 
 export interface ReportRow {
@@ -55,10 +56,6 @@ export interface ReportOptions {
   /** Each bill by name, instead of only what they came to. */
   bills: boolean;
 }
-
-export const round = (value: number) => Math.round(value * 100) / 100;
-export const sum = (values: number[]) => round(values.reduce((total, value) => total + value, 0));
-export const figure = (amount: number) => amount.toLocaleString('en-US');
 
 /** What is left of an amount, or how far over it is. */
 export function leftOf(of: number, spent: number) {

@@ -1,6 +1,5 @@
+import { round } from '@/lib/money';
 import type { Carry, EnvKey, HomeShare, LastMonth, SettleHow } from '@/lib/people-types';
-
-const round = (value: number) => Math.round(value * 100) / 100;
 
 export interface HomeMoney {
   /** Everything people contribute this month. */

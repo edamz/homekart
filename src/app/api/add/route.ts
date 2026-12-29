@@ -1,3 +1,4 @@
+import { figure } from '@/lib/money';
 import { capitalizeItems } from '@/lib/item-name';
 import { after, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
@@ -65,7 +66,7 @@ async function saveEntry(
       envKey,
       {
         title: `Added to ${name}'s spending`,
-        body: `${parsed.items} — ${parsed.amount.toLocaleString('en-US')}`,
+        body: `${parsed.items} — ${figure(parsed.amount)}`,
       },
       origin
     );

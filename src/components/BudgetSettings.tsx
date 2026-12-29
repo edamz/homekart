@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, figureOf, round } from '@/lib/money';
 import React, { useEffect, useState } from 'react';
 import BackupSection from '@/components/BackupSection';
 import BudgetShortcut from '@/components/BudgetShortcut';
@@ -28,7 +29,6 @@ import { titleOf } from '@/lib/budget-name';
 import { mainLook, type Look } from '@/lib/budget-look';
 import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
 import { NAME_PILLS, THEMES } from '@/lib/themes';
-import { round } from '@/lib/report';
 import { budgetOf, hasMoneyIn } from '@/lib/trip-money';
 import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
 import { useAccount } from '@/lib/use-account';
@@ -204,7 +204,7 @@ export function ListSettings({
           {budget !== null && canSave && (
             <FieldRow
               label="Monthly Budget"
-              shown={budget > 0 ? budget.toLocaleString() : 'Not Set'}
+              shown={budget > 0 ? figure(budget) : 'Not Set'}
               value={budget > 0 ? String(budget) : ''}
               type="number"
               placeholder="e.g. 3000"
@@ -215,7 +215,7 @@ export function ListSettings({
           {homeBudget !== undefined && (
             <ActionRow
               label="Monthly Budget"
-              value={homeBudget ? homeBudget.toLocaleString() : 'Not Set'}
+              value={homeBudget ? figure(homeBudget) : 'Not Set'}
               onClick={onOpenHomeBudget}
             />
           )}
@@ -415,6 +415,7 @@ export function TripSettings({
   onSelectTheme,
   apiFetch,
   onRemoved,
+  onOpenBin,
   onClose,
 }: Shared & {
   trip: TripWithItems;
@@ -422,6 +423,7 @@ export function TripSettings({
   today: string;
   onSend: SendTrip;
   onRemoved: () => void;
+  onOpenBin: () => void;
 }) {
   const { account, failed, reload } = useAccount(me.id, apiFetch);
   const canChange = trip.can_manage && me.can_record;
@@ -445,6 +447,11 @@ export function TripSettings({
         onChange={onSelectTheme}
         apiFetch={apiFetch}
       />
+    </SettingsGroup>
+  );
+  const records = me.can_record && (
+    <SettingsGroup title="Records">
+      <ActionRow label="Recycle Bin" value={String(trip.bin.length)} onClick={onOpenBin} />
     </SettingsGroup>
   );
   const shortcut = me.can_record && !trip.end && (
@@ -475,7 +482,7 @@ export function TripSettings({
             {!hasPlan && (
               <FieldRow
                 label="Budget"
-                shown={trip.budget ? trip.budget.toLocaleString() : 'Not Set'}
+                shown={trip.budget ? figure(trip.budget) : 'Not Set'}
                 value={trip.budget ? String(trip.budget) : ''}
                 type="number"
                 placeholder="e.g. 15000"
@@ -518,7 +525,7 @@ export function TripSettings({
             )}
           </SettingsGroup>
           <SettingsGroup title="Money">
-            <SettingRow label="Plan" value={hasPlan ? budgetOf(trip)?.toLocaleString() : 'None'}>
+            <SettingRow label="Plan" value={hasPlan ? figureOf(budgetOf(trip)) : 'None'}>
               <Plan trip={trip} people={people} onSave={(put_in) => change({ put_in })} />
             </SettingRow>
             <SettingRow
@@ -529,6 +536,7 @@ export function TripSettings({
             </SettingRow>
           </SettingsGroup>
           {shortcut}
+          {records}
           <SettingsGroup title="Finish">
             {trip.end ? (
               <OpenAgain onOpen={() => onSend({ action: 'open_again', id: trip.id })} />
@@ -559,6 +567,7 @@ export function TripSettings({
         <>
           {theme}
           {shortcut}
+          {records}
           <p className={`px-1 ${noteClass}`}>
             {people.find((person) => person.id === trip.owner)?.name ?? 'Whoever'} started this
             budget and can change the rest.
@@ -670,7 +679,7 @@ function Plan({
       })}
       <div className="flex items-center justify-between gap-3 border-t border-ui-100 pt-2.5 text-sm font-bold text-ui-900">
         <span>
-          Budget <span className="tabular-nums">{total.toLocaleString()}</span>
+          Budget <span className="tabular-nums">{figure(total)}</span>
         </span>
         <SaveButton busy={busy} />
       </div>

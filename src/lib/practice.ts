@@ -1,3 +1,4 @@
+import { sum } from '@/lib/money';
 import { findHolder } from '@/lib/home-money';
 import {
   partFor,
@@ -30,7 +31,7 @@ import { listTrends } from '@/lib/list-trends';
 import type { Bill, EnvKey, HomeData, HomeListItem } from '@/lib/people-types';
 import { PRACTICE_SHOP } from '@/lib/shop-storage';
 import { practiceShopping } from '@/lib/practice-shopping';
-import { monthsUpTo, sum } from '@/lib/trends';
+import { monthsUpTo } from '@/lib/trends';
 
 /** The months to practise with. The first one is already over. */
 export const PRACTICE_MONTHS = ['2027-01', '2027-02', '2027-03'];

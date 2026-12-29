@@ -1,12 +1,5 @@
-import {
-  against,
-  figure,
-  round,
-  sideFor,
-  sum,
-  type Report,
-  type ReportOptions,
-} from '@/lib/report';
+import { figure, round, sum } from '@/lib/money';
+import { against, sideFor, type Report, type ReportOptions } from '@/lib/report';
 
 export interface ReportEntry {
   month_key: string;

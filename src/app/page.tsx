@@ -1,5 +1,7 @@
 'use client';
 
+import { describeMoney } from '@/lib/trip-types';
+import { figure, round } from '@/lib/money';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import ReportTab from '@/components/ReportTab';
@@ -1019,11 +1021,11 @@ export default function HomeKartApp() {
     };
   }, [searchAllMonths, envKey, entries.length]);
 
-  const totalAmount = entries.reduce((sum, item) => sum + item.amount, 0);
+  const totalAmount = round(entries.reduce((sum, item) => sum + item.amount, 0));
 
   const prevMonthKey = useMemo(() => shiftMonthKey(monthKey, -1), [monthKey]);
   const prevMonth = trends?.months.find(({ month }) => month === prevMonthKey);
-  const monthDiff = Math.round((totalAmount - (prevMonth?.spent ?? 0)) * 100) / 100;
+  const monthDiff = round(totalAmount - (prevMonth?.spent ?? 0));
 
   const searchPool = searchAllMonths && allEntries.length > 0 ? allEntries : entries;
 
@@ -1054,7 +1056,7 @@ export default function HomeKartApp() {
   /** Newest day first, with undated entries last. A search is one plain list. */
   const entryGroups = useMemo(() => {
     const total = (list: Entry[]) =>
-      Math.round(list.reduce((sum, entry) => sum + entry.amount, 0) * 100) / 100;
+      round(list.reduce((sum, entry) => sum + entry.amount, 0));
     if (searchQuery.trim()) {
       return [{ key: 'search', label: null, entries: filteredEntries, total: 0 }];
     }
@@ -1090,7 +1092,7 @@ export default function HomeKartApp() {
   }, [searchQuery, filteredEntries]);
 
   const filteredTotal = useMemo(
-    () => filteredEntries.reduce((sum, item) => sum + item.amount, 0),
+    () => round(filteredEntries.reduce((sum, item) => sum + item.amount, 0)),
     [filteredEntries]
   );
 
@@ -1251,7 +1253,7 @@ export default function HomeKartApp() {
 
     const dup = inViewedMonth ? findDuplicateEntry(parsed.items, parsed.amount) : undefined;
     if (dup) {
-      setDuplicateWarning(`Possible duplicate in ${formatMonthLabel(monthKey)}: "${dup.items}" (${dup.amount.toLocaleString()})`);
+      setDuplicateWarning(`Possible duplicate in ${formatMonthLabel(monthKey)}: "${dup.items}" (${figure(dup.amount)})`);
     } else {
       setDuplicateWarning(null);
     }
@@ -1682,7 +1684,7 @@ export default function HomeKartApp() {
     monthlyBudget > 0
       ? Math.min(100, Math.round((totalAmount / monthlyBudget) * 100))
       : 0;
-  const budgetRemaining = monthlyBudget - totalAmount;
+  const budgetRemaining = round(monthlyBudget - totalAmount);
 
   const pacing = budgetPacing(monthKey, monthlyBudget, budgetRemaining);
 
@@ -1755,12 +1757,32 @@ export default function HomeKartApp() {
       return { ...current, themes: theme ? { ...others, [budget]: theme } : others };
     });
   };
-  const showBin = !shownTrip && (!autoHideBinIcon || trashedEntries.length > 0);
+  /** Deleted from what is open. */
+  const binned = shownTrip
+    ? shownTrip.bin.map(({ id, kind, row }) => ({
+        id,
+        month_key: row.date.slice(0, 7),
+        items: kind === 'item' ? row.items : describeMoney(row, trips.data?.people ?? []),
+        amount: row.amount,
+      }))
+    : trashedEntries;
+  const showBin =
+    (!shownTrip || (me !== null && trips.canRecord)) && (!autoHideBinIcon || binned.length > 0);
   // Narrower where four would leave no room for the name.
   const isTight = showBin && me !== null;
   const headerButton = `${isTight ? 'w-7 min-[360px]:w-9 pc:w-7' : 'w-9'} h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition`;
+  const changeTripBin = async (body: Record<string, unknown>) => {
+    const problem = await trips.send({ id: shownTrip?.id, ...body });
+    setErrorBanner(problem);
+    if (problem) return;
+    setConfirmDeleteId(null);
+    setConfirmEmptyTrash(false);
+  };
   const openTrash = () => {
-    fetchTrash();
+    setErrorBanner(null);
+    if (shownTrip) trips.load();
+    else fetchTrash();
+    setTrashFilterMonth('ALL');
     setConfirmDeleteId(null);
     setConfirmEmptyTrash(false);
     setShowTrashModal(true);
@@ -2244,11 +2266,11 @@ export default function HomeKartApp() {
                 title="Recycle Bin"
               >
                 <Trash2 className="w-[18px] h-[18px]" />
-                {trashedEntries.length > 0 && (
+                {binned.length > 0 && (
                   <span
                     className={`absolute top-0.5 right-0 min-w-[15px] h-[15px] px-0.5 rounded-full ${ui.bar} text-slate-950 text-[10px] font-bold flex items-center justify-center leading-none`}
                   >
-                    {trashedEntries.length}
+                    {binned.length}
                   </span>
                 )}
               </button>
@@ -2319,7 +2341,7 @@ export default function HomeKartApp() {
           <div className={`text-right shrink-0 pc:mt-3 pc:text-left ${onHome || homeOpening ? 'hidden' : ''}`}>
             <span className="sr-only">Monthly Total</span>
             <span className="text-[28px] font-extrabold tracking-tight tabular-nums text-white block leading-none">
-              {totalAmount.toLocaleString()}
+              {figure(totalAmount)}
             </span>
             {prevMonth && prevMonth.spent > 0 && (
               <span
@@ -2330,8 +2352,8 @@ export default function HomeKartApp() {
                 {monthDiff === 0
                   ? `Same as ${formatShortMonth(prevMonthKey)}`
                   : monthDiff < 0
-                    ? `↓ ${Math.abs(monthDiff).toLocaleString()} vs ${formatShortMonth(prevMonthKey)}`
-                    : `↑ ${monthDiff.toLocaleString()} vs ${formatShortMonth(prevMonthKey)}`}
+                    ? `↓ ${figure(Math.abs(monthDiff))} vs ${formatShortMonth(prevMonthKey)}`
+                    : `↑ ${figure(monthDiff)} vs ${formatShortMonth(prevMonthKey)}`}
               </span>
             )}
           </div>
@@ -2348,7 +2370,7 @@ export default function HomeKartApp() {
               <span className="text-slate-400">
                 Budget:{' '}
                 <strong className="text-slate-200">
-                  {monthlyBudget.toLocaleString()}
+                  {figure(monthlyBudget)}
                 </strong>
               </span>
               <span
@@ -2359,8 +2381,8 @@ export default function HomeKartApp() {
                 }
               >
                 {budgetRemaining >= 0
-                  ? `${budgetRemaining.toLocaleString()} left`
-                  : `${Math.abs(budgetRemaining).toLocaleString()} over`}
+                  ? `${figure(budgetRemaining)} left`
+                  : `${figure(Math.abs(budgetRemaining))} over`}
                 {pacing && (
                   <span className="text-slate-400 font-normal"> · {pacing}</span>
                 )}
@@ -2499,7 +2521,7 @@ export default function HomeKartApp() {
               <ul className="mt-1 font-semibold">
                 {misplaced.map((entry) => (
                   <li key={entry.id} className="break-words">
-                    {entry.items} {entry.amount.toLocaleString()} ({formatEntryDate(entry.entry_date)})
+                    {entry.items} {figure(entry.amount)} ({formatEntryDate(entry.entry_date)})
                   </li>
                 ))}
               </ul>
@@ -2548,7 +2570,7 @@ export default function HomeKartApp() {
               ) : (
                 <>
                   Last &ldquo;{searchQuery.trim()}&rdquo;:{' '}
-                  <strong>{lastBoughtMatch.amount.toLocaleString()}</strong> on{' '}
+                  <strong>{figure(lastBoughtMatch.amount)}</strong> on{' '}
                   <strong>{formatEntryDateFull(lastBoughtMatch.entry_date)}</strong> (
                   {lastBoughtMatch.month_key})
                 </>
@@ -2589,7 +2611,7 @@ entryGroups.map((group) => (
                 {group.label && (
                   <h2 className="flex justify-between px-1.5 mb-1 text-xs font-bold text-ui-600">
                     <span>{group.label}</span>
-                    <span className="tabular-nums">{group.total.toLocaleString()}</span>
+                    <span className="tabular-nums">{figure(group.total)}</span>
                   </h2>
                 )}
                 <div className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden pc:rounded-none pc:border-x-0 pc:border-b-0 pc:border-ui-100 pc:shadow-none">
@@ -2772,7 +2794,7 @@ entryGroups.map((group) => (
                                 onClick={() => startEdit(entry)}
                                 className="shrink-0 text-sm leading-6 font-bold text-ui-900 tabular-nums cursor-pointer"
                               >
-                                {entry.amount.toLocaleString()}
+                                {figure(entry.amount)}
                               </div>
 
                               <button
@@ -3147,6 +3169,10 @@ entryGroups.map((group) => (
           onSend={trips.send}
           onSelectTheme={selectAppTheme}
           apiFetch={apiFetch}
+          onOpenBin={() => {
+            closeSettings();
+            openTrash();
+          }}
           onRemoved={closeSettings}
           onClose={closeSettings}
         />
@@ -3247,8 +3273,9 @@ entryGroups.map((group) => (
       {showTrashModal && (
         <TrashModal
           ui={ui}
-          trashedEntries={trashedEntries}
-          loadingTrash={loadingTrash}
+          trashedEntries={binned}
+          isTrip={shownTrip !== undefined}
+          loadingTrash={!shownTrip && loadingTrash}
           trashFilterMonth={trashFilterMonth}
           setTrashFilterMonth={setTrashFilterMonth}
           confirmDeleteId={confirmDeleteId}
@@ -3256,9 +3283,17 @@ entryGroups.map((group) => (
           confirmEmptyTrash={confirmEmptyTrash}
           setConfirmEmptyTrash={setConfirmEmptyTrash}
           formatMonthLabel={formatMonthLabel}
-          onRestore={handleRestoreEntry}
-          onPermanentDelete={handlePermanentDelete}
-          onEmptyTrash={handleEmptyTrash}
+          onRestore={(id) =>
+            shownTrip
+              ? changeTripBin({ action: 'restore_deleted', deleted_id: id })
+              : handleRestoreEntry(id)
+          }
+          onPermanentDelete={(id) =>
+            shownTrip
+              ? changeTripBin({ action: 'delete_forever', deleted_id: id })
+              : handlePermanentDelete(id)
+          }
+          onEmptyTrash={() => (shownTrip ? changeTripBin({ action: 'empty_bin' }) : handleEmptyTrash())}
           error={errorBanner}
           onClose={() => setShowTrashModal(false)}
         />

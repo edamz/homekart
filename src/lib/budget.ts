@@ -1,3 +1,4 @@
+import { figure, round } from '@/lib/money';
 import { readBudget } from '@/lib/home-plan';
 import { saveToInbox } from '@/lib/inbox-store';
 import { findBudget, peopleOf, readPeople } from '@/lib/people';
@@ -28,7 +29,7 @@ export async function getMonthTotal(
     count += (data ?? []).length;
     if ((data ?? []).length < PAGE_SIZE) break;
   }
-  return { total: Math.round(total * 100) / 100, count };
+  return { total: round(total), count };
 }
 
 /**
@@ -93,8 +94,8 @@ export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise
     });
     if (!isNew) return;
 
-    const spent = `${total.toLocaleString('en-US')} of ${budget.toLocaleString('en-US')} spent`;
-    const gap = Math.abs(Math.round((budget - total) * 100) / 100).toLocaleString('en-US');
+    const spent = `${figure(total)} of ${figure(budget)} spent`;
+    const gap = figure(Math.abs(round(budget - total)));
     const message =
       level === 2
         ? { title: separate ? `Over the ${separate.name} budget` : 'Over your monthly budget', body: `${spent}, ${gap} over.` }

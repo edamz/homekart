@@ -1,3 +1,4 @@
+import { round } from '@/lib/money';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
 import { capitalizeItems } from '@/lib/item-name';
@@ -47,7 +48,7 @@ function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
   if (!raw || typeof raw !== 'object') return null;
   const candidate = raw as { items?: unknown; amount?: unknown };
   if (typeof candidate.items !== 'string') return null;
-  const amount = Number(candidate.amount);
+  const amount = round(Number(candidate.amount));
   if (!candidate.items.trim() || !Number.isFinite(amount)) return null;
   return { items: capitalizeItems(candidate.items.trim()), amount };
 }
@@ -145,7 +146,7 @@ export async function POST(req: NextRequest) {
   }
 
   let items = typeof body.items === 'string' ? capitalizeItems(body.items.trim()) : '';
-  let amount = Number(body.amount);
+  let amount = round(Number(body.amount));
 
   if ((!items || !Number.isFinite(amount)) && typeof body.text === 'string') {
     const parsed = normalizeSmartLine(body.text);
@@ -251,7 +252,7 @@ export async function PATCH(req: NextRequest) {
     updates.items = body.items.trim();
   }
   if (body.amount !== undefined && Number.isFinite(Number(body.amount))) {
-    updates.amount = Number(body.amount);
+    updates.amount = round(Number(body.amount));
   }
   if (body.entry_date !== undefined) {
     if (body.entry_date && !isRealDate(String(body.entry_date))) {

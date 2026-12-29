@@ -51,6 +51,7 @@ function readSaved(): SavedTrips | null {
     put_in: trip.put_in ?? {},
     money: trip.money ?? [],
     returns: trip.returns ?? [],
+    bin: trip.bin ?? [],
   }));
   return { ...saved, data: { ...saved.data, trips } };
 }

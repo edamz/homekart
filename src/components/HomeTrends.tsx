@@ -1,10 +1,11 @@
 'use client';
 
+import { figure, round, sum } from '@/lib/money';
 import React, { useEffect, useState } from 'react';
 import MonthBars from '@/components/MonthBars';
 import { BigFigure, Change, Headline, Legend, TrendCard } from '@/components/TrendParts';
 import { NAME_PILLS } from '@/lib/themes';
-import { average, round, sum, type HomeTrends as Data, type TrendBill } from '@/lib/trends';
+import { average, type HomeTrends as Data, type TrendBill } from '@/lib/trends';
 
 const GROCERIES = 'bg-emerald-600';
 const BILLS = 'bg-violet-600 dark:bg-violet-500';
@@ -84,8 +85,7 @@ export default function HomeTrends({
                 ...(budgets.length > 0
                   ? [
                       {
-                        name:
-                          budgets.length === 1 ? `Budget ${budgets[0].toLocaleString()}` : 'Budget',
+                        name: budgets.length === 1 ? `Budget ${figure(budgets[0])}` : 'Budget',
                       },
                     ]
                   : []),
@@ -113,7 +113,7 @@ export default function HomeTrends({
         {data.bills && data.bills.length > 0 && (
           <TrendCard
             title={`Bills in ${name(data.month)}`}
-            note={`${sum(data.bills.map(({ paid }) => paid ?? 0)).toLocaleString()} paid`}
+            note={`${figure(sum(data.bills.map(({ paid }) => paid ?? 0)))} paid`}
           >
             <ul className="mt-1 divide-y divide-ui-100 tabular-nums">
               {data.bills.map((bill) => (
@@ -152,10 +152,10 @@ function HomeHeadline({ data, name }: { data: Data; name: (monthKey: string) => 
     return (
       <Headline
         tone={Number(data.today.slice(8))}
-        title={`${last.spent.toLocaleString()} spent by ${Number(data.today.slice(8))} ${name(last.month)}`}
+        title={`${figure(last.spent)} spent by ${Number(data.today.slice(8))} ${name(last.month)}`}
         note={
           last.estimate > 0
-            ? `${Math.abs(left).toLocaleString()} ${left < 0 ? 'over' : 'left of'} ${last.estimate.toLocaleString()}`
+            ? `${figure(Math.abs(left))} ${left < 0 ? 'over' : 'left of'} ${figure(last.estimate)}`
             : 'No budget set for this month yet'
         }
       />
@@ -175,8 +175,8 @@ function HomeHeadline({ data, name }: { data: Data; name: (monthKey: string) => 
             ? `Within budget ${within} months in a row`
             : `Within budget in ${within} of ${finished.length} months`
       }
-      note={`${spent.toLocaleString()} spent${finished.length > 1 ? ' on average' : ''}${
-        same ? `, of ${last.estimate.toLocaleString()}` : ''
+      note={`${figure(spent)} spent${finished.length > 1 ? ' on average' : ''}${
+        same ? `, of ${figure(last.estimate)}` : ''
       }`}
     />
   );
@@ -219,8 +219,8 @@ function Bar({
       <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
         <span className="min-w-0 truncate text-ui-700">{label}</span>
         <span className="shrink-0 text-ui-500">
-          <strong className="text-ui-900">{amount.toLocaleString()}</strong>
-          {of > 0 && ` of ${of.toLocaleString()}`}
+          <strong className="text-ui-900">{figure(amount)}</strong>
+          {of > 0 && ` of ${figure(of)}`}
         </span>
       </div>
       {of > 0 && (
@@ -233,7 +233,7 @@ function Bar({
       )}
       {of > 0 && over > 0 && (
         <p className="mt-1 text-xs font-bold tabular-nums text-rose-700 dark:text-rose-300">
-          ▲ {over.toLocaleString()} over
+          ▲ {figure(over)} over
         </p>
       )}
     </div>
@@ -294,9 +294,7 @@ function People({ data, name }: { data: Data; name: (monthKey: string) => string
                 {pill(person)}
                 <p className="mt-1 text-ui-500">
                   {done.length > 0
-                    ? `Average ${spent.toLocaleString()}${
-                        same && keeps > 0 ? ` of ${keeps.toLocaleString()}` : ''
-                      }`
+                    ? `Average ${figure(spent)}${same && keeps > 0 ? ` of ${figure(keeps)}` : ''}`
                     : 'Nothing before this month'}
                 </p>
                 {over.length > 0 && (
@@ -311,10 +309,7 @@ function People({ data, name }: { data: Data; name: (monthKey: string) => string
               <span
                 role="img"
                 aria-label={person.months
-                  .map(
-                    (month, index) =>
-                      `${name(data.months[index].month)} ${month.spent.toLocaleString()}`
-                  )
+                  .map((month, index) => `${name(data.months[index].month)} ${figure(month.spent)}`)
                   .join(', ')}
                 className="flex h-9 shrink-0 items-end"
               >
@@ -351,9 +346,9 @@ function BillRow({ bill, name }: { bill: TrendBill; name: (monthKey: string) => 
   const note = occasional
     ? 'Paid every few months'
     : usual !== null
-      ? `Usually ${usual.toLocaleString()}`
+      ? `Usually ${figure(usual)}`
       : amount !== null
-        ? `Set at ${amount.toLocaleString()}`
+        ? `Set at ${figure(amount)}`
         : 'Different each month';
   return (
     <li className="flex items-center justify-between gap-3 py-2 last:pb-0">
@@ -363,13 +358,13 @@ function BillRow({ bill, name }: { bill: TrendBill; name: (monthKey: string) => 
       </span>
       <span className="shrink-0 text-right text-xs text-ui-500">
         <span className="block text-sm font-bold text-ui-900">
-          {paid === null ? '–' : paid.toLocaleString()}
+          {paid === null ? '–' : figure(paid)}
         </span>
         {paid !== null
           ? usual !== null && <Change by={paid - usual} />
           : occasional
             ? last
-              ? `Last ${last.amount.toLocaleString()} in ${name(last.month)}`
+              ? `Last ${figure(last.amount)} in ${name(last.month)}`
               : 'None yet'
             : 'Not paid yet'}
       </span>

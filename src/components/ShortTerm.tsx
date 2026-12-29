@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, figureOf, round } from '@/lib/money';
 import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Check, Download, Pencil, Plus, Share, Trash2 } from 'lucide-react';
@@ -30,7 +31,6 @@ import {
 } from '@/components/TripForm';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import { lastFirst, rearrange } from '@/lib/rearrange';
-import { round } from '@/lib/report';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { saveFile, shareFile } from '@/lib/save-file';
 import { parseSmartLine } from '@/lib/supabase';
@@ -63,11 +63,10 @@ import type { SendTrip, Trips } from '@/lib/use-trips';
 import { useTouch, useWide } from '@/lib/use-wide';
 
 type ListLook = Look & { activeBgSoft: string; beat: string };
-/** What was just deleted, and what puts it back. */
+/** What was just deleted. */
 interface Deleted {
   id: string;
   name: string;
-  restore: Record<string, unknown>;
 }
 /** How long a delete can be undone. */
 const UNDO_MS = 5000;
@@ -129,7 +128,7 @@ function Summary({
       {months.map(([month, amount]) => (
         <div key={month} className="rounded-lg bg-ui-100 px-3 py-1.5">
           <dt className="text-[11px] text-ui-500">{formatMonth(month)}</dt>
-          <dd className="text-sm font-bold tabular-nums text-ui-900">{amount.toLocaleString()}</dd>
+          <dd className="text-sm font-bold tabular-nums text-ui-900">{figure(amount)}</dd>
         </div>
       ))}
     </dl>
@@ -161,16 +160,16 @@ function Summary({
                 )}
               </h2>
               <p className={`${bigClass} text-ui-900`}>
-                {budget === null ? 'No Budget' : budget.toLocaleString()}
+                {budget === null ? 'No Budget' : figure(budget)}
               </p>
               <p className={noteClass}>{when}</p>
             </div>
             <div>
               <p className={noteClass}>Spent</p>
-              <p className={`${bigClass} text-ui-900`}>{spent.toLocaleString()}</p>
+              <p className={`${bigClass} text-ui-900`}>{figure(spent)}</p>
               {day > 0 && spent > 0 && (
                 <p className={`${noteClass} tabular-nums`}>
-                  {Math.round(spent / day).toLocaleString()} a day
+                  {figure(Math.round(spent / day))} a day
                 </p>
               )}
             </div>
@@ -184,7 +183,7 @@ function Summary({
                       : 'text-emerald-700 dark:text-emerald-400'
                   }`}
                 >
-                  {Math.abs(left).toLocaleString()}
+                  {figure(Math.abs(left))}
                 </p>
               </div>
             )}
@@ -210,21 +209,21 @@ function Summary({
           <span className="shrink-0 text-xs text-ui-600">
             {budget === null && 'Spent '}
             <strong className="text-2xl font-extrabold tabular-nums text-ui-900">
-              {(budget ?? spent).toLocaleString()}
+              {figure(budget ?? spent)}
             </strong>
           </span>
         )}
       </div>
       <p className="text-xs text-ui-500">
         {when}
-        {trip.end && budget !== null && ` · Budget ${budget.toLocaleString()}`}
+        {trip.end && budget !== null && ` · Budget ${figure(budget)}`}
       </p>
       {(budget !== null || trip.end) && (
         <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-ui-600">
           <span>
             Spent{' '}
             <strong className="text-lg font-extrabold tabular-nums text-ui-900">
-              {spent.toLocaleString()}
+              {figure(spent)}
             </strong>
           </span>
           {budget !== null && (
@@ -237,7 +236,7 @@ function Summary({
                     : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
-                {Math.abs(left).toLocaleString()}
+                {figure(Math.abs(left))}
               </strong>
             </span>
           )}
@@ -431,7 +430,7 @@ function AddSpending({
                 </div>
                 {typed && rate && (
                   <span className="text-xs font-semibold tabular-nums text-ui-700">
-                    = {convert(typed.amount, rate).toLocaleString()} {HOME_CURRENCY}
+                    = {figure(convert(typed.amount, rate))} {HOME_CURRENCY}
                   </span>
                 )}
               </div>
@@ -638,8 +637,7 @@ function ItemForm({
         <>
           {foreign && (
             <p className="text-[11px] text-ui-500">
-              {convert(Number(amount) || 0, foreign.rate).toLocaleString()} {HOME_CURRENCY} at{' '}
-              {foreign.rate}
+              {figure(convert(Number(amount) || 0, foreign.rate))} {HOME_CURRENCY} at {foreign.rate}
             </p>
           )}
           {sharers.length > 1 && (
@@ -722,7 +720,7 @@ function MoneyRow({
   onSend: SendTrip;
   onRemove: () => void;
 }) {
-  const amount = money.amount.toLocaleString();
+  const amount = figure(money.amount);
   const title = toName ? 'Transfer' : 'Money In';
   const who = toName ? `${name} to ${toName}` : `From ${name}`;
   const label = `${title} from ${name}${toName ? ` to ${toName}` : ''}`;
@@ -885,7 +883,7 @@ function Spending({
           total={round(found.reduce((sum, item) => sum + item.amount, 0))}
           note={
             foundMoney.length > 0
-              ? `, ${round(foundMoney.reduce((sum, { amount }) => sum + amount, 0)).toLocaleString()} put in`
+              ? `, ${figure(round(foundMoney.reduce((sum, { amount }) => sum + amount, 0)))} put in`
               : ''
           }
         />
@@ -906,9 +904,7 @@ function Spending({
                 {formatDay(day)}
                 {!day.startsWith(year) && `, ${day.slice(0, 4)}`}
               </h3>
-              {items.length > 0 && (
-                <span className="tabular-nums">{round(total).toLocaleString()}</span>
-              )}
+              {items.length > 0 && <span className="tabular-nums">{figure(round(total))}</span>}
             </div>
             <Rearrange
               // Found rows may be only some of the day's.
@@ -948,18 +944,18 @@ function Spending({
                         {TRIP_TYPE_INFO[item.type].label}
                         {trip.members.length > 1 && ` · ${nameOf(item.by) ?? 'Someone Removed'}`}
                         {item.foreign &&
-                          ` · ${item.foreign.amount.toLocaleString()} ${item.foreign.currency}`}
+                          ` · ${figure(item.foreign.amount)} ${item.foreign.currency}`}
                         {sharedBy(item)}
                         {hasMoneyIn(trip) && <PaidPill isCash={item.cash === true} />}
                       </span>
                       {over.has(item.id) && (
                         <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                          {over.get(item.id)?.toLocaleString()} more than the cash left
+                          {figureOf(over.get(item.id))} more than the cash left
                         </span>
                       )}
                     </span>
                     <strong className="shrink-0 text-sm leading-5 tabular-nums text-ui-900">
-                      {item.amount.toLocaleString()}
+                      {figure(item.amount)}
                     </strong>
                   </>
                 );
@@ -996,7 +992,7 @@ function Spending({
                       <>
                         <button
                           type="button"
-                          aria-label={`Change ${item.items}, ${item.amount.toLocaleString()}`}
+                          aria-label={`Change ${item.items}, ${figure(item.amount)}`}
                           onClick={() => setOpenId(item.id)}
                           className={rowClass}
                         >
@@ -1083,9 +1079,7 @@ function Breakdown({
                   <span className={`h-2 w-2 rounded-full ${TRIP_TYPE_INFO[type].dot}`} />
                   {TRIP_TYPE_INFO[type].label}
                 </span>
-                <strong className="text-sm tabular-nums text-ui-900">
-                  {amount.toLocaleString()}
-                </strong>
+                <strong className="text-sm tabular-nums text-ui-900">{figure(amount)}</strong>
               </span>
               <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-ui-100">
                 <span
@@ -1104,9 +1098,7 @@ function Breakdown({
             {paid.map(([id, amount]) => (
               <li key={id} className="flex items-center justify-between gap-3">
                 <NamePill person={people.find((person) => person.id === id)} />
-                <strong className="text-sm tabular-nums text-ui-900">
-                  {amount.toLocaleString()}
-                </strong>
+                <strong className="text-sm tabular-nums text-ui-900">{figure(amount)}</strong>
               </li>
             ))}
           </ul>
@@ -1186,6 +1178,11 @@ export default function ShortTerm({
     },
     []
   );
+  // Once it is gone from what is saved it shows again if it is put back.
+  useEffect(() => {
+    const isSaved = (id: string) => [...saved.items, ...saved.money].some((row) => row.id === id);
+    setGoneIds((ids) => (ids.every(isSaved) ? ids : ids.filter(isSaved)));
+  }, [saved]);
   const here = <T extends { id: string; added: string }>(rows: T[]) =>
     rows
       .filter(({ id }) => !goneIds.includes(id))
@@ -1208,20 +1205,10 @@ export default function ShortTerm({
     setDeleted((current) => (current?.id === gone.id ? null : current));
     setError(`${gone.name} was put back. ${problem}`);
   };
-  const removeItem = (item: TripItem) => {
-    const { id, foreign, ...rest } = item;
-    const restore = { ...rest, ...foreign, action: 'restore_item', item_id: id };
-    remove({ id, name: item.items, restore }, { action: 'remove_item', item_id: id });
-  };
-  const removeMoney = ({ id, ...rest }: TripMoney) =>
-    remove(
-      {
-        id,
-        name: rest.to ? 'Transfer' : 'Money In',
-        restore: { ...rest, action: 'add_money', money_id: id },
-      },
-      { action: 'remove_money', money_id: id }
-    );
+  const removeItem = ({ id, items }: TripItem) =>
+    remove({ id, name: items }, { action: 'remove_item', item_id: id });
+  const removeMoney = ({ id, to }: TripMoney) =>
+    remove({ id, name: to ? 'Transfer' : 'Money In' }, { action: 'remove_money', money_id: id });
   const arrange = (day: string, ids: string[]) => {
     const rows = [...trip.items, ...trip.money].filter(({ date }) => date === day);
     const next = new Map([...placed, ...rearrange(rows, ids)]);
@@ -1241,7 +1228,11 @@ export default function ShortTerm({
     setDeleted(null);
     // Putting it back before the delete lands would lose it.
     if (await deletingRef.current) return;
-    const problem = await send({ id: trip.id, ...deleted.restore });
+    const problem = await send({
+      id: trip.id,
+      action: 'restore_deleted',
+      deleted_id: deleted.id,
+    });
     if (problem) setError(`Could not undo. ${problem}`);
     else putBack(deleted.id);
   };

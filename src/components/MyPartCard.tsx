@@ -1,5 +1,6 @@
 'use client';
 
+import { figure } from '@/lib/money';
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
 import { partSends, type MyPart } from '@/lib/home-part';
@@ -68,7 +69,7 @@ export default function MyPartCard({
             {owed === 0 ? (
               <Check className="mx-auto h-12 w-12" strokeWidth={3} />
             ) : (
-              Math.abs(owed).toLocaleString()
+              figure(Math.abs(owed))
             )}
           </p>
         </div>
@@ -76,7 +77,7 @@ export default function MyPartCard({
           {lines.map(({ label, value }) => (
             <div key={label} className="flex justify-between gap-3 py-2">
               <dt>{label}</dt>
-              <dd className="font-bold tabular-nums text-ui-900">{value.toLocaleString()}</dd>
+              <dd className="font-bold tabular-nums text-ui-900">{figure(value)}</dd>
             </div>
           ))}
         </dl>

@@ -1,7 +1,8 @@
+import { round, sum } from '@/lib/money';
 import type { EnvKey, PersonColor } from '@/lib/people-types';
 import { budgetOf, hasMoneyIn, shareMoney } from '@/lib/trip-money';
 import { settleTrip } from '@/lib/trip-settle';
-import { round, sideFor, sum, type Report } from '@/lib/report';
+import { sideFor, type Report } from '@/lib/report';
 
 /** What short-term spending can go on, in the order it is shown. */
 export const TRIP_TYPES = [
@@ -106,11 +107,18 @@ export interface TripReturn {
   added: string;
 }
 
+/** Something deleted, kept until it is put back or deleted for good. */
+export type TripDeleted = { id: string; deleted: string } & (
+  { kind: 'item'; row: TripItem } | { kind: 'money'; row: TripMoney }
+);
+
 export interface TripWithItems extends Trip {
   items: TripItem[];
   payments: TripPayment[];
   money: TripMoney[];
   returns: TripReturn[];
+  /** What was deleted, the last one first. */
+  bin: TripDeleted[];
   /** Whether the person asking may change, end or delete it. */
   can_manage: boolean;
 }
@@ -126,6 +134,16 @@ export interface TripPerson {
 export interface TripsData {
   trips: TripWithItems[];
   people: TripPerson[];
+}
+
+/** Money given in a few words, such as "Transfer, Kudey to Adam". */
+export function describeMoney(
+  { by, to }: TripMoney,
+  people: Array<Pick<TripPerson, 'id' | 'name'>>
+): string {
+  const nameOf = (id: string) =>
+    people.find((person) => person.id === id)?.name ?? 'Someone Removed';
+  return to ? `Transfer, ${nameOf(by)} to ${nameOf(to)}` : `Money In from ${nameOf(by)}`;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -1,5 +1,6 @@
 'use client';
 
+import { figure } from '@/lib/money';
 import React, { useState } from 'react';
 import SharePills from '@/components/SharePills';
 import { partnerOf } from '@/lib/people-types';
@@ -195,7 +196,7 @@ export function CurrencyFields({
       {currency && (
         <p className="text-[11px] text-ui-500">
           {Number(rate) > 0
-            ? `100 ${currency} is ${convert(100, Number(rate)).toLocaleString()} ${HOME_CURRENCY}. `
+            ? `100 ${currency} is ${figure(convert(100, Number(rate)))} ${HOME_CURRENCY}. `
             : ''}
           {isNew
             ? `You can still add amounts in ${HOME_CURRENCY} too.`
@@ -294,7 +295,8 @@ export default function TripForm({
       <div>
         <span className={labelClass}>Share With</span>
         <p className="mb-1.5 text-[11px] text-ui-500">
-          They can see and add to this budget only. They find it by tapping the budget name at the top.
+          They can see and add to this budget only. They find it by tapping the budget name at the
+          top.
         </p>
         <SharePills
           people={people.filter((person) => person.allowed && person.id !== myId)}
