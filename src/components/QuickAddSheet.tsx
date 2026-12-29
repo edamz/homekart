@@ -3,7 +3,9 @@
 import { figure } from '@/lib/money';
 import React, { useEffect, useState } from 'react';
 import { Plus, ClipboardPaste } from 'lucide-react';
+import { CategoryPills } from '@/components/CategoryPicker';
 import { AddFrame } from '@/components/SpendingParts';
+import { choicesFor, type Category } from '@/lib/categories';
 import { pricesFor, type LastPrice } from '@/lib/prices';
 import { getMaldivesDateKey, parseSmartLine } from '@/lib/supabase';
 
@@ -48,6 +50,10 @@ interface QuickAddSheetProps {
   onClose: () => void;
   /** Left out when offline, where pasting is not available. */
   onOpenPaste?: () => void;
+  categories: Category[];
+  /** The id of the one chosen for what is being added. */
+  category: string | null;
+  onCategory: (id: string | null) => void;
   error: string | null;
   saving: boolean;
 }
@@ -69,6 +75,9 @@ export default function QuickAddSheet({
   onSubmit,
   onClose,
   onOpenPaste,
+  categories,
+  category,
+  onCategory,
   error,
   saving,
 }: QuickAddSheetProps) {
@@ -128,6 +137,10 @@ export default function QuickAddSheet({
           </button>
         )}
       </form>
+
+      {choicesFor(categories, category).length > 0 && (
+        <CategoryPills optional categories={categories} value={category} onChange={onCategory} />
+      )}
 
       {error && (
         <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">

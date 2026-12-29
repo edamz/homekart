@@ -1,5 +1,7 @@
 import { figure } from '@/lib/money';
 import { alertIfNearBudget } from '@/lib/budget';
+import { categoryOf, namedCategory, splitCategory, type Category } from '@/lib/categories';
+import { readBudgetCategories, saveTypes } from '@/lib/category-store';
 import { capitalizeItems } from '@/lib/item-name';
 import { canOpen, findBudget, hashKey, readPeople, type Person } from '@/lib/people';
 import { notifyHomeEntries } from '@/lib/push';
@@ -9,7 +11,7 @@ import {
   getSupabaseAdmin,
   parseSmartLine,
 } from '@/lib/supabase';
-import { TRIP_TYPE_INFO, TRIP_TYPES, type Trip, type TripType } from '@/lib/trip-types';
+import type { Trip } from '@/lib/trip-types';
 import { addItem, isId, readAmount, readTrip } from '@/lib/trips';
 
 // A link for an iPhone Shortcut that adds to one budget, for one person.
@@ -32,24 +34,19 @@ export async function findOwnBudget(
   return trip?.members.includes(person.id) ? { name: trip.name, trip } : null;
 }
 
-/** Other words for a type, besides its name. */
-const TYPE_WORDS: Record<string, TripType> = {
-  ...Object.fromEntries(TRIP_TYPES.map((type) => [type, type])),
-  accommodation: 'room',
-  accomodation: 'room',
-  gift: 'gifts',
-};
+/** Other words for a category, besides its name. */
+const CATEGORY_WORDS = { accomodation: 'room', room: 'room', gift: 'gifts' };
 
-/** Reads "Dinner 420 food". Without a type at the end it is Misc. */
-export function parseTripLine(
-  line: string
-): { items: string; amount: number; type: TripType } | null {
-  const text = line.trim();
-  const [, before, word] = /^(.*?)[\s,]*([a-z]+)\.?$/i.exec(text) ?? [];
-  const type = word ? TYPE_WORDS[word.toLowerCase()] : undefined;
-  const parsed = (type && parseSmartLine(before)) || parseSmartLine(text);
-  if (!parsed) return null;
-  return { ...parsed, type: type ?? TYPE_WORDS[parsed.items.toLowerCase()] ?? 'misc' };
+/** Reads "Dinner 420 food", with the category in `type`, or null in it without one. */
+export function parseLinkLine(
+  line: string,
+  categories: Category[]
+): { items: string; amount: number; type: string | null } | null {
+  const found = splitCategory(line, categories, CATEGORY_WORDS);
+  const before = found && parseSmartLine(found.before);
+  if (before) return { ...before, type: found.id };
+  const parsed = parseSmartLine(line.trim());
+  return parsed && { ...parsed, type: namedCategory(parsed.items, categories, CATEGORY_WORDS) };
 }
 
 /**
@@ -94,7 +91,9 @@ export async function addByLink(
     return { text: `${name} has ended. Open it again in HomeKart to add to it.`, status: 409 };
   }
 
-  const parsed = trip ? parseTripLine(entry) : parseSmartLine(entry);
+  const categories =
+    trip?.categories ?? ((await readBudgetCategories(id)) ?? []).filter(({ on }) => on);
+  const parsed = parseLinkLine(entry, categories);
   const amount = readAmount(parsed?.amount);
   if (!parsed || amount === null) {
     const example = trip ? 'Dinner 420 food' : 'Eggs, chicken 210';
@@ -105,7 +104,8 @@ export async function addByLink(
   const said = `Added to ${name}: ${items}, ${figure(amount)}`;
 
   if (trip) {
-    const type = 'type' in parsed ? (parsed.type as TripType) : 'misc';
+    const type =
+      parsed.type ?? (categories.some((one) => one.id === 'misc') ? 'misc' : categories[0].id);
     const added = new Date().toISOString();
     await addItem(trip.id, {
       id: crypto.randomUUID(),
@@ -116,14 +116,21 @@ export async function addByLink(
       by: person.id,
       added,
     });
-    return { text: `${said} (${TRIP_TYPE_INFO[type].label})`, status: 200 };
+    return { text: `${said} (${categoryOf(categories, type).name})`, status: 200 };
   }
 
   const monthKey = getMaldivesMonthKey();
+  const entryId = crypto.randomUUID();
   const { error } = await getSupabaseAdmin()
     .from('homekart_entries')
-    .insert([{ env_key: id, month_key: monthKey, items, amount, entry_date: date }]);
+    .insert([{ id: entryId, env_key: id, month_key: monthKey, items, amount, entry_date: date }]);
   if (error) throw new Error(error.message);
+  if (parsed.type) {
+    // It is added already, so a problem with this must not make them add it again.
+    await saveTypes(new Map([[entryId, parsed.type]])).catch((err) =>
+      console.error('Saving the category failed', err)
+    );
+  }
   later(() => alertIfNearBudget(id, origin));
   later(() =>
     notifyHomeEntries({
@@ -134,5 +141,6 @@ export async function addByLink(
       origin,
     })
   );
-  return { text: said, status: 200 };
+  const went = parsed.type ? ` (${categoryOf(categories, parsed.type).name})` : '';
+  return { text: said + went, status: 200 };
 }

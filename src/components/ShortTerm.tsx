@@ -3,7 +3,16 @@
 import { figure, figureOf, round } from '@/lib/money';
 import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Check, Download, Pencil, Plus, Share, Trash2 } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Banknote,
+  Check,
+  Download,
+  Pencil,
+  Plus,
+  Share,
+  Trash2,
+} from 'lucide-react';
 import { toPng } from 'html-to-image';
 import PendingEntries from '@/components/PendingEntries';
 import ReportCard from '@/components/ReportCard';
@@ -18,6 +27,8 @@ import {
   UndoBar,
 } from '@/components/SpendingParts';
 import MoneyIn, { AddMoney, MoneyForm, putters, Tiles } from '@/components/MoneyIn';
+import CategoryIcon, { IconBox } from '@/components/CategoryIcon';
+import { CategoryPills, CategorySelect } from '@/components/CategoryPicker';
 import NamePill from '@/components/NamePill';
 import Rearrange, { dragClass } from '@/components/Rearrange';
 import SettleUp from '@/components/SettleUp';
@@ -29,6 +40,8 @@ import {
   Problem,
   type Look,
 } from '@/components/TripForm';
+import WhereItWent from '@/components/WhereItWent';
+import { CATEGORY_COLORS, categoryOf, choicesFor, type Category } from '@/lib/categories';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import { lastFirst, rearrange } from '@/lib/rearrange';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
@@ -51,12 +64,9 @@ import {
   HOME_CURRENCY,
   sumTrip,
   tripReport,
-  TRIP_TYPE_INFO,
-  TRIP_TYPES,
   type TripItem,
   type TripMoney,
   type TripPerson,
-  type TripType,
   type TripWithItems,
 } from '@/lib/trip-types';
 import type { SendTrip, Trips } from '@/lib/use-trips';
@@ -86,7 +96,7 @@ function Summary({
   /** Left out without a connection. */
   onOpenSettings?: () => void;
 }) {
-  const { spent, types, months } = sumTrip(trip.items);
+  const { spent, types, months } = sumTrip(trip);
   const budget = budgetOf(trip);
   const left = round((budget ?? 0) - spent);
   const leftLabel = left < 0 ? 'Over' : 'Left';
@@ -114,10 +124,10 @@ function Summary({
       : `Starts ${formatTripDate(trip.start)}`;
   const bar = (
     <div className="mt-1 flex h-2.5 gap-px overflow-hidden rounded-full bg-ui-200">
-      {types.map(({ type, amount }) => (
+      {types.map(({ category, amount }) => (
         <span
-          key={type}
-          className={TRIP_TYPE_INFO[type].dot}
+          key={category?.id ?? ''}
+          className={category ? CATEGORY_COLORS[category.color].bar : 'bg-ui-300'}
           style={{ width: `${(amount / full) * 100}%` }}
         />
       ))}
@@ -297,7 +307,10 @@ function AddSpending({
   const [text, setText] = useState(
     again ? `${again.items} ${againForeign?.amount ?? again.amount}` : ''
   );
-  const [type, setType] = useState<TripType | null>(again?.type ?? null);
+  const [type, setType] = useState<string | null>(() => {
+    const choices = choicesFor(trip.categories);
+    return again?.type ?? (choices.length === 1 ? choices[0].id : null);
+  });
   const [date, setDate] = useState(today);
   /** Only asked when people put cash in. */
   const asksCash = hasMoneyIn(trip);
@@ -435,27 +448,14 @@ function AddSpending({
                 )}
               </div>
             )}
-            <div role="group" aria-label="What It Was For" className="flex flex-wrap gap-1.5">
-              {TRIP_TYPES.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={type === option}
-                  onClick={() => {
-                    setType(option);
-                    setError(null);
-                  }}
-                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                    type === option
-                      ? 'border-ui-900 bg-ui-900 text-ui-0'
-                      : 'border-ui-300 bg-ui-0 text-ui-700'
-                  }`}
-                >
-                  <span className={`h-2 w-2 rounded-full ${TRIP_TYPE_INFO[option].dot}`} />
-                  {TRIP_TYPE_INFO[option].label}
-                </button>
-              ))}
-            </div>
+            <CategoryPills
+              categories={trip.categories}
+              value={type}
+              onChange={(next) => {
+                setType(next);
+                setError(null);
+              }}
+            />
             {asksCash && (
               <div role="group" aria-label="Paid With" className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -507,6 +507,7 @@ function AddSpending({
 /** Changes one thing that was bought. */
 function ItemForm({
   item,
+  categories,
   sharers,
   payers,
   asksCash,
@@ -516,6 +517,7 @@ function ItemForm({
   onClose,
 }: {
   item: TripItem;
+  categories: Category[];
   /** Who can have paid. */
   payers: TripPerson[];
   /** Only asked when people put cash in. */
@@ -588,20 +590,12 @@ function ItemForm({
       onClose={onClose}
       fields={
         <>
-          <label className={labelClass}>
-            For
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value as TripType)}
-              className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
-            >
-              {TRIP_TYPES.map((option) => (
-                <option key={option} value={option}>
-                  {TRIP_TYPE_INFO[option].label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CategorySelect
+            categories={categories}
+            value={type}
+            focusBorder={ui.focusBorder}
+            onChange={(next) => next && setType(next)}
+          />
           {payers.length > 1 && (
             <label className={labelClass}>
               Paid By
@@ -689,7 +683,7 @@ function PaidPill({ isCash }: { isCash: boolean }) {
   );
 }
 
-const rowClass = 'flex min-w-0 flex-1 items-start justify-between gap-3 py-0.5 text-left';
+const rowClass = 'flex min-w-0 flex-1 items-center justify-between gap-2.5 py-0.5 text-left';
 
 /** Money put in, among what was bought that day. */
 function MoneyRow({
@@ -726,6 +720,10 @@ function MoneyRow({
   const label = `${title} from ${name}${toName ? ` to ${toName}` : ''}`;
   const row = (
     <>
+      <IconBox
+        Icon={toName ? ArrowLeftRight : Banknote}
+        className="bg-emerald-200 text-emerald-800 dark:bg-emerald-800 dark:text-emerald-100"
+      />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold text-ui-900">{title}</span>
         <span className="flex items-center gap-1.5 text-[11px] text-ui-600">
@@ -742,7 +740,7 @@ function MoneyRow({
     <li
       id={`item-${money.id}`}
       data-row={money.id}
-      className={`${dragClass} flex items-start gap-2 pl-3 pr-2.5 ${
+      className={`${dragClass} flex items-center gap-2 pl-3 pr-2.5 ${
         isOpen ? `${ui.activeBgSoft} py-2.5` : 'bg-emerald-50 py-1.5 dark:bg-emerald-950/40'
       } ${isNew ? `heartbeat ${ui.beat}` : ''}`}
     >
@@ -757,7 +755,7 @@ function MoneyRow({
             className={rowClass}
           >
             {row}
-            <Pencil className="mt-[3px] hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
+            <Pencil className="hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
           </button>
           <button
             type="button"
@@ -818,7 +816,7 @@ function Spending({
   const sharedBy = (item: TripItem) => {
     const some = sharers.filter(({ ids }) => ids.some((id) => item.for?.includes(id)));
     return some.length > 0 && some.length < sharers.length
-      ? ` · For ${some.map(({ name }) => name).join(', ')}`
+      ? `For ${some.map(({ name }) => name).join(', ')}`
       : '';
   };
   const over = new Map(overspends(trip).map(({ id, amount }) => [id, amount]));
@@ -840,7 +838,7 @@ function Spending({
           item.amount,
           item.foreign?.amount,
           ...datesOf(item.date),
-          TRIP_TYPE_INFO[item.type].label,
+          categoryOf(trip.categories, item.type).name,
           nameOf(item.by),
           hasMoneyIn(trip) ? (item.cash ? 'Cash' : 'Online') : '',
         ])
@@ -935,17 +933,17 @@ function Spending({
                 }
                 const row = (
                   <>
+                    <CategoryIcon named category={categoryOf(trip.categories, item.type)} />
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-ui-900">{item.items}</span>
                       <span className="flex items-center gap-1.5 text-[11px] text-ui-500">
-                        <span
-                          className={`shrink-0 h-1.5 w-1.5 rounded-full ${TRIP_TYPE_INFO[item.type].dot}`}
-                        />
-                        {TRIP_TYPE_INFO[item.type].label}
-                        {trip.members.length > 1 && ` · ${nameOf(item.by) ?? 'Someone Removed'}`}
-                        {item.foreign &&
-                          ` · ${figure(item.foreign.amount)} ${item.foreign.currency}`}
-                        {sharedBy(item)}
+                        {[
+                          trip.members.length > 1 && (nameOf(item.by) ?? 'Someone Removed'),
+                          item.foreign && `${figure(item.foreign.amount)} ${item.foreign.currency}`,
+                          sharedBy(item),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                         {hasMoneyIn(trip) && <PaidPill isCash={item.cash === true} />}
                       </span>
                       {over.has(item.id) && (
@@ -964,13 +962,14 @@ function Spending({
                     key={item.id}
                     id={`item-${item.id}`}
                     data-row={item.id}
-                    className={`${dragClass} flex items-start gap-2 pl-3 pr-2.5 ${
+                    className={`${dragClass} flex items-center gap-2 pl-3 pr-2.5 ${
                       openId === item.id ? `${ui.activeBgSoft} py-2.5` : 'py-1.5'
                     } ${addedId === item.id ? `heartbeat ${ui.beat}` : ''}`}
                   >
                     {openId === item.id ? (
                       <ItemForm
                         item={item}
+                        categories={trip.categories}
                         payers={people.filter(
                           (person) => trip.members.includes(person.id) || person.id === item.by
                         )}
@@ -997,7 +996,7 @@ function Spending({
                           className={rowClass}
                         >
                           {row}
-                          <Pencil className="mt-[3px] hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
+                          <Pencil className="hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
                         </button>
                         <button
                           type="button"
@@ -1040,9 +1039,8 @@ function Breakdown({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const { types, people: paid } = sumTrip(trip.items);
+  const { types, people: paid } = sumTrip(trip);
   if (types.length === 0) return null;
-  const most = Math.max(...types.map(({ amount }) => amount));
   const theme = REPORT_THEMES[themeKey];
   const ImageIcon = onPhone ? Share : Download;
 
@@ -1071,25 +1069,7 @@ function Breakdown({
     <>
       <section aria-label="Where It Went" className={`p-4 ${cardClass}`}>
         <h2 className="text-sm font-bold text-ui-700">Where It Went</h2>
-        <ul className="mt-2 space-y-2">
-          {types.map(({ type, amount }) => (
-            <li key={type} className="text-xs text-ui-700">
-              <span className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2">
-                  <span className={`h-2 w-2 rounded-full ${TRIP_TYPE_INFO[type].dot}`} />
-                  {TRIP_TYPE_INFO[type].label}
-                </span>
-                <strong className="text-sm tabular-nums text-ui-900">{figure(amount)}</strong>
-              </span>
-              <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-ui-100">
-                <span
-                  className={`block h-full rounded-full ${TRIP_TYPE_INFO[type].dot}`}
-                  style={{ width: `${(amount / most) * 100}%` }}
-                />
-              </span>
-            </li>
-          ))}
-        </ul>
+        <WhereItWent items={trip.items} categories={trip.categories} />
       </section>
       {trip.members.length > 1 && (
         <section aria-label="Who Paid" className={`p-4 ${cardClass}`}>

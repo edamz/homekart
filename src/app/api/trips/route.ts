@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { saveToInbox } from '@/lib/inbox-store';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
+import { isPreset, TRIP_CATEGORIES, usedBy, withCategory } from '@/lib/categories';
 import type { Person } from '@/lib/people';
 import { COLORS } from '@/lib/people-types';
 import { rearrange } from '@/lib/rearrange';
 import { shareMoney } from '@/lib/trip-money';
-import { convert, TRIP_SPLITS, TRIP_TYPES, type Trip, type TripItem } from '@/lib/trip-types';
+import { convert, TRIP_SPLITS, type Trip, type TripItem } from '@/lib/trip-types';
 import {
   addItem,
   addMoney,
@@ -135,7 +136,9 @@ function readDetails(
 /** What was bought, or what is wrong with it. */
 function readSpending(
   body: Record<string, unknown>,
-  trip: Trip
+  trip: Trip,
+  /** What it is changed from. Its category may be one that is gone. */
+  before?: TripItem
 ): (Omit<TripItem, 'id' | 'by' | 'added'> & { by?: string }) | string {
   const items = String(body.items ?? '')
     .trim()
@@ -147,8 +150,12 @@ function readSpending(
   const amount = foreign ? convert(foreign.amount, foreign.rate) : readAmount(body.amount);
   if (body.currency && !foreign) return `Enter an amount in ${body.currency}.`;
   if (!items || amount === null) return 'Enter what it was and the amount, such as Taxi 150.';
-  const type = TRIP_TYPES.find((option) => option === body.type);
-  if (!type) return 'Choose what it was for.';
+  const type = body.type;
+  if (
+    typeof type !== 'string' ||
+    (type !== before?.type && !trip.categories.some(({ id }) => id === type))
+  )
+    return 'Choose what it was for.';
   if (!isDay(body.date)) return 'Choose the day.';
   const by = trip.members.find((id) => id === body.by);
   const asked: unknown[] = Array.isArray(body.for) ? body.for : [];
@@ -206,7 +213,15 @@ export async function POST(req: NextRequest) {
         COLORS.find((option) => !used.includes(option)) ??
         COLORS.find((option) => option !== me.color) ??
         COLORS[0];
-      const trip = { id: body.id, ...details, color, end: null, owner: me.id, put_in: {} };
+      const trip = {
+        id: body.id,
+        ...details,
+        color,
+        end: null,
+        owner: me.id,
+        put_in: {},
+        categories: TRIP_CATEGORIES,
+      };
       await addTrip(trip);
       await tellAdded(trip, me, [me.id]);
       return done();
@@ -221,9 +236,11 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'add_item' || body.action === 'change_item') {
       if (!isId(body.item_id)) return fail('Nothing to change.');
-      const spending = readSpending(body, trip);
+      const item = body.action === 'add_item' ? null : await readItem(trip.id, body.item_id);
+      if (body.action === 'change_item' && !item) return gone();
+      const spending = readSpending(body, trip, item ?? undefined);
       if (typeof spending === 'string') return fail(spending);
-      if (body.action === 'add_item') {
+      if (!item) {
         if (trip.end) return fail('This budget has ended. Open it again to add to it.');
         const added = new Date().toISOString();
         await addItem(trip.id, {
@@ -234,8 +251,6 @@ export async function POST(req: NextRequest) {
         });
         return done();
       }
-      const item = await readItem(trip.id, body.item_id);
-      if (!item) return gone();
       const next = {
         ...item,
         ...spending,
@@ -396,6 +411,22 @@ export async function POST(req: NextRequest) {
       next = { ...trip, end: body.end };
     } else if (body.action === 'open_again') {
       next = { ...trip, end: null };
+    } else if (body.action === 'save_category' || body.action === 'remove_category') {
+      let categories: typeof trip.categories | string;
+      if (body.action === 'save_category') {
+        categories = withCategory(trip.categories, body.category);
+      } else {
+        const id = String(body.category_id);
+        if (isPreset(id)) return fail('Nothing to change.');
+        const { items, bin } = await readRecorded(trip);
+        const uses =
+          items.filter(({ type }) => type === id).length +
+          bin.filter(({ kind, row }) => kind === 'item' && row.type === id).length;
+        categories = uses > 0 ? usedBy(uses) : trip.categories.filter((other) => other.id !== id);
+      }
+      if (typeof categories === 'string') return fail(categories);
+      if (!categories.some(({ on }) => on)) return fail('Keep at least one category on.');
+      next = { ...trip, categories };
     } else {
       return fail('Nothing to change.');
     }

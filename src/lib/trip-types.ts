@@ -1,31 +1,9 @@
 import { round, sum } from '@/lib/money';
+import { byCategory, type Category } from '@/lib/categories';
 import type { EnvKey, PersonColor } from '@/lib/people-types';
 import { budgetOf, hasMoneyIn, shareMoney } from '@/lib/trip-money';
 import { settleTrip } from '@/lib/trip-settle';
 import { sideFor, type Report } from '@/lib/report';
-
-/** What short-term spending can go on, in the order it is shown. */
-export const TRIP_TYPES = [
-  'travel',
-  'room',
-  'food',
-  'gifts',
-  'shopping',
-  'medical',
-  'misc',
-] as const;
-export type TripType = (typeof TRIP_TYPES)[number];
-
-/** Written out in full because Tailwind only finds complete class names. */
-export const TRIP_TYPE_INFO: Record<TripType, { label: string; dot: string }> = {
-  travel: { label: 'Travel', dot: 'bg-sky-500' },
-  room: { label: 'Accommodation', dot: 'bg-violet-500' },
-  food: { label: 'Food', dot: 'bg-emerald-500' },
-  gifts: { label: 'Gifts', dot: 'bg-pink-500' },
-  shopping: { label: 'Shopping', dot: 'bg-amber-500' },
-  medical: { label: 'Medical', dot: 'bg-red-500' },
-  misc: { label: 'Misc', dot: 'bg-slate-500' },
-};
 
 export const TRIP_SPLITS = ['none', 'person', 'family'] as const;
 export type TripSplit = (typeof TRIP_SPLITS)[number];
@@ -61,13 +39,16 @@ export interface Trip {
   rate: number | null;
   /** What each person plans to give. Real money is in `money`. */
   put_in: Record<EnvKey, number>;
+  /** What its spending can go on. */
+  categories: Category[];
 }
 
 export interface TripItem {
   id: string;
   items: string;
   amount: number;
-  type: TripType;
+  /** The id of its category. */
+  type: string;
   date: string;
   /** Who paid. */
   by: EnvKey;
@@ -180,14 +161,11 @@ function totals<K extends string>(items: TripItem[], keyOf: (item: TripItem) => 
   return found;
 }
 
-/** What it came to, by what it went on, by month and by who paid. */
-export function sumTrip(items: TripItem[]) {
-  const types = totals(items, (item) => item.type);
+/** What it came to, by category, by month and by who paid. */
+export function sumTrip({ items, categories }: Pick<TripWithItems, 'items' | 'categories'>) {
   return {
     spent: sum(items.map((item) => item.amount)),
-    types: TRIP_TYPES.map((type) => ({ type, amount: types.get(type) ?? 0 })).filter(
-      ({ amount }) => amount > 0
-    ),
+    types: byCategory(items, categories),
     months: [...totals(items, (item) => item.date.slice(0, 7))].sort(([a], [b]) =>
       a.localeCompare(b)
     ),
@@ -201,7 +179,7 @@ export function tripReport(
   people: TripPerson[],
   formatMonth: (monthKey: string) => string
 ): Report {
-  const { spent, types, months, people: paid } = sumTrip(trip.items);
+  const { spent, types, months, people: paid } = sumTrip(trip);
   const most = Math.max(1, ...types.map(({ amount }) => amount));
   const budget = budgetOf(trip) ?? 0;
   const { total: putIn, left, people: puts } = shareMoney(trip);
@@ -225,8 +203,8 @@ export function tripReport(
     sections: [
       {
         title: 'Where It Went',
-        rows: types.map(({ type, amount }) => ({
-          label: TRIP_TYPE_INFO[type].label,
+        rows: types.map(({ category, amount }) => ({
+          label: category?.name ?? 'No Category',
           amount,
           bar: amount / most,
         })),

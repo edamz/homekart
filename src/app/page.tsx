@@ -72,6 +72,9 @@ import { budgetLooks, budgetsOf, mainLook, type Look } from '@/lib/budget-look';
 import { forgetTrips, useTrips } from '@/lib/use-trips';
 import { useMyPart } from '@/lib/use-my-part';
 import MyPartCard from '@/components/MyPartCard';
+import CategoryIcon from '@/components/CategoryIcon';
+import { CategorySelect } from '@/components/CategoryPicker';
+import { categoryOf, choicesFor, MONTHLY_CATEGORIES, type Category } from '@/lib/categories';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
 import PracticeMode from '@/components/PracticeMode';
@@ -91,6 +94,8 @@ interface Entry {
   amount: number;
   entry_date?: string | null;
   created_at?: string;
+  /** The id of its category. */
+  type?: string;
 }
 
 /** 'short' is a short-term budget, which is a place of its own without the other tabs. */
@@ -266,8 +271,12 @@ const LOAD_TIMEOUT_MS = 8000;
 const LOAD_ATTEMPTS = 3;
 const LOAD_RETRY_MS = 1000;
 
+/** Says a changed category, and nothing when it is as it was. */
+const typeChange = (before: string | null | undefined, after: string | null | undefined) =>
+  (before ?? null) === (after ?? null) ? {} : { type: after ?? null };
+
 function getEntriesSignature(list: Entry[]): string {
-  return list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}:${e.entry_date ?? ''}`).join('|');
+  return list.map((e) => `${e.id}:${e.items}:${Number(e.amount)}:${e.entry_date ?? ''}:${e.type ?? ''}`).join('|');
 }
 
 export default function HomeKartApp() {
@@ -315,6 +324,7 @@ export default function HomeKartApp() {
   const [editItems, setEditItems] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [editDate, setEditDate] = useState('');
+  const [editCategory, setEditCategory] = useState<string | null>(null);
   const [isReordering, setIsReordering] = useState(false);
 
   const [showQuickAdd, setShowQuickAdd] = useState(false);
@@ -335,6 +345,15 @@ export default function HomeKartApp() {
   const [exportTheme, setExportTheme] = useState<ReportThemeKey>('emerald');
 
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
+  /** The open budget's own categories, or null when it has only what each starts with. */
+  const [ownCategories, setOwnCategories] = useState<Category[] | null>(null);
+  const categories = ownCategories ?? MONTHLY_CATEGORIES;
+  /** What the item being added is for. */
+  const [quickCategory, setQuickCategory] = useState<string | null>(null);
+  /** The same list again changes nothing on screen. */
+  const showCategories = useCallback((next: Category[] | null) => {
+    setOwnCategories((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+  }, []);
   /** The home budget decides it, so Settings leaves it out. */
   const [budgetManaged, setBudgetManaged] = useState(false);
   /** The month whose home budget hasn't been set yet, if it is the open one. */
@@ -432,6 +451,8 @@ export default function HomeKartApp() {
     setTrends(null);
     setTrendsFailed(false);
     setMonthlyBudget(saved?.budget ?? 0);
+    setOwnCategories(saved?.categories ?? null);
+    setQuickCategory(null);
     setDeletedBackup(null);
     setShowSettingsModal(false);
     try {
@@ -615,8 +636,13 @@ export default function HomeKartApp() {
   useEffect(() => {
     const isLoaded = loadedFor === `${envKey}:${monthKey}`;
     if (access !== 'ready' || !isLoaded || monthKey !== getMaldivesMonthKey()) return;
-    saveEntries(envKey, { month: monthKey, entries, budget: monthlyBudget });
-  }, [access, loadedFor, envKey, monthKey, entries, monthlyBudget]);
+    saveEntries(envKey, {
+      month: monthKey,
+      entries,
+      budget: monthlyBudget,
+      ...(ownCategories ? { categories: ownCategories } : {}),
+    });
+  }, [access, loadedFor, envKey, monthKey, entries, monthlyBudget, ownCategories]);
 
   // Leave the offline screen by itself once the connection is back.
   useEffect(() => {
@@ -914,6 +940,7 @@ export default function HomeKartApp() {
         }));
         lastEntriesSigRef.current = getEntriesSignature(normalized);
         setEntries(normalized);
+        showCategories(json.categories ?? null);
         setLoadedFor(`${envKey}:${monthKey}`);
       }
     } catch (e) {
@@ -923,7 +950,7 @@ export default function HomeKartApp() {
     } finally {
       if (isLatest()) setLoading(false);
     }
-  }, [monthKey, envKey, requestEntries]);
+  }, [monthKey, envKey, requestEntries, showCategories]);
 
   const silentRefresh = useCallback(async () => {
     if (access !== 'ready' || editingId || isReordering) return;
@@ -939,6 +966,7 @@ export default function HomeKartApp() {
       const isCurrent =
         loads === entryLoadsRef.current && changes === entryChangesRef.current;
       if (isCurrent && res.ok && Array.isArray(json.entries)) {
+        showCategories(json.categories ?? null);
         const normalized = json.entries.map((row: Entry) => ({
           ...row,
           amount: Number(row.amount),
@@ -963,7 +991,7 @@ export default function HomeKartApp() {
     } catch {
       // Ignore silent background errors
     }
-  }, [access, monthKey, envKey, loadedFor, editingId, isReordering, fetchBudget, fetchTrends]);
+  }, [access, monthKey, envKey, loadedFor, editingId, isReordering, fetchBudget, fetchTrends, showCategories]);
 
   useEffect(() => {
     if (access === 'ready') fetchEntries();
@@ -1038,6 +1066,7 @@ export default function HomeKartApp() {
         const fullDate = formatEntryDateFull(entry.entry_date).toLowerCase();
         return (
           entry.items.toLowerCase().includes(q) ||
+          (entry.type && categoryOf(categories, entry.type).name.toLowerCase().includes(q)) ||
           String(entry.amount).includes(q) ||
           entry.month_key.toLowerCase().includes(q) ||
           (entry.entry_date ?? '').includes(q) ||
@@ -1051,7 +1080,7 @@ export default function HomeKartApp() {
         if (da !== db) return db.localeCompare(da);
         return b.month_key.localeCompare(a.month_key);
       });
-  }, [entries, allEntries, searchAllMonths, searchQuery]);
+  }, [entries, allEntries, searchAllMonths, searchQuery, categories]);
 
   /** Newest day first, with undated entries last. A search is one plain list. */
   const entryGroups = useMemo(() => {
@@ -1085,6 +1114,10 @@ export default function HomeKartApp() {
         total: total(list),
       }));
   }, [filteredEntries, searchQuery]);
+
+  /** Icons show once a category is switched on, or something shown has one. */
+  const showsCategories =
+    categories.some(({ on }) => on) || filteredEntries.some(({ type }) => type);
 
   const lastBoughtMatch = useMemo(() => {
     if (!searchQuery.trim() || filteredEntries.length === 0) return null;
@@ -1170,6 +1203,7 @@ export default function HomeKartApp() {
       setMonthKey(getMaldivesMonthKey());
       setFormError(null);
       setQuickInput(text);
+      setQuickCategory(entry.type ?? null);
       if (!hasAddPanel) setShowQuickAdd(true);
     });
     quickInputRef.current?.focus();
@@ -1265,6 +1299,7 @@ export default function HomeKartApp() {
       items: capitalizeItems(parsed.items),
       amount: parsed.amount,
       entry_date: entryDate,
+      ...(quickCategory ? { type: quickCategory } : {}),
     };
 
     savingRef.current = true;
@@ -1275,6 +1310,7 @@ export default function HomeKartApp() {
     setFormError(message);
     if (!message) {
       setQuickInput('');
+      setQuickCategory(null);
       setShowQuickAdd(false);
       showAdded(newEntry.id);
     }
@@ -1363,6 +1399,7 @@ export default function HomeKartApp() {
     setEditItems(entry.items);
     setEditAmount(String(entry.amount));
     setEditDate(entry.entry_date ?? '');
+    setEditCategory(entry.type ?? null);
   };
 
   const saveEdit = async (id: string) => {
@@ -1386,6 +1423,7 @@ export default function HomeKartApp() {
           amount: num,
           entry_date: editDate || null,
           ...(isRedated ? { month_key: entryMonth } : {}),
+          ...typeChange(original.type, editCategory),
         }),
       });
       if (res.ok) {
@@ -1398,6 +1436,7 @@ export default function HomeKartApp() {
                   amount: num,
                   entry_date: editDate || null,
                   month_key: entryMonth,
+                  type: editCategory ?? undefined,
                 }
               : item
           );
@@ -1486,6 +1525,8 @@ export default function HomeKartApp() {
         ? editDate || null
         : currentEntry.entry_date ?? null;
     const targetDate = targetEntry.entry_date ?? null;
+    const activeType =
+      editingId === currentEntry.id ? (editCategory ?? undefined) : currentEntry.type;
 
     const updated = [...entries];
     updated[index] = {
@@ -1493,12 +1534,14 @@ export default function HomeKartApp() {
       items: targetEntry.items,
       amount: targetEntry.amount,
       entry_date: targetDate,
+      type: targetEntry.type,
     };
     updated[targetIndex] = {
       ...targetEntry,
       items: activeItems,
       amount: activeAmount,
       entry_date: activeDate,
+      type: activeType,
     };
     lastEntriesSigRef.current = getEntriesSignature(updated);
     changeEntries(updated);
@@ -1520,6 +1563,7 @@ export default function HomeKartApp() {
             items: targetEntry.items,
             amount: targetEntry.amount,
             entry_date: targetDate,
+            ...typeChange(currentEntry.type, targetEntry.type),
           }),
         }),
         apiFetch('/api/entries', {
@@ -1530,6 +1574,7 @@ export default function HomeKartApp() {
             items: activeItems,
             amount: activeAmount,
             entry_date: activeDate,
+            ...typeChange(targetEntry.type, activeType),
           }),
         }),
       ]);
@@ -1547,6 +1592,9 @@ export default function HomeKartApp() {
               items: item.items,
               amount: item.amount,
               entry_date: item.entry_date ?? null,
+              ...(activeType || targetEntry.type || currentEntry.type
+                ? { type: item.type ?? null }
+                : {}),
             }),
           })
         )
@@ -1818,6 +1866,25 @@ export default function HomeKartApp() {
       return 'Could not save the pinned items. Check your connection.';
     }
   };
+  const changeCategories = async (change: Record<string, unknown>): Promise<string | null> => {
+    try {
+      const res = await apiFetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ env_key: envKey, ...change }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(json?.categories)) {
+        return json?.error || 'Could not save. Try again.';
+      }
+      // A load that began before this would bring back the old ones.
+      entryChangesRef.current += 1;
+      showCategories(json.categories);
+      return null;
+    } catch {
+      return 'Could not save. Check your connection.';
+    }
+  };
   const saveMonthlyBudget = async (amount: number): Promise<string | null> => {
     try {
       const res = await apiFetch('/api/settings', {
@@ -2076,6 +2143,9 @@ export default function HomeKartApp() {
       saving={savingEntry}
       onClose={() => setShowQuickAdd(false)}
       onOpenPaste={onOpenPaste}
+      categories={categories}
+      category={quickCategory}
+      onCategory={setQuickCategory}
     />
   );
 
@@ -2712,7 +2782,7 @@ entryGroups.map((group) => (
                               transition:
                                 swipingId === entry.id ? 'none' : 'transform 180ms ease-out',
                             }}
-                            className={`relative z-10 pl-3 pr-2.5 flex items-start gap-2 ${
+                            className={`relative z-10 pl-3 pr-2.5 flex ${showsCategories ? 'items-center' : 'items-start'} gap-2 ${
                               editingId === entry.id
                                 ? `${ui.activeBgSoft} py-2.5`
                                 : `${heldId === entry.id ? 'bg-ui-100' : 'bg-ui-0'} py-1.5 select-none sm:select-auto [-webkit-touch-callout:none]`
@@ -2728,6 +2798,18 @@ entryGroups.map((group) => (
                               date={editDate}
                               onDate={setEditDate}
                               ui={ui}
+                              fields={
+                                choicesFor(categories, editCategory).length > 0 ||
+                                editCategory ? (
+                                  <CategorySelect
+                                    optional
+                                    categories={categories}
+                                    value={editCategory}
+                                    focusBorder={ui.focusBorder}
+                                    onChange={setEditCategory}
+                                  />
+                                ) : undefined
+                              }
                               busy={isReordering}
                               onSave={() => saveEdit(entry.id)}
                               onAgain={() => repeatEntry(entry)}
@@ -2759,6 +2841,14 @@ entryGroups.map((group) => (
                             />
                           ) : (
                             <>
+                              {showsCategories && (
+                                <span onClick={() => startEdit(entry)} className="cursor-pointer">
+                                  <CategoryIcon
+                                    named
+                                    category={entry.type ? categoryOf(categories, entry.type) : null}
+                                  />
+                                </span>
+                              )}
                               <div
                                 onClick={() => startEdit(entry)}
                                 className="min-w-0 flex-1 py-0.5 text-sm text-ui-800 leading-5 break-words cursor-pointer"
@@ -2967,6 +3057,8 @@ entryGroups.map((group) => (
             <ListTrends
               data={trends}
               failed={trendsFailed}
+              spending={entries}
+              categories={categories}
               own={me === null || me.id === envKey}
               barColor={ui.bar}
               wide={wide}
@@ -2994,6 +3086,7 @@ entryGroups.map((group) => (
           monthKey={monthKey}
           currentMonth={getMaldivesMonthKey()}
           entries={entries}
+          categories={categories}
           budget={monthlyBudget}
           forGroceries={budgetManaged}
           refreshCount={homeRefresh}
@@ -3122,10 +3215,13 @@ entryGroups.map((group) => (
           twin={twinOf(envKey)}
           budget={budgetManaged ? null : monthlyBudget}
           staples={pinnedStaples}
+          categories={categories}
           binCount={trashedEntries.length}
           push={envKey === me.id ? null : listPush}
           onSaveBudget={saveMonthlyBudget}
           onSaveStaples={saveStaples}
+          onSaveCategory={(category) => changeCategories({ action: 'save_category', category })}
+          onRemoveCategory={(id) => changeCategories({ action: 'remove_category', category_id: id })}
           onSelectTheme={selectAppTheme}
           homePush={envKey === me.id && me.home_list ? homePush : null}
           monthKey={monthKey}

@@ -1,6 +1,8 @@
 import { round } from '@/lib/money';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
+import { isCategoryId } from '@/lib/categories';
+import { removeTypes, saveTypes, withTypes } from '@/lib/category-store';
 import { capitalizeItems } from '@/lib/item-name';
 import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesDateKey, getMaldivesMonthKey } from '@/lib/supabase';
 import { databaseProblem } from '@/lib/problems';
@@ -42,6 +44,18 @@ function invalidDate(value: string) {
   return NextResponse.json({ error: `${value} is not a valid date.` }, { status: 400 });
 }
 
+/** Says what an added item went on. It is added already, so a problem here only leaves that out. */
+async function withType<T extends { id: string }>(entry: T, type: unknown): Promise<T & { type?: string }> {
+  if (!isCategoryId(type)) return entry;
+  try {
+    await saveTypes(new Map([[entry.id, type]]));
+    return { ...entry, type };
+  } catch (err) {
+    console.error('Saving the category failed', err);
+    return entry;
+  }
+}
+
 function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
   if (typeof line !== 'string') return null;
   const raw: unknown = parseSmartLine(line);
@@ -52,6 +66,10 @@ function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
   if (!candidate.items.trim() || !Number.isFinite(amount)) return null;
   return { items: capitalizeItems(candidate.items.trim()), amount };
 }
+
+/** What was deleted for good leaves nothing behind. Nothing shows it, so a problem can wait. */
+const forgetTypes = (ids: string[]) =>
+  removeTypes(ids).catch((err) => console.error('Clearing categories failed', err));
 
 export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
@@ -77,14 +95,14 @@ export async function GET(req: NextRequest) {
   };
 
   try {
-    const entries = await fetchAllRows((from, to) => {
+    const loading = fetchAllRows<{ id: string }>((from, to) => {
       const query = buildQuery();
       // Reading in pages needs a fixed order. A month fits on one page, and older
       // pasted entries share a time, so there an id order would shuffle them.
       const ordered = isAll || isTrash ? query.order('id', { ascending: true }) : query;
       return ordered.range(from, to);
     });
-    return NextResponse.json({ entries });
+    return NextResponse.json(await withTypes(envKey, loading));
   } catch (err) {
     console.error('Loading entries failed', err);
     return NextResponse.json({ error: 'Could not load spending.' }, { status: 500 });
@@ -195,7 +213,7 @@ export async function POST(req: NextRequest) {
       .eq('id', id)
       .maybeSingle();
     if (existing && parseEnvKey(existing.env_key) === envKey) {
-      return NextResponse.json({ entry: existing });
+      return NextResponse.json({ entry: await withType(existing, body.type) });
     }
     return NextResponse.json({ error: 'Entry id already used.' }, { status: 409 });
   }
@@ -206,7 +224,7 @@ export async function POST(req: NextRequest) {
 
   checkBudgetAfter(req, envKey);
   await tellHomeAfter(req, envKey, monthKey, [{ items, amount }]);
-  return NextResponse.json({ entry: data }, { status: 201 });
+  return NextResponse.json({ entry: await withType(data, body.type) }, { status: 201 });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -245,6 +263,17 @@ export async function PATCH(req: NextRequest) {
 
     checkBudgetAfter(req, target.envKey);
     return NextResponse.json({ entry: data });
+  }
+
+  // Left out by a change that says nothing about it.
+  if (body.type !== undefined) {
+    try {
+      if (isCategoryId(body.type)) await saveTypes(new Map([[id, body.type]]));
+      else await removeTypes([id]);
+    } catch (err) {
+      console.error('Saving the category failed', err);
+      return NextResponse.json({ error: 'Could not save the change. Try again.' }, { status: 500 });
+    }
   }
 
   const updates: Record<string, unknown> = {};
@@ -294,15 +323,17 @@ export async function DELETE(req: NextRequest) {
     const envDenied = await requireList(req, envKey, true);
     if (envDenied) return envDenied;
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('homekart_entries')
       .delete()
       .eq('env_key', envKey)
-      .not('deleted_at', 'is', null);
+      .not('deleted_at', 'is', null)
+      .select('id');
 
     if (error) {
       return databaseProblem(error, 'empty the Recycle Bin');
     }
+    await forgetTypes((data ?? []).map((row) => row.id));
 
     return NextResponse.json({ ok: true });
   }
@@ -329,6 +360,7 @@ export async function DELETE(req: NextRequest) {
     if (error) {
       return databaseProblem(error, 'delete this');
     }
+    await forgetTypes([id]);
 
     return NextResponse.json({ ok: true });
   }

@@ -1,11 +1,11 @@
 import { round } from '@/lib/money';
+import { isCategoryId, readCategories, TRIP_CATEGORIES } from '@/lib/categories';
 import type { Person } from '@/lib/people';
 import { COLORS } from '@/lib/people-types';
 import {
   convert,
   describeMoney,
   TRIP_SPLITS,
-  TRIP_TYPES,
   type Trip,
   type TripDeleted,
   type TripItem,
@@ -114,6 +114,7 @@ const readStored = (value: string): Trip => ({
   currency: null,
   rate: null,
   put_in: {},
+  categories: TRIP_CATEGORIES,
   ...JSON.parse(value),
 });
 
@@ -378,22 +379,22 @@ function parseTrip(raw: Partial<Trip>, idNow: (id: string) => string): Trip | nu
     put_in: Object.fromEntries(
       Object.entries(readPutIn(raw.put_in) ?? {}).map(([other, amount]) => [idNow(other), amount])
     ),
+    categories: readCategories(raw.categories) ?? TRIP_CATEGORIES,
   };
 }
 
 function parseItem(raw: Partial<TripItem>, idNow: (id: string) => string): TripItem | null {
   const { id, items, type, date, by, added } = raw;
   const amount = readAmount(raw.amount);
-  const known = TRIP_TYPES.find((other) => other === type);
-  if (!isId(id) || !isText(items, 500) || amount === null || !known || !isDay(date)) return null;
-  if (!isText(by, 64) || !isText(added, 40)) return null;
+  if (!isId(id) || !isText(items, 500) || amount === null || !isDay(date)) return null;
+  if (!isCategoryId(type) || !isText(by, 64) || !isText(added, 40)) return null;
   const foreign = raw.foreign && readForeign(raw.foreign);
   const sharing = Array.isArray(raw.for) ? raw.for.filter((other) => isText(other, 64)) : [];
   return {
     id,
     items,
     amount,
-    type: known,
+    type,
     date,
     by: idNow(by),
     added,

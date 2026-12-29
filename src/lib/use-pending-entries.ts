@@ -11,6 +11,8 @@ export interface PendingEntry {
   items: string;
   amount: number;
   entry_date: string | null;
+  /** The id of its category. */
+  type?: string;
   error?: string;
 }
 
