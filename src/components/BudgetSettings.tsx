@@ -20,13 +20,16 @@ import {
   type PushSetting,
   type Save,
 } from '@/components/SettingsParts';
+import { putters } from '@/components/MoneyIn';
 import SharePills from '@/components/SharePills';
 import ThemeRow from '@/components/ThemeRow';
-import { CurrencyFields, splitFor, SPLITS, SplitPicker } from '@/components/TripForm';
+import { CurrencyFields, fieldClass, splitFor, SPLITS, SplitPicker } from '@/components/TripForm';
 import { titleOf } from '@/lib/budget-name';
 import { mainLook, type Look } from '@/lib/budget-look';
 import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
 import { NAME_PILLS, THEMES } from '@/lib/themes';
+import { sum } from '@/lib/report';
+import { shareMoney, totalIn } from '@/lib/trip-money';
 import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
 import { useAccount } from '@/lib/use-account';
 import type { SendTrip } from '@/lib/use-trips';
@@ -422,6 +425,7 @@ export function TripSettings({
 }) {
   const { account, failed, reload } = useAccount(me.id, apiFetch);
   const canChange = trip.can_manage && me.can_record;
+  const putIn = totalIn(trip);
   const change = (changes: Record<string, unknown>) => {
     const { name, budget, start, members, split, currency, rate } = trip;
     const details = { name, budget, start, members, split, currency, rate };
@@ -468,14 +472,16 @@ export function TripSettings({
               required
               onSave={(name) => change({ name })}
             />
-            <FieldRow
-              label="Budget"
-              shown={trip.budget ? trip.budget.toLocaleString() : 'Not Set'}
-              value={trip.budget ? String(trip.budget) : ''}
-              type="number"
-              placeholder="e.g. 15000"
-              onSave={(budget) => change({ budget })}
-            />
+            {putIn === 0 && (
+              <FieldRow
+                label="Budget"
+                shown={trip.budget ? trip.budget.toLocaleString() : 'Not Set'}
+                value={trip.budget ? String(trip.budget) : ''}
+                type="number"
+                placeholder="e.g. 15000"
+                onSave={(budget) => change({ budget })}
+              />
+            )}
             <FieldRow
               label="Starts"
               shown={formatTripDate(trip.start)}
@@ -502,7 +508,7 @@ export function TripSettings({
                 />
               </SettingRow>
             )}
-            {trip.members.length > 1 && (
+            {trip.members.length > 1 && putIn === 0 && (
               <SettingRow
                 label="Split the Cost"
                 value={SPLITS.find(({ id }) => id === trip.split)?.label}
@@ -512,6 +518,9 @@ export function TripSettings({
             )}
           </SettingsGroup>
           <SettingsGroup title="Money">
+            <SettingRow label="Money In" value={putIn > 0 ? putIn.toLocaleString() : 'None'}>
+              <PutIn trip={trip} people={people} onSave={(put_in) => change({ put_in })} />
+            </SettingRow>
             <SettingRow
               label="Foreign Currency"
               value={trip.currency ? `${trip.currency} · ${trip.rate}` : 'None'}
@@ -595,6 +604,90 @@ function Split({
       />
       <SettingError text={error} />
     </>
+  );
+}
+
+/** What each person put in at the start, and their percent of it all. */
+function PutIn({
+  trip,
+  people,
+  onSave,
+}: {
+  trip: TripWithItems;
+  people: TripPerson[];
+  onSave: Save<Record<string, string>>;
+}) {
+  const { busy, error, run } = useRowSave();
+  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(trip.put_in).map(([id, amount]) => [id, String(amount)]))
+  );
+  const numbers = Object.fromEntries(
+    Object.entries(amounts)
+      .map(([id, amount]): [string, number] => [id, Number(amount)])
+      .filter(([, amount]) => amount > 0)
+  );
+  const { total, people: puts } = shareMoney({ ...trip, put_in: numbers });
+  const addedBy = (id: string) =>
+    sum(trip.money.filter(({ by }) => by === id).map(({ amount }) => amount));
+  return (
+    <form
+      className="space-y-2.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => onSave(amounts));
+      }}
+    >
+      <p className={noteClass}>
+        What each person puts in at the start. What comes later is added with the + button, under
+        Money In.
+      </p>
+      {putters(trip, people).map(({ id, name, color }) => {
+        const later = addedBy(id);
+        return (
+          <label key={id} className="block">
+            <span className="flex items-center gap-2">
+              <span className="w-[5.25rem] shrink-0">
+                <span
+                  className={`inline-block max-w-full truncate rounded-full px-2.5 py-0.5 text-xs font-semibold ${NAME_PILLS[color]}`}
+                >
+                  {name}
+                </span>
+              </span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                aria-label={`Put in by ${name}`}
+                placeholder="0"
+                value={amounts[id] ?? ''}
+                onChange={(e) => setAmounts({ ...amounts, [id]: e.target.value })}
+                className={`${fieldClass} flex-1 focus:border-emerald-600`}
+              />
+              <strong className="w-12 shrink-0 text-right text-sm tabular-nums text-ui-900">
+                {puts.find((put) => put.id === id)?.percent ?? 0}%
+              </strong>
+            </span>
+            {later > 0 && (
+              <span className={`mt-0.5 block pl-[5.75rem] ${noteClass}`}>
+                +{later.toLocaleString()} added later
+              </span>
+            )}
+          </label>
+        );
+      })}
+      <div className="flex items-center justify-between gap-3 border-t border-ui-100 pt-2.5 text-sm font-bold text-ui-900">
+        <span>
+          Whole Amount <span className="tabular-nums">{total.toLocaleString()}</span>
+        </span>
+        <SaveButton busy={busy} />
+      </div>
+      <p className={noteClass}>
+        This becomes the budget. What is left at the end, or overspent, is shared by the same
+        percent, so Split the Cost isn’t used.
+      </p>
+      <SettingError text={error} />
+    </form>
   );
 }
 

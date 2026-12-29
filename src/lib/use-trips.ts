@@ -42,7 +42,18 @@ function read<T>(key: string, isValid: (value: any) => boolean): T | null {
     return null;
   }
 }
-const readSaved = () => read<SavedTrips>(SAVED_KEY, (value) => Array.isArray(value?.data?.trips));
+function readSaved(): SavedTrips | null {
+  const saved = read<SavedTrips>(SAVED_KEY, (value) => Array.isArray(value?.data?.trips));
+  if (!saved) return null;
+  // One kept by an earlier version has no money put in.
+  const trips = saved.data.trips.map((trip) => ({
+    ...trip,
+    put_in: trip.put_in ?? {},
+    money: trip.money ?? [],
+    returns: trip.returns ?? [],
+  }));
+  return { ...saved, data: { ...saved.data, trips } };
+}
 const readPending = () => read<PendingSpending[]>(PENDING_KEY, Array.isArray) ?? [];
 
 /** Deletes the budgets kept on this device. Spending still to be sent stays. */
@@ -62,6 +73,8 @@ export function useTrips(
 ) {
   const [saved, setSaved] = useState<SavedTrips | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Whether loading was tried, so a budget that isn't there really is gone. */
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [pending, setPending] = useState<PendingSpending[]>([]);
   const sendingRef = useRef(false);
   const myId = me?.id ?? null;
@@ -93,6 +106,8 @@ export function useTrips(
       }
     } catch {
       setError('Could not load short-term budgets. Check your connection.');
+    } finally {
+      setHasLoaded(true);
     }
   }, [apiFetch, myId, canRecord]);
   useEffect(() => {
@@ -208,6 +223,7 @@ export function useTrips(
     myId: myId ?? usable?.me ?? null,
     canRecord: me ? canRecord : (usable?.can_record ?? false),
     error,
+    hasLoaded,
     load,
     send,
     add,

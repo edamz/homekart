@@ -6,7 +6,9 @@ import {
   TRIP_TYPES,
   type Trip,
   type TripItem,
+  type TripMoney,
   type TripPayment,
+  type TripReturn,
 } from '@/lib/trip-types';
 import { fetchAllRows, getSupabaseAdmin } from '@/lib/supabase';
 
@@ -15,6 +17,8 @@ import { fetchAllRows, getSupabaseAdmin } from '@/lib/supabase';
 const TRIP = 'trip:';
 const ITEM = 'trip-item:';
 const PAYMENT = 'trip-pay:';
+const MONEY = 'trip-money:';
+const RETURN = 'trip-return:';
 export const TRIP_BACKUP_LIST = '(Short-term budget)';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -65,6 +69,22 @@ export function readForeign(raw: {
 
 const itemKey = (tripId: string, itemId: string) => `${ITEM}${tripId}:${itemId}`;
 const paymentKey = (tripId: string, id: string) => `${PAYMENT}${tripId}:${id}`;
+const moneyKey = (tripId: string, id: string) => `${MONEY}${tripId}:${id}`;
+/** One for each person, so marking it from two phones can't count it twice. */
+const returnKey = (tripId: string, personId: string) => `${RETURN}${tripId}:${personId}`;
+
+/** What each person put in at the start, without those who put in nothing, or null. */
+export function readPutIn(value: unknown): Record<string, number> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const putIn: Record<string, number> = {};
+  for (const [id, raw] of Object.entries(value)) {
+    if (raw === null || raw === '' || Number(raw) === 0) continue;
+    const amount = readAmount(raw);
+    if (amount === null) return null;
+    putIn[id] = amount;
+  }
+  return putIn;
+}
 
 interface Row {
   key: string;
@@ -87,6 +107,7 @@ const readStored = (value: string): Trip => ({
   split: 'none',
   currency: null,
   rate: null,
+  put_in: {},
   ...JSON.parse(value),
 });
 
@@ -100,26 +121,33 @@ export async function readTrip(id: string): Promise<Trip | null> {
   return data && readStored(data.value);
 }
 
+export interface StoredTrip {
+  trip: Trip;
+  items: TripItem[];
+  payments: TripPayment[];
+  money: TripMoney[];
+  returns: TripReturn[];
+}
+
+/** Everything recorded in a short-term budget. */
+export async function readRecorded(trip: Trip): Promise<StoredTrip> {
+  const read = async <T>(kind: string) =>
+    (await readRows(`${kind}${trip.id}:`)).map((row) => JSON.parse(row.value) as T);
+  const [items, payments, money, returns] = await Promise.all([
+    read<TripItem>(ITEM),
+    read<TripPayment>(PAYMENT),
+    read<TripMoney>(MONEY),
+    read<TripReturn>(RETURN),
+  ]);
+  return { trip, items, payments, money, returns };
+}
+
 /** The short-term budgets this person is part of, or everyone's. */
-export async function readTrips(
-  personId: string | null
-): Promise<Array<{ trip: Trip; items: TripItem[]; payments: TripPayment[] }>> {
+export async function readTrips(personId: string | null): Promise<StoredTrip[]> {
   const trips = (await readRows(TRIP))
     .map((row) => readStored(row.value))
     .filter((trip) => personId === null || trip.members.includes(personId));
-  return Promise.all(
-    trips.map(async (trip) => {
-      const [items, payments] = await Promise.all([
-        readRows(`${ITEM}${trip.id}:`),
-        readRows(`${PAYMENT}${trip.id}:`),
-      ]);
-      return {
-        trip,
-        items: items.map((row) => JSON.parse(row.value) as TripItem),
-        payments: payments.map((row) => JSON.parse(row.value) as TripPayment),
-      };
-    })
-  );
+  return Promise.all(trips.map(readRecorded));
 }
 
 /** Ids of the short-term budgets this person is part of. */
@@ -171,22 +199,47 @@ export const replaceItem = (tripId: string, item: TripItem) =>
 export const addPayment = (tripId: string, payment: TripPayment) =>
   insertOnce(paymentKey(tripId, payment.id), payment);
 export const removePayment = (tripId: string, id: string) => remove('eq', paymentKey(tripId, id));
+export const addMoney = (tripId: string, money: TripMoney) =>
+  insertOnce(moneyKey(tripId, money.id), money);
+export const replaceMoney = (tripId: string, money: TripMoney) =>
+  replace(moneyKey(tripId, money.id), money);
+export const removeMoney = (tripId: string, id: string) => remove('eq', moneyKey(tripId, id));
+export const removeReturn = (tripId: string, personId: string) =>
+  remove('eq', returnKey(tripId, personId));
+
+export async function saveReturn(tripId: string, value: TripReturn): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from('homekart_settings')
+    .upsert(
+      {
+        key: returnKey(tripId, value.by),
+        value: JSON.stringify(value),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+  if (error) throw new Error(error.message);
+}
 export const removeItem = (tripId: string, id: string) => remove('eq', itemKey(tripId, id));
 
-export async function readItem(tripId: string, id: string): Promise<TripItem | null> {
+async function readOne<T>(key: string): Promise<T | null> {
   const { data, error } = await getSupabaseAdmin()
     .from('homekart_settings')
     .select('value')
-    .eq('key', itemKey(tripId, id))
+    .eq('key', key)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data && (JSON.parse(data.value) as TripItem);
+  return data && (JSON.parse(data.value) as T);
 }
+export const readItem = (tripId: string, id: string) => readOne<TripItem>(itemKey(tripId, id));
+export const readMoney = (tripId: string, id: string) => readOne<TripMoney>(moneyKey(tripId, id));
 
 export async function removeTrip(id: string): Promise<void> {
   await remove('eq', TRIP + id);
   await remove('like', `${ITEM}${id}:%`);
   await remove('like', `${PAYMENT}${id}:%`);
+  await remove('like', `${MONEY}${id}:%`);
+  await remove('like', `${RETURN}${id}:%`);
 }
 
 /**
@@ -198,7 +251,7 @@ export async function tripBackupRows(
   personId: string | null
 ): Promise<unknown[][]> {
   const names = Object.fromEntries(people.map((person) => [person.id, person.name]));
-  return (await readTrips(personId)).flatMap(({ trip, items, payments }) => [
+  return (await readTrips(personId)).flatMap(({ trip, items, payments, money, returns }) => [
     [
       TRIP_BACKUP_LIST,
       trip.start.slice(0, 7),
@@ -232,6 +285,26 @@ export async function tripBackupRows(
       null,
       JSON.stringify({ trip_id: trip.id, payment, names }),
     ]),
+    ...money.map((put) => [
+      TRIP_BACKUP_LIST,
+      put.date.slice(0, 7),
+      put.date,
+      `${trip.name} / money in: ${put.amount} from ${names[put.by] ?? 'someone removed'}`,
+      null,
+      put.added,
+      null,
+      JSON.stringify({ trip_id: trip.id, money: put, names }),
+    ]),
+    ...returns.map((back) => [
+      TRIP_BACKUP_LIST,
+      back.added.slice(0, 7),
+      back.added.slice(0, 10),
+      `${trip.name} / ${Math.abs(back.amount)} ${back.amount < 0 ? 'received from' : 'returned to'} ${names[back.by] ?? 'someone removed'}`,
+      null,
+      back.added,
+      null,
+      JSON.stringify({ trip_id: trip.id, returned: back, names }),
+    ]),
   ]);
 }
 
@@ -255,6 +328,9 @@ function parseTrip(raw: Partial<Trip>, idNow: (id: string) => string): Trip | nu
     members: members.map(idNow),
     split: TRIP_SPLITS.find((option) => option === split) ?? 'none',
     ...(readCurrency(raw.currency, raw.rate) ?? { currency: null, rate: null }),
+    put_in: Object.fromEntries(
+      Object.entries(readPutIn(raw.put_in) ?? {}).map(([other, amount]) => [idNow(other), amount])
+    ),
   };
 }
 
@@ -289,6 +365,20 @@ function parsePayment(
   return amount === null ? null : { id, from: idNow(from), to: idNow(to), amount, added };
 }
 
+function parseMoney(raw: Partial<TripMoney>, idNow: (id: string) => string): TripMoney | null {
+  const { id, by, date, added } = raw;
+  const amount = readAmount(raw.amount);
+  if (!isId(id) || !isText(by, 64) || !isDay(date) || !isText(added, 40)) return null;
+  return amount === null ? null : { id, by: idNow(by), amount, date, added };
+}
+
+function parseReturn(raw: Partial<TripReturn>, idNow: (id: string) => string): TripReturn | null {
+  const { by, added } = raw;
+  const amount = readAmount(Math.abs(Number(raw.amount)));
+  if (!isText(by, 64) || !isText(added, 40) || amount === null) return null;
+  return { by: idNow(by), amount: Number(raw.amount) < 0 ? -amount : amount, added };
+}
+
 /**
  * Adds back this person's short-term budgets, and what was spent on them, that
  * are in the file but no longer stored. Anything stored now is left as it is.
@@ -307,18 +397,26 @@ export async function restoreTrips(
   let unreadable = 0;
   for (const row of cells) {
     try {
-      const { trip, trip_id, item, payment, names } = JSON.parse(row[7] ?? '');
+      const { trip, trip_id, item, payment, money, returned, names } = JSON.parse(row[7] ?? '');
       const idNow = (id: string) =>
         known.has(id) ? id : (idsByName.get(String(names?.[id] ?? '')) ?? id);
       const parsedTrip = trip && parseTrip(trip, idNow);
       const parsedItem = item && isId(trip_id) && parseItem(item, idNow);
       const parsedPayment = payment && isId(trip_id) && parsePayment(payment, idNow);
+      const parsedMoney = money && isId(trip_id) && parseMoney(money, idNow);
+      const parsedReturn = returned && isId(trip_id) && parseReturn(returned, idNow);
       if (parsedTrip) trips.set(parsedTrip.id, parsedTrip);
       else if (parsedItem) {
         items.push({ tripId: trip_id, key: itemKey(trip_id, parsedItem.id), value: parsedItem });
       } else if (parsedPayment) {
         const key = paymentKey(trip_id, parsedPayment.id);
         items.push({ tripId: trip_id, key, value: parsedPayment });
+      } else if (parsedMoney) {
+        const key = moneyKey(trip_id, parsedMoney.id);
+        items.push({ tripId: trip_id, key, value: parsedMoney });
+      } else if (parsedReturn) {
+        const key = returnKey(trip_id, parsedReturn.by);
+        items.push({ tripId: trip_id, key, value: parsedReturn });
       } else unreadable += 1;
     } catch {
       unreadable += 1;
@@ -330,10 +428,12 @@ export async function restoreTrips(
   for (const { trip } of stored) trips.set(trip.id, trip);
   const isMine = (id: string) => trips.get(id)?.members.includes(personId) === true;
   const has = new Set(
-    stored.flatMap(({ trip, items: kept, payments }) => [
+    stored.flatMap(({ trip, items: kept, payments, money, returns }) => [
       TRIP + trip.id,
       ...kept.map((item) => itemKey(trip.id, item.id)),
       ...payments.map((payment) => paymentKey(trip.id, payment.id)),
+      ...money.map(({ id }) => moneyKey(trip.id, id)),
+      ...returns.map(({ by }) => returnKey(trip.id, by)),
     ])
   );
   const storedOnly = new Set(stored.map(({ trip }) => trip.id));

@@ -5,12 +5,10 @@ import { flushSync } from 'react-dom';
 import ReportTab from '@/components/ReportTab';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import {
-  Plus,
   Trash2,
   Edit3,
   Check,
   X,
-  ClipboardPaste,
   FileSpreadsheet,
   List,
   RefreshCw,
@@ -19,8 +17,6 @@ import {
   Search,
   ArrowUp,
   ArrowDown,
-  Repeat,
-  RotateCcw,
   TrendingUp,
   Settings,
   Bell,
@@ -45,6 +41,7 @@ import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
 import ByThisDay from '@/components/ByThisDay';
+import { AddButton, EditForm, FoundBar, rowBinClass, SearchBox, UndoBar } from '@/components/SpendingParts';
 import ToBuyCard from '@/components/ToBuyCard';
 import HomeBills from '@/components/HomeBills';
 import HomeList from '@/components/HomeList';
@@ -1713,7 +1710,7 @@ export default function HomeKartApp() {
   /** The short-term budget on screen, which the whole app takes the colours of. */
   const shownTrip = tab === 'short' ? shortTerm.find(({ id }) => id === shortOpen) : undefined;
   // It closes by itself if it was removed or is no longer theirs to see.
-  const tripGone = tab === 'short' && !shownTrip;
+  const tripGone = tab === 'short' && !shownTrip && trips.hasLoaded;
   useEffect(() => {
     if (tripGone) setTab('log');
   }, [tripGone]);
@@ -2526,26 +2523,7 @@ export default function HomeKartApp() {
           <div className="pc:rounded-xl pc:border pc:border-ui-200 pc:bg-ui-0 pc:p-4 pc:shadow-sm">
           {(entries.length > 0 || searchAllMonths) && (
             <div className="flex items-center gap-1.5 mb-2">
-              <div className="relative flex-1 min-w-0">
-                <Search className="w-3.5 h-3.5 text-ui-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search"
-                  aria-label="Search items, amounts or dates"
-                  className={`w-full bg-ui-0 border border-ui-200 rounded-lg pl-8 pr-8 py-1.5 text-base text-ui-800 placeholder:text-ui-400 focus:outline-none ${ui.focusBorder}`}
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ui-400 hover:text-ui-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+              <SearchBox value={searchQuery} onChange={setSearchQuery} ui={ui} />
               {(searchQuery.trim() !== '' || searchAllMonths) && (
                 <button
                   type="button"
@@ -2579,16 +2557,11 @@ export default function HomeKartApp() {
           )}
 
           {searchQuery.trim() !== '' && (
-            <div className="flex items-center justify-between bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 text-xs px-3 py-1.5 rounded-lg mb-2.5">
-              <span>
-                Found <strong>{filteredEntries.length}</strong>{' '}
-                {filteredEntries.length === 1 ? 'item' : 'items'}
-                {searchAllMonths ? ' (all months)' : ''}
-              </span>
-              <span className="font-bold tabular-nums">
-                Subtotal: {filteredTotal.toLocaleString()}
-              </span>
-            </div>
+            <FoundBar
+              count={filteredEntries.length}
+              total={filteredTotal}
+              note={searchAllMonths ? ' (all months)' : ''}
+            />
           )}
 
           {loadedFor !== `${envKey}:${monthKey}` ? (
@@ -2724,86 +2697,44 @@ entryGroups.map((group) => (
                             } ${addedIds.includes(entry.id) ? `heartbeat ${ui.beat}` : ''}`}
                           >
                           {editingId === entry.id ? (
-                            <div className="min-w-0 flex-1 flex flex-col gap-2">
-                              <input
-                                type="text"
-                                value={editItems}
-                                onChange={(e) => setEditItems(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
-                                placeholder="Items"
-                                className={`w-full min-w-0 bg-ui-0 border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2.5 py-1.5 text-base text-ui-900 focus:outline-none`}
-                              />
-                              <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  value={editAmount}
-                                  onChange={(e) => setEditAmount(e.target.value)}
-                                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
-                                  placeholder="Amount"
-                                  className={`w-24 min-w-0 bg-ui-0 border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-base font-semibold text-ui-900 tabular-nums focus:outline-none`}
-                                />
-                                <input
-                                  type="date"
-                                  value={editDate}
-                                  onChange={(e) => setEditDate(e.target.value)}
-                                  aria-label="Date"
-                                  className={`min-w-0 bg-ui-0 border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2 py-1.5 text-xs font-semibold text-ui-900 focus:outline-none`}
-                                />
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {!isSearching && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx - 1]))}
-                                        disabled={idx === 0 || isReordering}
-                                        className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
-                                        title="Move Up"
-                                      >
-                                        <ArrowUp className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx + 1]))}
-                                        disabled={
-                                          idx === group.entries.length - 1 || isReordering
-                                        }
-                                        className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
-                                        title="Move Down"
-                                      >
-                                        <ArrowDown className="w-3.5 h-3.5" />
-                                      </button>
-                                    </>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => saveEdit(entry.id)}
-                                    disabled={isReordering}
-                                    className={`flex items-center gap-1 ${ui.btnPrimary} disabled:opacity-50 px-2.5 py-1.5 rounded-md text-xs font-semibold shadow-sm active:scale-95`}
-                                    aria-label="Save"
-                                  >
-                                    <Check className="w-4 h-4" />
-                                    Save
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingId(null)}
-                                    className="p-1.5 bg-ui-0 border border-ui-300 text-ui-600 rounded-md active:scale-95"
-                                    aria-label="Cancel"
-                                  >
-                                    <X className="w-4 h-4" />
-                                  </button>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => repeatEntry(entry)}
-                                className={`self-start flex items-center gap-1 py-1 text-xs font-semibold ${ui.activeText}`}
-                              >
-                                <Repeat className="w-3.5 h-3.5" />
-                                Add Again Today
-                              </button>
-                            </div>
+                            <EditForm
+                              name={entry.items}
+                              items={editItems}
+                              onItems={setEditItems}
+                              amount={editAmount}
+                              onAmount={setEditAmount}
+                              date={editDate}
+                              onDate={setEditDate}
+                              ui={ui}
+                              busy={isReordering}
+                              onSave={() => saveEdit(entry.id)}
+                              onAgain={() => repeatEntry(entry)}
+                              onClose={() => setEditingId(null)}
+                              order={
+                                !isSearching && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx - 1]))}
+                                      disabled={idx === 0 || isReordering}
+                                      className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
+                                      title="Move Up"
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx + 1]))}
+                                      disabled={idx === group.entries.length - 1 || isReordering}
+                                      className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
+                                      title="Move Down"
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )
+                              }
+                            />
                           ) : (
                             <>
                               <div
@@ -2855,7 +2786,7 @@ entryGroups.map((group) => (
                               <button
                                 type="button"
                                 onClick={() => deleteEntryWithUndo(entry, realIndex)}
-                                className="shrink-0 -my-1.5 -mr-1 px-2.5 py-[11px] text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
+                                className={rowBinClass}
                                 aria-label="Delete"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -2940,6 +2871,9 @@ entryGroups.map((group) => (
         <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">
           <HomeList monthKey={monthKey} refreshCount={homeRefresh} apiFetch={apiFetch} />
         </main>
+      )}
+      {tab === 'short' && !shownTrip && (
+        <main className="flex-1 p-6 text-center text-sm text-ui-500">Loading...</main>
       )}
       {shownTrip && me && trips.data && (
         <ShortTerm
@@ -3054,31 +2988,10 @@ entryGroups.map((group) => (
       </div>
 
       {deletedBackup && (
-        <div className="fixed bottom-24 left-1/2 pc:bottom-8 pc:left-[calc(50%+10rem)] -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
-          <span className="text-xs truncate">
-            Deleted <strong>{deletedBackup.entry.items}</strong>
-          </span>
-          <button
-            type="button"
-            onClick={handleUndoDelete}
-            className={`shrink-0 flex items-center gap-1 ${ui.btnPrimary} text-xs font-bold px-3 py-1.5 rounded-lg active:scale-95 transition`}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Undo
-          </button>
-        </div>
+        <UndoBar name={deletedBackup.entry.items} ui={ui} onUndo={handleUndoDelete} />
       )}
 
-      {tab === 'log' && canAdd && !hasAddPanel && (
-        <button
-          type="button"
-          onClick={openQuickAdd}
-          aria-label="Add expense"
-          className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
-        >
-          <Plus className="w-7 h-7" />
-        </button>
-      )}
+      {tab === 'log' && canAdd && !hasAddPanel && !editingId && <AddButton ui={ui} onClick={openQuickAdd} />}
 
       {showQuickAdd && !hasAddPanel && quickAddSheet(openPaste)}
 
