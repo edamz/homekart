@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
         ...trip.members,
         ...items.map((item) => item.by),
         ...Object.keys(trip.put_in),
-        ...money.map(({ by }) => by),
+        ...money.flatMap(({ by, to }) => (to ? [by, to] : [by])),
       ])
     );
     return NextResponse.json({
@@ -284,8 +284,15 @@ export async function POST(req: NextRequest) {
       if (amount === null) return fail('Enter how much was put in.');
       if (!known(body.by)) return fail('Choose who it is from.');
       if (!isDay(body.date)) return fail('Choose the day.');
-      const put = { id: body.money_id, by: body.by, amount, date: body.date };
-      if (body.action === 'add_money') {
+      const before = body.action === 'add_money' ? null : await readMoney(trip.id, body.money_id);
+      if (body.action === 'change_money' && !before) return gone();
+      // An app opened before there were transfers says nothing about it.
+      const to = body.to === undefined ? before?.to : (body.to ?? undefined);
+      if (to !== undefined && (!known(to) || to === body.by)) {
+        return fail('Choose who it was sent to.');
+      }
+      const put = { id: body.money_id, by: body.by, to, amount, date: body.date };
+      if (!before) {
         // One that was deleted has the time it was added, and goes back in its old place.
         const when = Date.parse(String(body.added));
         if (trip.end && !(when > 0)) {
@@ -295,8 +302,6 @@ export async function POST(req: NextRequest) {
         await addMoney(trip.id, { ...put, added });
         return done();
       }
-      const before = await readMoney(trip.id, body.money_id);
-      if (!before) return gone();
       return (await replaceMoney(trip.id, { ...before, ...put })) ? done() : gone();
     }
     if (body.action === 'remove_money') {

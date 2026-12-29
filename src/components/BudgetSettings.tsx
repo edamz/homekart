@@ -29,7 +29,7 @@ import { mainLook, type Look } from '@/lib/budget-look';
 import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
 import { NAME_PILLS, THEMES } from '@/lib/themes';
 import { round } from '@/lib/report';
-import { shareMoney, totalIn } from '@/lib/trip-money';
+import { hasMoneyIn, shareMoney } from '@/lib/trip-money';
 import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
 import { useAccount } from '@/lib/use-account';
 import type { SendTrip } from '@/lib/use-trips';
@@ -425,7 +425,7 @@ export function TripSettings({
 }) {
   const { account, failed, reload } = useAccount(me.id, apiFetch);
   const canChange = trip.can_manage && me.can_record;
-  const putIn = totalIn(trip) > 0 ? shareMoney(trip).total : 0;
+  const putIn = hasMoneyIn(trip) ? shareMoney(trip).total : 0;
   const change = (changes: Record<string, unknown>) => {
     const { name, budget, start, members, split, currency, rate } = trip;
     const details = { name, budget, start, members, split, currency, rate };
@@ -636,8 +636,8 @@ function PutIn({
       }}
     >
       <p className={noteClass}>
-        What each person puts in at the start. What comes later is added with the + button, under
-        Money In.
+        The cash each person puts in at the start. Later cash and online transfers are added with
+        the + button, under Money In.
       </p>
       {putters(trip, people).map(({ id, name, color }) => {
         const put = puts.find((other) => other.id === id);

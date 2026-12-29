@@ -32,7 +32,7 @@ import { round } from '@/lib/report';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { saveFile, shareFile } from '@/lib/save-file';
 import { parseSmartLine } from '@/lib/supabase';
-import { budgetOf, overspends, totalIn } from '@/lib/trip-money';
+import { budgetOf, hasMoneyIn, overspends, shareMoney } from '@/lib/trip-money';
 import { sharersOf, type Sharer } from '@/lib/trip-settle';
 import {
   convert,
@@ -81,7 +81,14 @@ function Summary({
   const { spent, types, months } = sumTrip(trip.items);
   const budget = budgetOf(trip);
   const left = round((budget ?? 0) - spent);
-  const leftLabel = left < 0 ? 'Over' : totalIn(trip) > 0 ? 'Cash Left' : 'Left';
+  // Someone may still hold money sent to them, which isn't cash.
+  const { cash } = shareMoney(trip);
+  const leftLabel =
+    left < 0
+      ? 'Over'
+      : hasMoneyIn(trip) && cash.in > 0 && cash.left === left
+        ? 'Cash Left'
+        : 'Left';
   const full = Math.max(budget ?? 0, spent, 1);
   const day = daysBetween(trip.start, trip.end ?? today);
   const wide = useWide();
@@ -273,7 +280,7 @@ function AddSpending({
   const [type, setType] = useState<TripType | null>(again?.type ?? null);
   const [date, setDate] = useState(today);
   /** Only asked when people put cash in. */
-  const asksCash = totalIn(trip) > 0;
+  const asksCash = hasMoneyIn(trip);
   const [isCash, setIsCash] = useState(again?.cash === true);
   /** Whether amounts are typed in the trip's foreign money. */
   const [isForeign, setIsForeign] = useState(!again || againForeign !== undefined);
@@ -669,6 +676,7 @@ const rowClass = 'flex min-w-0 flex-1 items-start justify-between gap-3 py-0.5 t
 function MoneyRow({
   money,
   name,
+  toName,
   from,
   canEdit,
   isOpen,
@@ -681,6 +689,8 @@ function MoneyRow({
   money: TripMoney;
   /** Who it is from. */
   name: string;
+  /** Who it was sent to online. Left out for cash. */
+  toName?: string;
   /** Who it can be from. */
   from: TripPerson[];
   canEdit: boolean;
@@ -692,11 +702,17 @@ function MoneyRow({
   onRemove: () => void;
 }) {
   const amount = money.amount.toLocaleString();
+  const title = toName ? 'Transfer' : 'Money In';
+  const who = toName ? `${name} to ${toName}` : `From ${name}`;
+  const label = `${title} from ${name}${toName ? ` to ${toName}` : ''}`;
   const row = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-ui-900">Money In</span>
-        <span className="block break-words text-[11px] text-ui-600">From {name}</span>
+        <span className="block text-sm font-semibold text-ui-900">{title}</span>
+        <span className="flex items-center gap-1.5 text-[11px] text-ui-600">
+          <span className="min-w-0 break-words">{who}</span>
+          <PaidPill isCash={!toName} />
+        </span>
       </span>
       <strong className="shrink-0 text-sm leading-5 tabular-nums text-emerald-700 dark:text-emerald-400">
         +{amount}
@@ -716,7 +732,7 @@ function MoneyRow({
         <>
           <button
             type="button"
-            aria-label={`Change Money In from ${name}, ${amount}`}
+            aria-label={`Change ${label}, ${amount}`}
             onClick={() => onOpen(money.id)}
             className={rowClass}
           >
@@ -725,7 +741,7 @@ function MoneyRow({
           </button>
           <button
             type="button"
-            aria-label={`Delete Money In from ${name}`}
+            aria-label={`Delete ${label}`}
             onClick={onRemove}
             className={rowBinClass}
           >
@@ -774,7 +790,7 @@ function Spending({
   const [search, setSearch] = useState('');
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name;
   // Money put in is shared by percent instead.
-  const sharers = trip.split === 'none' || totalIn(trip) > 0 ? [] : sharersOf(trip, people);
+  const sharers = trip.split === 'none' || hasMoneyIn(trip) ? [] : sharersOf(trip, people);
   /** Such as "Kudey only", when not everyone shares it. */
   const sharedBy = (item: TripItem) => {
     const some = sharers.filter(({ ids }) => ids.some((id) => item.for?.includes(id)));
@@ -803,13 +819,20 @@ function Spending({
           ...datesOf(item.date),
           TRIP_TYPE_INFO[item.type].label,
           nameOf(item.by),
-          totalIn(trip) > 0 ? (item.cash ? 'Cash' : 'Online') : '',
+          hasMoneyIn(trip) ? (item.cash ? 'Cash' : 'Online') : '',
         ])
       )
     : trip.items;
   const foundMoney = asked
-    ? trip.money.filter(({ amount, date, by }) =>
-        matches(['Money In', amount, ...datesOf(date), nameOf(by)])
+    ? trip.money.filter(({ amount, date, by, to }) =>
+        matches([
+          to ? 'Transfer' : 'Money In',
+          to ? 'Online' : 'Cash',
+          amount,
+          ...datesOf(date),
+          nameOf(by),
+          to && nameOf(to),
+        ])
       )
     : trip.money;
   const days = [...new Set([...found, ...foundMoney].map(({ date }) => date))].sort().reverse();
@@ -874,6 +897,7 @@ function Spending({
                       key={money.id}
                       money={money}
                       name={nameOf(money.by) ?? 'Someone Removed'}
+                      toName={money.to && (nameOf(money.to) ?? 'Someone Removed')}
                       from={putters(trip, people)}
                       canEdit={canEdit}
                       isOpen={openId === money.id}
@@ -898,7 +922,7 @@ function Spending({
                         {item.foreign &&
                           ` · ${item.foreign.amount.toLocaleString()} ${item.foreign.currency}`}
                         {sharedBy(item)}
-                        {totalIn(trip) > 0 && <PaidPill isCash={item.cash === true} />}
+                        {hasMoneyIn(trip) && <PaidPill isCash={item.cash === true} />}
                       </span>
                       {over.has(item.id) && (
                         <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-300">
@@ -926,7 +950,7 @@ function Spending({
                           (person) => trip.members.includes(person.id) || person.id === item.by
                         )}
                         sharers={sharers}
-                        asksCash={totalIn(trip) > 0}
+                        asksCash={hasMoneyIn(trip)}
                         ui={ui}
                         onSend={onSend}
                         onAgain={
@@ -1159,7 +1183,11 @@ export default function ShortTerm({
   };
   const removeMoney = ({ id, ...rest }: TripMoney) =>
     remove(
-      { id, name: 'Money In', restore: { ...rest, action: 'add_money', money_id: id } },
+      {
+        id,
+        name: rest.to ? 'Transfer' : 'Money In',
+        restore: { ...rest, action: 'add_money', money_id: id },
+      },
       { action: 'remove_money', money_id: id }
     );
   const undoRemove = async () => {
@@ -1248,7 +1276,7 @@ export default function ShortTerm({
       />
     </div>
   );
-  const hasMoney = totalIn(trip) > 0;
+  const hasMoney = hasMoneyIn(trip);
   const Settling = hasMoney ? MoneyIn : SettleUp;
   const settle = (
     <Settling

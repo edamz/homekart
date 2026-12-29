@@ -6,16 +6,15 @@ import NamePill from '@/components/NamePill';
 import { EditForm } from '@/components/SpendingParts';
 import {
   cardClass,
-  dateClass,
   fieldClass,
   labelClass,
   mainButton,
   Problem,
   type Look,
 } from '@/components/TripForm';
-import { round, sum } from '@/lib/report';
+import { round } from '@/lib/report';
 import { DOTS } from '@/lib/themes';
-import { cardPayments, overspends, shareMoney, totalIn } from '@/lib/trip-money';
+import { hasMoneyIn, onlineMoney, overspends, shareMoney } from '@/lib/trip-money';
 import {
   formatTripDate,
   HOME_CURRENCY,
@@ -27,10 +26,69 @@ import type { SendTrip } from '@/lib/use-trips';
 
 /** Who can have put money in: everyone in the budget, and whoever did before. */
 export function putters(trip: TripWithItems, people: TripPerson[]): TripPerson[] {
-  const since = [...trip.money, ...cardPayments(trip), ...overspends(trip)];
+  const since = [
+    ...trip.money.flatMap(({ by, to }) => [by, to]),
+    ...overspends(trip).map(({ by }) => by),
+    ...onlineMoney(trip).map(({ id }) => id),
+  ];
   return people.filter(
-    ({ id }) => trip.members.includes(id) || id in trip.put_in || since.some(({ by }) => by === id)
+    ({ id }) => trip.members.includes(id) || id in trip.put_in || since.includes(id)
   );
+}
+
+/** A choice of one, as pills in a row. */
+function Pills({
+  label,
+  options,
+  value,
+  onPick,
+}: {
+  label: string;
+  options: Array<{ id: string; name: string }>;
+  value: string | null;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex items-start gap-2">
+      <span className={`w-9 shrink-0 pt-2 ${labelClass}`}>{label}</span>
+      <div className="flex min-w-0 flex-wrap gap-1.5">
+        {options.map(({ id, name }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={value === id}
+            onClick={() => onPick(id)}
+            className={`max-w-full truncate rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
+              value === id
+                ? 'border-ui-900 bg-ui-900 text-ui-0'
+                : 'border-ui-300 bg-ui-0 text-ui-700'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const WAYS = [
+  { id: 'online', name: 'Online' },
+  { id: 'cash', name: 'Cash' },
+];
+
+/** Who usually pays: whoever was sent money last, or has paid the most online. */
+function usualPayer(trip: TripWithItems): string | null {
+  const last = trip.money
+    .filter(({ to }) => to)
+    .sort((a, b) => a.added.localeCompare(b.added))
+    .pop();
+  if (last?.to) return last.to;
+  const paid = new Map<string, number>();
+  for (const { by, amount, cash } of trip.items) {
+    if (!cash) paid.set(by, (paid.get(by) ?? 0) + amount);
+  }
+  return [...paid].sort(([, a], [, b]) => b - a)[0]?.[0] ?? null;
 }
 
 /** Records money put in along the way: how much, and who it is from. */
@@ -52,6 +110,20 @@ export function AddMoney({
   const from = people.filter(({ id }) => trip.members.includes(id));
   const [amount, setAmount] = useState('');
   const [by, setBy] = useState<string | null>(from.length === 1 ? myId : null);
+  // On your own there is nobody to send it to.
+  const [isOnline, setIsOnline] = useState(from.length > 1);
+  const [to, setTo] = useState<string | null>(null);
+  const others = from.filter(({ id }) => id !== by);
+  const isOther = (id: string | null) => others.some((other) => other.id === id);
+  const usual = usualPayer(trip);
+  /** Who was tapped, or the likely one until then. */
+  const sentTo = isOther(to)
+    ? to
+    : by && isOther(usual)
+      ? usual
+      : others.length === 1
+        ? others[0].id
+        : null;
   const [date, setDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -68,9 +140,16 @@ export function AddMoney({
     if (busy) return;
     if (!(Number(amount) > 0)) return setError('Enter how much was put in.');
     if (!by) return setError('Choose who it is from.');
+    if (isOnline && !sentTo) return setError('Choose who it was sent to.');
     idRef.current ??= crypto.randomUUID();
     setBusy(true);
-    const problem = await onAdd({ id: idRef.current, by, amount: Number(amount), date });
+    const problem = await onAdd({
+      id: idRef.current,
+      by,
+      ...(isOnline && sentTo ? { to: sentTo } : {}),
+      amount: Number(amount),
+      date,
+    });
     setBusy(false);
     setError(problem);
     if (problem) return;
@@ -95,41 +174,38 @@ export function AddMoney({
         />
       </label>
       {from.length > 1 && (
-        <div role="group" aria-label="From">
-          <span className={labelClass}>From</span>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {from.map(({ id, name }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={by === id}
-                onClick={() => change(() => setBy(id))}
-                className={`max-w-full truncate rounded-full border px-3.5 py-2 text-xs font-semibold ${
-                  by === id
-                    ? 'border-ui-900 bg-ui-900 text-ui-0'
-                    : 'border-ui-300 bg-ui-0 text-ui-700'
-                }`}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        </div>
+        <>
+          <Pills label="From" options={from} value={by} onPick={(id) => change(() => setBy(id))} />
+          <Pills
+            label="Sent"
+            options={WAYS}
+            value={isOnline ? 'online' : 'cash'}
+            onPick={(id) => change(() => setIsOnline(id === 'online'))}
+          />
+          {isOnline && by && (
+            <Pills
+              label="To"
+              options={others}
+              value={sentTo}
+              onPick={(id) => change(() => setTo(id))}
+            />
+          )}
+        </>
       )}
-      <label className={labelClass}>
-        Day
+      <label className={`flex items-center gap-2 ${labelClass}`}>
+        <span className="w-9 shrink-0">Day</span>
         <input
           type="date"
           required
           value={date}
           onChange={(e) => change(() => setDate(e.target.value))}
-          className={`mt-1 ${dateClass} ${ui.focusBorder}`}
+          className={`rounded-lg border border-ui-300 bg-ui-0 px-2 py-1 text-base pc:text-sm font-normal text-ui-900 focus:outline-none ${ui.focusBorder}`}
         />
       </label>
-      {trip.budget !== null && totalIn(trip) === 0 && (
+      {trip.budget !== null && !hasMoneyIn(trip) && (
         <p className="text-xs text-ui-600">
           The budget will be what everyone puts in, not the {trip.budget.toLocaleString()} set now.
-          If that money is already there, enter it first in Budget Settings, under Money In.
+          Cash that is already there goes in Budget Settings, under Money In.
         </p>
       )}
       <Problem text={error} />
@@ -156,19 +232,29 @@ export function MoneyForm({
 }) {
   const [amount, setAmount] = useState(String(money.amount));
   const [by, setBy] = useState(money.by);
+  /** Who it was sent to online, or nobody when it was cash. */
+  const [to, setTo] = useState(money.to ?? '');
+  const others = from.filter(({ id }) => id !== by);
   const [date, setDate] = useState(money.date);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    const problem = await onSend({ action: 'change_money', money_id: money.id, amount, by, date });
+    const problem = await onSend({
+      action: 'change_money',
+      money_id: money.id,
+      amount,
+      by,
+      to: to || null,
+      date,
+    });
     setBusy(false);
     setError(problem);
     if (!problem) onClose();
   };
   return (
     <EditForm
-      name="Money In"
+      name={money.to ? 'Transfer' : 'Money In'}
       amount={amount}
       onAmount={setAmount}
       date={date}
@@ -181,23 +267,57 @@ export function MoneyForm({
       onClose={onClose}
       fields={
         from.length > 1 && (
-          <label className={`col-span-2 ${labelClass}`}>
-            From
-            <select
-              value={by}
-              onChange={(e) => setBy(e.target.value)}
-              className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
-            >
-              {from.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <>
+            <label className={labelClass}>
+              From
+              <select
+                value={by}
+                onChange={(e) => {
+                  setBy(e.target.value);
+                  // Nobody sends money to themselves.
+                  if (e.target.value === to) setTo('');
+                }}
+                className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
+              >
+                {from.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={labelClass}>
+              Sent To
+              <select
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
+              >
+                <option value="">Nobody (Cash)</option>
+                {others.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
         )
       }
     />
+  );
+}
+
+function Tiles({ label, tiles }: { label: string; tiles: Array<[string, number]> }) {
+  return (
+    <dl aria-label={label} className="mt-1.5 grid grid-cols-3 gap-2 text-center">
+      {tiles.map(([name, amount]) => (
+        <div key={name} className="min-w-0 rounded-lg bg-ui-100 px-1 py-1.5">
+          <dt className="text-[11px] text-ui-600">{name}</dt>
+          <dd className="text-sm font-bold tabular-nums text-ui-900">{amount.toLocaleString()}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -217,21 +337,22 @@ export default function MoneyIn({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { total, left, cashSpent, people: puts } = shareMoney(trip);
-  const cards = cardPayments(trip);
-  if (total === 0) return null;
+  const { total, left, cash, people: puts } = shareMoney(trip);
+  const online = onlineMoney(trip);
+  if (!hasMoneyIn(trip)) return null;
   const personOf = (id: string) => people.find((person) => person.id === id);
   const nameOf = (id: string) => personOf(id)?.name ?? 'Someone Removed';
   const recorded = [
     ...[
       ...trip.money.map((money) => ({ ...money, isOver: false })),
-      ...overspends(trip).map((over) => ({ ...over, isOver: true })),
+      ...overspends(trip).map((over) => ({ ...over, to: undefined, isOver: true })),
     ].sort((a, b) => b.date.localeCompare(a.date) || b.added.localeCompare(a.added)),
     ...Object.entries(trip.put_in).map(([by, amount]) => ({
       id: `start-${by}`,
       by,
       amount,
       date: trip.start,
+      to: undefined,
       isOver: false,
     })),
   ];
@@ -271,31 +392,50 @@ export default function MoneyIn({
           </li>
         ))}
       </ul>
-      <dl
-        aria-label="Cash"
-        className="mt-3 grid grid-cols-3 gap-2 border-t border-ui-100 pt-3 text-center"
-      >
-        {[
-          ['Cash In', round(cashSpent + left)],
-          ['Cash Spent', cashSpent],
-          ['Cash Left', left],
-        ].map(([label, amount]) => (
-          <div key={label} className="min-w-0 rounded-lg bg-ui-100 px-1 py-1.5">
-            <dt className="text-[11px] text-ui-600">{label}</dt>
-            <dd className="text-sm font-bold tabular-nums text-ui-900">
-              {amount.toLocaleString()}
-            </dd>
+      {online
+        .filter(({ received }) => received > 0)
+        .map(({ id, received, sent, paid, own, held }) => (
+          <div key={id} className="mt-3 border-t border-ui-100 pt-2.5">
+            <h3 className="text-xs font-bold text-ui-600">Online · {nameOf(id)} Pays</h3>
+            <Tiles
+              label={`Online, ${nameOf(id)}`}
+              tiles={[
+                ['Received', received],
+                ['Paid', round(paid + sent)],
+                held > 0 ? ['Still Held', held] : ['From Own', own],
+              ]}
+            />
           </div>
         ))}
-      </dl>
+      {(cash.in > 0 || cash.spent > 0) && (
+        <div className="mt-3 border-t border-ui-100 pt-2.5">
+          <h3 className="text-xs font-bold text-ui-600">Cash</h3>
+          <Tiles
+            label="Cash"
+            tiles={[
+              ['Cash In', cash.in],
+              ['Cash Spent', cash.spent],
+              ['Cash Left', cash.left],
+            ]}
+          />
+        </div>
+      )}
       <div className="mt-3 border-t border-ui-100 pt-2.5">
         <h3 className="text-xs font-bold text-ui-600">Recorded</h3>
         <ul aria-label="Recorded" className="mt-1.5 space-y-1.5 text-xs text-ui-600">
-          {recorded.map(({ id, by, amount, date, isOver }) => (
+          {recorded.map(({ id, by, to, amount, date, isOver }) => (
             <li key={id} className="flex items-baseline gap-2">
               <span className="w-12 shrink-0">{formatTripDate(date, false)}</span>
               <span className="min-w-0 flex-1 break-words">
-                From <strong className="text-ui-900">{nameOf(by)}</strong>
+                {!to && 'From '}
+                <strong className="text-ui-900">{nameOf(by)}</strong>
+                {to && (
+                  <>
+                    {' '}
+                    to <strong className="text-ui-900">{nameOf(to)}</strong>
+                  </>
+                )}
+                {!isOver && ` · ${to ? 'Online' : 'Cash'}`}
                 {isOver && ' · Cash had run out'}
               </span>
               <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
@@ -303,18 +443,18 @@ export default function MoneyIn({
               </strong>
             </li>
           ))}
-          {puts.map(({ id }) => {
-            // Together, as there can be one for nearly everything bought.
-            const paid = cards.filter(({ by }) => by === id);
+          {online.map(({ id, sent, paid, own }) => {
+            // Together, as nearly everything can be paid online. Less what they were sent.
+            const amount = round(Math.min(paid, own - Math.min(own, sent)));
             return (
-              paid.length > 0 && (
-                <li key={`card-${id}`} className="flex items-baseline gap-2">
+              amount > 0 && (
+                <li key={`online-${id}`} className="flex items-baseline gap-2">
                   <span className="min-w-0 flex-1 break-words">
-                    Paid by <strong className="text-ui-900">{nameOf(id)}</strong> · Online,{' '}
-                    {paid.length} {paid.length === 1 ? 'item' : 'items'}
+                    Paid by <strong className="text-ui-900">{nameOf(id)}</strong> · Online, own
+                    money
                   </span>
                   <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
-                    +{sum(paid.map(({ amount }) => amount)).toLocaleString()}
+                    +{amount.toLocaleString()}
                   </strong>
                 </li>
               )
