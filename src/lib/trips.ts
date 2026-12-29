@@ -73,7 +73,7 @@ const moneyKey = (tripId: string, id: string) => `${MONEY}${tripId}:${id}`;
 /** One for each person, so marking it from two phones can't count it twice. */
 const returnKey = (tripId: string, personId: string) => `${RETURN}${tripId}:${personId}`;
 
-/** What each person put in at the start, without those who put in nothing, or null. */
+/** What each person plans to give, without those who give nothing, or null. */
 export function readPutIn(value: unknown): Record<string, number> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const putIn: Record<string, number> = {};

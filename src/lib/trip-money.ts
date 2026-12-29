@@ -7,12 +7,9 @@ const toCents = (amount: number) => Math.round(amount * 100);
 const centsOf = (amounts: Array<{ amount: number }>) =>
   amounts.reduce((total, { amount }) => total + toCents(amount), 0);
 
-/** Whether anyone has put money in, which then is the budget. */
+/** Whether it runs on money people give, planned or real, and not on splitting the cost. */
 export const hasMoneyIn = ({ put_in, money }: Pick<PutTrip, 'put_in' | 'money'>) =>
   money.length > 0 || Object.keys(put_in).length > 0;
-
-const startCents = (trip: Pick<PutTrip, 'put_in'>) =>
-  centsOf(Object.values(trip.put_in).map((amount) => ({ amount })));
 
 /**
  * What was spent in cash once it had run out. Whoever paid put that in themselves.
@@ -20,7 +17,7 @@ const startCents = (trip: Pick<PutTrip, 'put_in'>) =>
  */
 export function overspends(trip: PutTrip) {
   if (!hasMoneyIn(trip)) return [];
-  let left = startCents(trip);
+  let left = 0;
   const money = trip.money.filter(({ to }) => !to).sort((a, b) => a.date.localeCompare(b.date));
   const items = trip.items
     .filter(({ cash }) => cash)
@@ -74,7 +71,6 @@ export function onlineMoney(trip: PutTrip) {
 function contributions(trip: PutTrip): Map<string, number> {
   const puts = new Map<string, number>();
   for (const [id, amount] of [
-    ...Object.entries(trip.put_in),
     ...[...trip.money.filter(({ to }) => !to), ...overspends(trip)].map(
       ({ by, amount }): [string, number] => [by, amount]
     ),
@@ -87,9 +83,9 @@ function contributions(trip: PutTrip): Map<string, number> {
 
 const addCents = (cents: Iterable<number>) => [...cents].reduce((sum, one) => sum + one, 0);
 
-/** How much there is to spend: what was put in, or the amount set when nothing was. */
-export const budgetOf = (trip: PutTrip & Pick<Trip, 'budget'>) =>
-  hasMoneyIn(trip) ? addCents(contributions(trip).values()) / 100 : trip.budget;
+/** The limit: what everyone plans to give, or the amount set. Null when there is none. */
+export const budgetOf = (trip: Pick<Trip, 'put_in' | 'budget'>) =>
+  addCents(Object.values(trip.put_in).map(toCents)) / 100 || trip.budget;
 
 /** Shares out whole cents by what each put in, so the shares always add up. */
 function shareOut(cents: number, puts: number[]): number[] {
@@ -111,8 +107,7 @@ export function shareMoney(trip: MoneyTrip) {
   const puts = contributions(trip);
   const total = addCents(puts.values());
   const left = total - centsOf(trip.items);
-  const cashIn =
-    startCents(trip) + centsOf(trip.money.filter(({ to }) => !to)) + centsOf(overspends(trip));
+  const cashIn = centsOf(trip.money.filter(({ to }) => !to)) + centsOf(overspends(trip));
   const cashSpent = centsOf(trip.items.filter(({ cash }) => cash));
   // Without any money put in there is nothing to share.
   const shares = puts.size > 0 ? shareOut(left, [...puts.values()]) : [];
@@ -135,5 +130,29 @@ export function shareMoney(trip: MoneyTrip) {
     left: left / 100,
     cash: { in: cashIn / 100, spent: cashSpent / 100, left: (cashIn - cashSpent) / 100 },
     people,
+  };
+}
+
+/** What each person planned to give against what they really gave. */
+export function planOf(trip: MoneyTrip & Pick<Trip, 'budget'>) {
+  const puts = contributions(trip);
+  const people = [...new Set([...Object.keys(trip.put_in), ...puts.keys()])].map((id) => {
+    const planned = toCents(trip.put_in[id] ?? 0);
+    const given = puts.get(id) ?? 0;
+    return {
+      id,
+      planned: planned / 100,
+      given: given / 100,
+      rest: Math.max(0, planned - given) / 100,
+    };
+  });
+  const hasPlan = Object.keys(trip.put_in).length > 0;
+  return {
+    hasPlan,
+    people,
+    /** Still to come from everyone, or up to the amount set when nobody is named. */
+    rest: hasPlan
+      ? centsOf(people.map(({ rest }) => ({ amount: rest }))) / 100
+      : Math.max(0, toCents(trip.budget ?? 0) - addCents(puts.values())) / 100,
   };
 }
