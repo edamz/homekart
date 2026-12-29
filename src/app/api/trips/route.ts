@@ -193,6 +193,9 @@ export async function POST(req: NextRequest) {
     const trip = await readTrip(body.id);
     if (!trip?.members.includes(me.id)) return fail('That budget was not found.', 404);
     const gone = () => fail('That was removed on another phone.', 404);
+    // Someone taken out of it since can still have paid, or be paid back.
+    const known = (id: unknown): id is string =>
+      trip.members.some((other) => other === id) || people.some((person) => person.id === id);
 
     if (body.action === 'add_item' || body.action === 'change_item') {
       if (!isId(body.item_id)) return fail('Nothing to change.');
@@ -220,12 +223,27 @@ export async function POST(req: NextRequest) {
       return done();
     }
 
+    // Undoes a delete, also in a budget that has ended.
+    if (body.action === 'restore_item') {
+      if (!isId(body.item_id)) return fail('Nothing to change.');
+      const spending = readSpending({ ...body, for: undefined }, trip);
+      if (typeof spending === 'string') return fail(spending);
+      const sharing = Array.isArray(body.for) ? body.for.filter(known) : [];
+      const when = Date.parse(String(body.added));
+      await addItem(trip.id, {
+        id: body.item_id,
+        ...spending,
+        by: known(body.by) ? body.by : me.id,
+        for: sharing.length > 0 ? sharing : undefined,
+        // Back in its old place in the day.
+        added: new Date(when > 0 ? Math.min(when, Date.now()) : Date.now()).toISOString(),
+      });
+      return done();
+    }
+
     if (body.action === 'pay') {
       if (!isId(body.payment_id)) return fail('Nothing to change.');
       const amount = readAmount(body.amount);
-      // Someone taken out of it since can still be paid back.
-      const known = (id: unknown): id is string =>
-        trip.members.some((other) => other === id) || people.some((person) => person.id === id);
       if (amount === null || !known(body.from) || !known(body.to) || body.from === body.to) {
         return fail('That has changed. Check it again.');
       }

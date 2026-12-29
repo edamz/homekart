@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Plus, X, ClipboardPaste } from 'lucide-react';
-import AddPanel, { AddKeyHint } from '@/components/AddPanel';
+import { Plus, ClipboardPaste } from 'lucide-react';
+import { AddFrame } from '@/components/SpendingParts';
 import { pricesFor, type LastPrice } from '@/lib/prices';
 import { getMaldivesDateKey, parseSmartLine } from '@/lib/supabase';
 
@@ -96,24 +96,8 @@ export default function QuickAddSheet({
     // Never show one list's prices on another.
     found?.envKey === envKey ? pricesFor(parseSmartLine(typed)?.items ?? typed, found.prices) : [];
 
-  const content = (
-    <>
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-ui-900">Quick Add ({ui.name})</h2>
-        {panel ? (
-          <AddKeyHint />
-        ) : (
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-ui-400 hover:text-ui-600"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
-      </div>
-
+  return (
+    <AddFrame name={ui.name} panel={panel} onClose={onClose}>
       <form onSubmit={onSubmit} className="flex gap-1.5">
         <input
           ref={quickInputRef}
@@ -195,22 +179,6 @@ export default function QuickAddSheet({
           ))}
         </div>
       )}
-    </>
-  );
-
-  if (panel) return <AddPanel>{content}</AddPanel>;
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"
-      onClick={onClose}
-    >
-      <div
-        className="bg-ui-0 w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 pb-6 sm:pb-4 shadow-2xl space-y-3"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="w-10 h-1 bg-ui-300 rounded-full mx-auto sm:hidden" />
-        {content}
-      </div>
-    </div>
+    </AddFrame>
   );
 }
