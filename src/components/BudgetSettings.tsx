@@ -29,7 +29,7 @@ import { mainLook, type Look } from '@/lib/budget-look';
 import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
 import { NAME_PILLS, THEMES } from '@/lib/themes';
 import { round } from '@/lib/report';
-import { hasMoneyIn, shareMoney } from '@/lib/trip-money';
+import { budgetOf, hasMoneyIn } from '@/lib/trip-money';
 import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
 import { useAccount } from '@/lib/use-account';
 import type { SendTrip } from '@/lib/use-trips';
@@ -425,7 +425,7 @@ export function TripSettings({
 }) {
   const { account, failed, reload } = useAccount(me.id, apiFetch);
   const canChange = trip.can_manage && me.can_record;
-  const putIn = hasMoneyIn(trip) ? shareMoney(trip).total : 0;
+  const hasPlan = Object.keys(trip.put_in).length > 0;
   const change = (changes: Record<string, unknown>) => {
     const { name, budget, start, members, split, currency, rate } = trip;
     const details = { name, budget, start, members, split, currency, rate };
@@ -472,7 +472,7 @@ export function TripSettings({
               required
               onSave={(name) => change({ name })}
             />
-            {putIn === 0 && (
+            {!hasPlan && (
               <FieldRow
                 label="Budget"
                 shown={trip.budget ? trip.budget.toLocaleString() : 'Not Set'}
@@ -508,7 +508,7 @@ export function TripSettings({
                 />
               </SettingRow>
             )}
-            {trip.members.length > 1 && putIn === 0 && (
+            {trip.members.length > 1 && !hasMoneyIn(trip) && (
               <SettingRow
                 label="Split the Cost"
                 value={SPLITS.find(({ id }) => id === trip.split)?.label}
@@ -518,8 +518,8 @@ export function TripSettings({
             )}
           </SettingsGroup>
           <SettingsGroup title="Money">
-            <SettingRow label="Money In" value={putIn > 0 ? putIn.toLocaleString() : 'None'}>
-              <PutIn trip={trip} people={people} onSave={(put_in) => change({ put_in })} />
+            <SettingRow label="Plan" value={hasPlan ? budgetOf(trip)?.toLocaleString() : 'None'}>
+              <Plan trip={trip} people={people} onSave={(put_in) => change({ put_in })} />
             </SettingRow>
             <SettingRow
               label="Foreign Currency"
@@ -607,8 +607,8 @@ function Split({
   );
 }
 
-/** What each person put in at the start, and their percent of it all. */
-function PutIn({
+/** What each person plans to give, and their percent of it all. */
+function Plan({
   trip,
   people,
   onSave,
@@ -626,7 +626,7 @@ function PutIn({
       .map(([id, amount]): [string, number] => [id, Number(amount)])
       .filter(([, amount]) => amount > 0)
   );
-  const { total, people: puts } = shareMoney({ ...trip, put_in: numbers });
+  const total = round(Object.values(numbers).reduce((sum, amount) => sum + amount, 0));
   return (
     <form
       className="space-y-2.5"
@@ -636,12 +636,10 @@ function PutIn({
       }}
     >
       <p className={noteClass}>
-        The cash each person puts in at the start. Later cash and online transfers are added with
-        the + button, under Money In.
+        What each person plans to give. This sets the budget only. Real money is added with the +
+        button when it arrives.
       </p>
       {putters(trip, people).map(({ id, name, color }) => {
-        const put = puts.find((other) => other.id === id);
-        const later = round((put?.amount ?? 0) - (numbers[id] ?? 0));
         return (
           <label key={id} className="block">
             <span className="flex items-center gap-2">
@@ -657,34 +655,28 @@ function PutIn({
                 inputMode="decimal"
                 min="0"
                 step="any"
-                aria-label={`Put in by ${name}`}
+                aria-label={`Planned by ${name}`}
                 placeholder="0"
                 value={amounts[id] ?? ''}
                 onChange={(e) => setAmounts({ ...amounts, [id]: e.target.value })}
                 className={`${fieldClass} flex-1 focus:border-emerald-600`}
               />
               <strong className="w-12 shrink-0 text-right text-sm tabular-nums text-ui-900">
-                {put?.percent ?? 0}%
+                {total > 0 ? Math.round(((numbers[id] ?? 0) / total) * 1000) / 10 : 0}%
               </strong>
             </span>
-            {later > 0 && (
-              <span className={`mt-0.5 block pl-[5.75rem] ${noteClass}`}>
-                +{later.toLocaleString()} since
-              </span>
-            )}
           </label>
         );
       })}
       <div className="flex items-center justify-between gap-3 border-t border-ui-100 pt-2.5 text-sm font-bold text-ui-900">
         <span>
-          Whole Amount <span className="tabular-nums">{total.toLocaleString()}</span>
+          Budget <span className="tabular-nums">{total.toLocaleString()}</span>
         </span>
         <SaveButton busy={busy} />
       </div>
       <p className={noteClass}>
-        This becomes the budget. Online payments, and cash spent once it has run out, count as money
-        in from whoever paid. What is left at the end is shared by the same percent, so Split the
-        Cost isn’t used.
+        Leave it empty for no limit. What is left at the end is shared by what each person really
+        gave, so Split the Cost isn’t used.
       </p>
       <SettingError text={error} />
     </form>

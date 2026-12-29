@@ -16,7 +16,7 @@ import {
   SearchBox,
   UndoBar,
 } from '@/components/SpendingParts';
-import MoneyIn, { AddMoney, MoneyForm, putters } from '@/components/MoneyIn';
+import MoneyIn, { AddMoney, MoneyForm, putters, Tiles } from '@/components/MoneyIn';
 import NamePill from '@/components/NamePill';
 import SettleUp from '@/components/SettleUp';
 import {
@@ -32,7 +32,14 @@ import { round } from '@/lib/report';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { saveFile, shareFile } from '@/lib/save-file';
 import { parseSmartLine } from '@/lib/supabase';
-import { budgetOf, hasMoneyIn, overspends, shareMoney } from '@/lib/trip-money';
+import {
+  budgetOf,
+  hasMoneyIn,
+  onlineMoney,
+  overspends,
+  planOf,
+  shareMoney,
+} from '@/lib/trip-money';
 import { sharersOf, type Sharer } from '@/lib/trip-settle';
 import {
   convert,
@@ -81,14 +88,21 @@ function Summary({
   const { spent, types, months } = sumTrip(trip.items);
   const budget = budgetOf(trip);
   const left = round((budget ?? 0) - spent);
-  // Someone may still hold money sent to them, which isn't cash.
-  const { cash } = shareMoney(trip);
-  const leftLabel =
-    left < 0
-      ? 'Over'
-      : hasMoneyIn(trip) && cash.in > 0 && cash.left === left
-        ? 'Cash Left'
-        : 'Left';
+  const leftLabel = left < 0 ? 'Over' : 'Left';
+  const held = round(onlineMoney(trip).reduce((sum, one) => sum + one.held, 0));
+  const available = hasMoneyIn(trip) && (
+    <Tiles
+      label="Real Money"
+      tiles={[
+        ['Online Now', held],
+        ['Cash Now', shareMoney(trip).cash.left],
+        // Nothing more comes once it has ended, or without a limit.
+        ...(budget !== null && !trip.end
+          ? [['Still to Come', planOf(trip).rest] as [string, number]]
+          : []),
+      ]}
+    />
+  );
   const full = Math.max(budget ?? 0, spent, 1);
   const day = daysBetween(trip.start, trip.end ?? today);
   const wide = useWide();
@@ -176,6 +190,7 @@ function Summary({
           <div className="-my-1.5 shrink-0">{settingsButton}</div>
         </div>
         <div className="mt-2">{bar}</div>
+        {available}
         {byMonth}
       </section>
     );
@@ -190,40 +205,44 @@ function Summary({
             Ended
           </span>
         ) : (
-          budget !== null && (
+          <span className="shrink-0 text-xs text-ui-600">
+            {budget === null && 'Spent '}
             <strong className="text-2xl font-extrabold tabular-nums text-ui-900">
-              {budget.toLocaleString()}
+              {(budget ?? spent).toLocaleString()}
             </strong>
-          )
+          </span>
         )}
       </div>
       <p className="text-xs text-ui-500">
         {when}
         {trip.end && budget !== null && ` · Budget ${budget.toLocaleString()}`}
       </p>
-      <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-ui-600">
-        <span>
-          Spent{' '}
-          <strong className="text-lg font-extrabold tabular-nums text-ui-900">
-            {spent.toLocaleString()}
-          </strong>
-        </span>
-        {budget !== null && (
+      {(budget !== null || trip.end) && (
+        <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-ui-600">
           <span>
-            {leftLabel}{' '}
-            <strong
-              className={`text-lg font-extrabold tabular-nums ${
-                left < 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-emerald-700 dark:text-emerald-400'
-              }`}
-            >
-              {Math.abs(left).toLocaleString()}
+            Spent{' '}
+            <strong className="text-lg font-extrabold tabular-nums text-ui-900">
+              {spent.toLocaleString()}
             </strong>
           </span>
-        )}
-      </div>
+          {budget !== null && (
+            <span>
+              {leftLabel}{' '}
+              <strong
+                className={`text-lg font-extrabold tabular-nums ${
+                  left < 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
+                {Math.abs(left).toLocaleString()}
+              </strong>
+            </span>
+          )}
+        </div>
+      )}
       {bar}
+      {available}
       {byMonth}
       {settingsButton && <div className="-mb-1 mt-1.5 text-right">{settingsButton}</div>}
     </section>
@@ -789,7 +808,7 @@ function Spending({
   const wide = useWide();
   const [search, setSearch] = useState('');
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name;
-  // Money put in is shared by percent instead.
+  // Money given is shared by percent instead.
   const sharers = trip.split === 'none' || hasMoneyIn(trip) ? [] : sharersOf(trip, people);
   /** Such as "Kudey only", when not everyone shares it. */
   const sharedBy = (item: TripItem) => {

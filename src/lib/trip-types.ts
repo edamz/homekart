@@ -1,5 +1,5 @@
 import type { EnvKey, PersonColor } from '@/lib/people-types';
-import { budgetOf, shareMoney } from '@/lib/trip-money';
+import { budgetOf, hasMoneyIn, shareMoney } from '@/lib/trip-money';
 import { settleTrip } from '@/lib/trip-settle';
 import { round, sideFor, sum, type Report } from '@/lib/report';
 
@@ -58,7 +58,7 @@ export interface Trip {
   /** Money used there, and how much one of it is at home. */
   currency: string | null;
   rate: number | null;
-  /** What each person put in at the start. */
+  /** What each person plans to give. Real money is in `money`. */
   put_in: Record<EnvKey, number>;
 }
 
@@ -88,7 +88,7 @@ export interface TripPayment {
   added: string;
 }
 
-/** Money put in after the start: cash, or sent online to whoever pays. */
+/** Money really given: cash, or sent online to whoever pays. */
 export interface TripMoney {
   id: string;
   by: EnvKey;
@@ -188,7 +188,7 @@ export function tripReport(
   const budget = budgetOf(trip) ?? 0;
   const { total: putIn, left, people: puts } = shareMoney(trip);
   const transfers =
-    putIn > 0 || trip.split === 'none' || trip.members.length < 2
+    hasMoneyIn(trip) || trip.split === 'none' || trip.members.length < 2
       ? []
       : settleTrip(trip, people).transfers;
   const labelOf = (id: string) => {
@@ -232,7 +232,7 @@ export function tripReport(
       ...(putIn > 0
         ? [
             {
-              title: 'Money In',
+              title: 'Money Given',
               total: putIn,
               rows: puts.map(({ id, amount, percent }) => ({
                 ...labelOf(id),

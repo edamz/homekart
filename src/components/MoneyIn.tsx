@@ -14,7 +14,7 @@ import {
 } from '@/components/TripForm';
 import { round } from '@/lib/report';
 import { DOTS } from '@/lib/themes';
-import { hasMoneyIn, onlineMoney, overspends, shareMoney } from '@/lib/trip-money';
+import { budgetOf, onlineMoney, overspends, planOf, shareMoney } from '@/lib/trip-money';
 import {
   formatTripDate,
   HOME_CURRENCY,
@@ -202,12 +202,6 @@ export function AddMoney({
           className={`rounded-lg border border-ui-300 bg-ui-0 px-2 py-1 text-base pc:text-sm font-normal text-ui-900 focus:outline-none ${ui.focusBorder}`}
         />
       </label>
-      {trip.budget !== null && !hasMoneyIn(trip) && (
-        <p className="text-xs text-ui-600">
-          The budget will be what everyone puts in, not the {trip.budget.toLocaleString()} set now.
-          Cash that is already there goes in Budget Settings, under Money In.
-        </p>
-      )}
       <Problem text={error} />
       <button type="submit" disabled={busy} className={`w-full ${mainButton} ${ui.btnPrimary}`}>
         {busy ? 'Saving...' : 'Add Money'}
@@ -308,9 +302,12 @@ export function MoneyForm({
   );
 }
 
-function Tiles({ label, tiles }: { label: string; tiles: Array<[string, number]> }) {
+export function Tiles({ label, tiles }: { label: string; tiles: Array<[string, number]> }) {
   return (
-    <dl aria-label={label} className="mt-1.5 grid grid-cols-3 gap-2 text-center">
+    <dl
+      aria-label={label}
+      className={`mt-1.5 grid gap-2 text-center ${tiles.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}
+    >
       {tiles.map(([name, amount]) => (
         <div key={name} className="min-w-0 rounded-lg bg-ui-100 px-1 py-1.5">
           <dt className="text-[11px] text-ui-600">{name}</dt>
@@ -321,41 +318,90 @@ function Tiles({ label, tiles }: { label: string; tiles: Array<[string, number]>
   );
 }
 
-/** What everyone put in, their percent, and how what is left is shared by it. */
-export default function MoneyIn({
-  trip,
-  people,
-  canEdit,
-  ui,
-  onSend,
-}: {
+/** What each person planned to give, and what is still to come. */
+function Plan({ trip, people }: { trip: TripWithItems; people: TripPerson[] }) {
+  const plan = planOf(trip);
+  if (!plan.hasPlan) return null;
+  const order = (id: string) => people.findIndex((person) => person.id === id);
+  return (
+    <section aria-label="Plan" className={`p-4 ${cardClass}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-bold text-ui-700">Plan</h2>
+        <strong className="text-lg font-extrabold tabular-nums text-ui-900">
+          {budgetOf(trip)?.toLocaleString()}
+        </strong>
+      </div>
+      <table className="mt-1 w-full table-fixed text-right text-sm tabular-nums">
+        <thead>
+          <tr className="text-[11px] text-ui-600">
+            <th className="w-[31%]">
+              <span className="sr-only">Name</span>
+            </th>
+            <th className="py-1 font-normal">Planned</th>
+            <th className="font-normal">Given</th>
+            <th className="font-normal">To Give</th>
+          </tr>
+        </thead>
+        <tbody>
+          {plan.people
+            .sort((a, b) => order(a.id) - order(b.id))
+            .map(({ id, planned, given, rest }) => (
+              <tr key={id}>
+                <th className="py-1 text-left font-normal">
+                  <NamePill person={people.find((person) => person.id === id)} />
+                </th>
+                <td className="text-ui-700">{planned.toLocaleString()}</td>
+                <td className="text-ui-900">{given.toLocaleString()}</td>
+                <td
+                  className={`font-bold ${
+                    rest > 0
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-emerald-700 dark:text-emerald-400'
+                  }`}
+                >
+                  {rest > 0 ? (
+                    rest.toLocaleString()
+                  ) : (
+                    <Check aria-label="Done" className="ml-auto h-4 w-4" strokeWidth={3} />
+                  )}
+                </td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+type MoneyProps = {
   trip: TripWithItems;
   people: TripPerson[];
   canEdit: boolean;
   ui: Look;
   onSend: SendTrip;
-}) {
+};
+
+export default function MoneyIn(props: MoneyProps) {
+  return (
+    <>
+      <Plan trip={props.trip} people={props.people} />
+      {shareMoney(props.trip).total > 0 && <Given {...props} />}
+    </>
+  );
+}
+
+/** What everyone gave, their percent, and how what is left is shared by it. */
+function Given({ trip, people, canEdit, ui, onSend }: MoneyProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { total, left, cash, people: puts } = shareMoney(trip);
   const online = onlineMoney(trip);
-  if (!hasMoneyIn(trip)) return null;
   const personOf = (id: string) => people.find((person) => person.id === id);
   const nameOf = (id: string) => personOf(id)?.name ?? 'Someone Removed';
   const recorded = [
-    ...[
-      ...trip.money.map((money) => ({ ...money, isOver: false })),
-      ...overspends(trip).map((over) => ({ ...over, to: undefined, isOver: true })),
-    ].sort((a, b) => b.date.localeCompare(a.date) || b.added.localeCompare(a.added)),
-    ...Object.entries(trip.put_in).map(([by, amount]) => ({
-      id: `start-${by}`,
-      by,
-      amount,
-      date: trip.start,
-      to: undefined,
-      isOver: false,
-    })),
-  ];
+    ...trip.money.map((money) => ({ ...money, isOver: false })),
+    ...overspends(trip).map((over) => ({ ...over, to: undefined, isOver: true })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.added.localeCompare(a.added));
   const isShared = puts.length > 1 && (left !== 0 || puts.some(({ done }) => done !== 0));
   const send = async (body: Record<string, unknown>) => {
     setBusy(true);
@@ -365,9 +411,9 @@ export default function MoneyIn({
   };
 
   return (
-    <section aria-label="Money In" className={`p-4 ${cardClass}`}>
+    <section aria-label="Money Given" className={`p-4 ${cardClass}`}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-bold text-ui-700">Money In</h2>
+        <h2 className="text-sm font-bold text-ui-700">Money Given</h2>
         <strong className="text-lg font-extrabold tabular-nums text-ui-900">
           {total.toLocaleString()}
         </strong>
@@ -381,7 +427,7 @@ export default function MoneyIn({
           />
         ))}
       </div>
-      <ul aria-label="Who Put In What" className="mt-2.5 space-y-1.5">
+      <ul aria-label="Who Gave What" className="mt-2.5 space-y-1.5">
         {puts.map(({ id, amount, percent }) => (
           <li key={id} className="flex items-center gap-2 text-sm tabular-nums">
             <span className="min-w-0 flex-1">
