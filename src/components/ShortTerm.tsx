@@ -5,6 +5,7 @@ import { Check, Download, Pencil, Plus, Share, Trash2 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import PendingEntries from '@/components/PendingEntries';
 import ReportCard from '@/components/ReportCard';
+import ItemBox from '@/components/ItemBox';
 import SettleUp from '@/components/SettleUp';
 import {
   cardClass,
@@ -380,6 +381,7 @@ function ItemForm({
   onSend: SendTrip;
   onClose: () => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [items, setItems] = useState(item.items);
   const { foreign } = item;
   const [amount, setAmount] = useState(String(foreign?.amount ?? item.amount));
@@ -404,6 +406,7 @@ function ItemForm({
 
   return (
     <form
+      ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
         if (busy) return;
@@ -427,12 +430,13 @@ function ItemForm({
       className="space-y-2.5 py-3"
     >
       <div className="grid grid-cols-2 gap-2.5">
-        <label className={labelClass}>
+        <label className={`col-span-2 ${labelClass}`}>
           Item
-          <input
-            type="text"
+          <ItemBox
+            aria-label="Item"
             value={items}
-            onChange={(e) => setItems(e.target.value)}
+            onChange={setItems}
+            onEnter={() => formRef.current?.requestSubmit()}
             className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
           />
         </label>

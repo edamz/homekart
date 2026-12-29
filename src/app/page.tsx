@@ -45,6 +45,7 @@ import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
 import ByThisDay from '@/components/ByThisDay';
+import ItemBox from '@/components/ItemBox';
 import ToBuyCard from '@/components/ToBuyCard';
 import HomeBills from '@/components/HomeBills';
 import HomeList from '@/components/HomeList';
@@ -2725,11 +2726,11 @@ entryGroups.map((group) => (
                           >
                           {editingId === entry.id ? (
                             <div className="min-w-0 flex-1 flex flex-col gap-2">
-                              <input
-                                type="text"
+                              <ItemBox
                                 value={editItems}
-                                onChange={(e) => setEditItems(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit(entry.id); } else if (e.key === 'Escape') { setEditingId(null); } }}
+                                onChange={setEditItems}
+                                onEnter={() => saveEdit(entry.id)}
+                                onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null); }}
                                 placeholder="Items"
                                 className={`w-full min-w-0 bg-ui-0 border ${ui.activeBorderSoft} ${ui.focusBorder} rounded-md px-2.5 py-1.5 text-base text-ui-900 focus:outline-none`}
                               />
