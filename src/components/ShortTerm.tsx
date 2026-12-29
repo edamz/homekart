@@ -430,24 +430,32 @@ function AddSpending({
               ))}
             </div>
             {asksCash && (
-              <div className="space-y-1">
-                <span className={labelClass}>Paid With</span>
-                <Choice
-                  label="Paid With"
-                  options={[
-                    ['card', 'Card or Transfer'],
-                    ['cash', 'Cash'],
-                  ]}
-                  value={isCash ? 'cash' : 'card'}
-                  onPick={(next) => {
-                    setIsCash(next === 'cash');
-                    idRef.current = null;
-                  }}
-                />
+              <div role="group" aria-label="Paid With" className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`mr-1 ${labelClass}`}>Paid With</span>
+                  {[false, true].map((cash) => (
+                    <button
+                      key={String(cash)}
+                      type="button"
+                      aria-pressed={isCash === cash}
+                      onClick={() => {
+                        setIsCash(cash);
+                        idRef.current = null;
+                      }}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                        isCash === cash
+                          ? 'border-ui-900 bg-ui-900 text-ui-0'
+                          : 'border-ui-300 bg-ui-0 text-ui-700'
+                      }`}
+                    >
+                      {cash ? 'Cash' : 'Online'}
+                    </button>
+                  ))}
+                </div>
                 <p className="text-[11px] text-ui-600">
                   {isCash
                     ? 'Comes out of the cash.'
-                    : `Leaves the cash alone. Counts as money in from ${people.find(({ id }) => id === myId)?.name ?? 'you'}.`}
+                    : `Card or transfer. Counts as money in from ${people.find(({ id }) => id === myId)?.name ?? 'you'}.`}
                 </p>
               </div>
             )}
@@ -587,11 +595,11 @@ function ItemForm({
             <label className={`col-span-2 ${labelClass}`}>
               Paid With
               <select
-                value={isCash ? 'cash' : 'card'}
+                value={isCash ? 'cash' : 'online'}
                 onChange={(e) => setIsCash(e.target.value === 'cash')}
                 className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
               >
-                <option value="card">Card or Transfer</option>
+                <option value="online">Online</option>
                 <option value="cash">Cash</option>
               </select>
             </label>
@@ -637,6 +645,21 @@ function ItemForm({
         </>
       }
     />
+  );
+}
+
+/** Whether it came out of the cash, or was paid by card or transfer. */
+function PaidPill({ isCash }: { isCash: boolean }) {
+  return (
+    <span
+      className={`shrink-0 rounded-full px-1.5 text-[10px] font-semibold leading-4 ${
+        isCash
+          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
+          : 'bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200'
+      }`}
+    >
+      {isCash ? 'Cash' : 'Online'}
+    </span>
   );
 }
 
@@ -780,7 +803,7 @@ function Spending({
           ...datesOf(item.date),
           TRIP_TYPE_INFO[item.type].label,
           nameOf(item.by),
-          item.cash ? 'Cash' : '',
+          totalIn(trip) > 0 ? (item.cash ? 'Cash' : 'Online') : '',
         ])
       )
     : trip.items;
@@ -875,7 +898,7 @@ function Spending({
                         {item.foreign &&
                           ` · ${item.foreign.amount.toLocaleString()} ${item.foreign.currency}`}
                         {sharedBy(item)}
-                        {item.cash && totalIn(trip) > 0 && ' · Cash'}
+                        {totalIn(trip) > 0 && <PaidPill isCash={item.cash === true} />}
                       </span>
                       {over.has(item.id) && (
                         <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-300">

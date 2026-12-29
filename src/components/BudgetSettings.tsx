@@ -682,7 +682,7 @@ function PutIn({
         <SaveButton busy={busy} />
       </div>
       <p className={noteClass}>
-        This becomes the budget. Card payments, and cash spent once it has run out, count as money
+        This becomes the budget. Online payments, and cash spent once it has run out, count as money
         in from whoever paid. What is left at the end is shared by the same percent, so Split the
         Cost isn’t used.
       </p>

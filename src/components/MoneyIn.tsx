@@ -310,8 +310,8 @@ export default function MoneyIn({
               paid.length > 0 && (
                 <li key={`card-${id}`} className="flex items-baseline gap-2">
                   <span className="min-w-0 flex-1 break-words">
-                    Paid by <strong className="text-ui-900">{nameOf(id)}</strong> · Card or
-                    Transfer, {paid.length} {paid.length === 1 ? 'item' : 'items'}
+                    Paid by <strong className="text-ui-900">{nameOf(id)}</strong> · Online,{' '}
+                    {paid.length} {paid.length === 1 ? 'item' : 'items'}
                   </span>
                   <strong className="tabular-nums text-emerald-700 dark:text-emerald-400">
                     +{sum(paid.map(({ amount }) => amount)).toLocaleString()}
