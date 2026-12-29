@@ -1,3 +1,4 @@
+import { figure } from '@/lib/money';
 import type { Person } from '@/lib/people';
 import type { Bill, Carry, HomeShare, SettleHow } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -61,32 +62,31 @@ const SETTLED: Record<SettleHow, string> = {
   forward: 'forwarded',
   short: 'made up',
 };
-const money = (amount: number) => amount.toLocaleString('en-US');
 
 function describe(key: string, value: unknown, names: Record<string, string>): string {
   if (key.startsWith(PLAN)) {
     const { estimate, shares, gives, carry } = value as Plan;
     const paying = shares.map(
       ({ name, amount, paid, extra }) =>
-        `${name} ${money(amount)}${extra ? ` and ${money(Math.abs(extra))} ${extra > 0 ? 'extra' : 'forwarded'}` : ''}${paid ? ' (paid)' : ''}`
+        `${name} ${figure(amount)}${extra ? ` and ${figure(Math.abs(extra))} ${extra > 0 ? 'extra' : 'forwarded'}` : ''}${paid ? ' (paid)' : ''}`
     );
     const spending = Object.entries(gives).map(
-      ([id, amount]) => `${names[id] ?? 'Someone removed'} ${money(amount)}`
+      ([id, amount]) => `${names[id] ?? 'Someone removed'} ${figure(amount)}`
     );
-    const expected = estimate === undefined ? '' : `Home budget: ${money(estimate)}. `;
+    const expected = estimate === undefined ? '' : `Home budget: ${figure(estimate)}. `;
     return `${expected}Collected: ${paying.join('; ') || 'nothing'}. Budgets: ${spending.join('; ') || 'none'}${
-      carry ? `. ${carry.from} settled, ${SETTLED[carry.how]}: ${money(carry.left)}` : ''
+      carry ? `. ${carry.from} settled, ${SETTLED[carry.how]}: ${figure(carry.left)}` : ''
     }`;
   }
   if (key.startsWith(BILLS)) {
     const bills = (value as { bills: Bill[] }).bills.map(({ name, amount, paid }) =>
       paid
-        ? `${name} ${money(paid.amount)} (paid by ${paid.by} on ${paid.on})`
-        : `${name}${amount === null ? '' : ` ${money(amount)}`} (not paid)`
+        ? `${name} ${figure(paid.amount)} (paid by ${paid.by} on ${paid.on})`
+        : `${name}${amount === null ? '' : ` ${figure(amount)}`} (not paid)`
     );
     return `Bills: ${bills.join('; ') || 'none'}`;
   }
-  return `Own budget: ${names[key.slice(0, -BUDGET.length)]} ${money(Number(value) || 0)}`;
+  return `Own budget: ${names[key.slice(0, -BUDGET.length)]} ${figure(Number(value) || 0)}`;
 }
 
 /** The rows for the backup file, in its column order. */

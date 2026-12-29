@@ -1,3 +1,4 @@
+import { round } from '@/lib/money';
 import { createClient } from '@supabase/supabase-js';
 
 export function getSupabaseAdmin() {
@@ -53,7 +54,7 @@ export function parseSmartLine(
   if (!trimmed) return null;
 
   const cleanNumber = (raw: string): number =>
-    parseFloat(raw.replace(/,/g, ''));
+    round(parseFloat(raw.replace(/,/g, '')));
 
   const trailingMatch = trimmed.match(
     /^(.*?)(?:[\s:\-–—]+|(?:\s*(?:mvr|rf|usd|\$)))?(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:mvr|rf|usd|\$)|\s*\/-)?$/i

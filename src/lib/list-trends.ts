@@ -1,4 +1,5 @@
-import { monthsUpTo, round, sum, type ListTrends } from '@/lib/trends';
+import { round, sum } from '@/lib/money';
+import { monthsUpTo, type ListTrends } from '@/lib/trends';
 import { boughtDays } from '@/lib/usual';
 
 const OFTEN_MONTHS = 3;

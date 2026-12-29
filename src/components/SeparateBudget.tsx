@@ -1,3 +1,4 @@
+import { figure } from '@/lib/money';
 import React, { useState } from 'react';
 
 interface SeparateBudgetProps {
@@ -67,7 +68,7 @@ export default function SeparateBudget({
       <div className="mt-3 flex items-end justify-between gap-3 tabular-nums">
         <div>
           <p className="text-xs text-ui-600">Spent in {monthLabel}</p>
-          <p className="text-2xl font-extrabold text-ui-900">{spent.toLocaleString()}</p>
+          <p className="text-2xl font-extrabold text-ui-900">{figure(spent)}</p>
         </div>
         {budget > 0 && (
           <div className="text-right">
@@ -79,7 +80,7 @@ export default function SeparateBudget({
                   : 'text-emerald-700 dark:text-emerald-300'
               }`}
             >
-              {Math.abs(left).toLocaleString()}
+              {figure(Math.abs(left))}
             </p>
           </div>
         )}
@@ -96,7 +97,7 @@ export default function SeparateBudget({
           </div>
           <p className="mt-1.5 flex justify-between gap-3 text-xs text-ui-600 tabular-nums">
             <span>
-              of <strong className="text-ui-900">{budget.toLocaleString()}</strong> each month
+              of <strong className="text-ui-900">{figure(budget)}</strong> each month
             </span>
             {left > 0 && pacing && <span>{pacing}</span>}
           </p>

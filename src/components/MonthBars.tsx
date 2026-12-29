@@ -1,7 +1,7 @@
 'use client';
 
+import { figure, round } from '@/lib/money';
 import React, { useState } from 'react';
-import { round } from '@/lib/trends';
 
 const HEIGHT = 128;
 
@@ -44,8 +44,8 @@ export default function MonthBars({
       spent,
       rest:
         left < 0
-          ? `${Math.abs(left).toLocaleString()} over ${bar.budget.toLocaleString()}`
-          : `${left.toLocaleString()} left of ${bar.budget.toLocaleString()}`,
+          ? `${figure(Math.abs(left))} over ${figure(bar.budget)}`
+          : `${figure(left)} left of ${figure(bar.budget)}`,
     };
   };
   const name = (month: string) =>
@@ -62,7 +62,7 @@ export default function MonthBars({
             <button
               key={bar.month}
               type="button"
-              aria-label={`${formatMonth(bar.month)}: ${spent.toLocaleString()} spent${rest && `, ${rest}`}`}
+              aria-label={`${formatMonth(bar.month)}: ${figure(spent)} spent${rest && `, ${rest}`}`}
               onClick={() => onOpen(bar.month)}
               onMouseEnter={() => setPointed(bar.month)}
               onMouseLeave={() => setPointed(null)}
@@ -94,7 +94,7 @@ export default function MonthBars({
                   className="absolute inset-x-0 text-center text-[10px] font-bold leading-[11px] tabular-nums text-rose-700 dark:text-rose-300"
                   style={{ bottom: height(spent) + 4 }}
                 >
-                  ▲ {Math.round(over).toLocaleString()}
+                  ▲ {figure(Math.round(over))}
                   <br />
                   over
                 </span>
@@ -116,12 +116,12 @@ export default function MonthBars({
       {shown && (
         <p className="mt-2.5 border-t border-ui-100 pt-2.5 text-xs tabular-nums text-ui-500">
           <strong className="text-ui-900">
-            {name(shown.month)}: {describe(shown).spent.toLocaleString()}
+            {name(shown.month)}: {figure(describe(shown).spent)}
           </strong>
           {describe(shown).rest && ` · ${describe(shown).rest}`}
           {shown.parts.length > 1 &&
             pointed !== null &&
-            shown.parts.map((part) => ` · ${part.name} ${part.amount.toLocaleString()}`)}
+            shown.parts.map((part) => ` · ${part.name} ${figure(part.amount)}`)}
         </p>
       )}
     </div>

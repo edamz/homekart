@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, round } from '@/lib/money';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Plus, Send, X } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
@@ -11,7 +12,6 @@ import type { Carry, EnvKey, HomeShare, LastMonth, PersonColor } from '@/lib/peo
 import { NAME_PILLS } from '@/lib/themes';
 import { formatTripDate } from '@/lib/trip-types';
 
-const round = (value: number) => Math.round(value * 100) / 100;
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const saveButton =
@@ -239,7 +239,6 @@ function AmountField({
   );
 }
 
-const figure = (amount: number) => amount.toLocaleString();
 const toText = (amount: number | null) => (amount ? String(amount) : '');
 
 /** The month's budget with what is spent and left of it. */
@@ -417,24 +416,19 @@ function Budget({
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold text-ui-700">{isEmpty ? `Set Up ${month}` : homeName}</h2>
         {!isEmpty && (
-          <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
-            {total.toLocaleString()}
-          </span>
+          <span className="text-2xl font-extrabold text-ui-900 tabular-nums">{figure(total)}</span>
         )}
       </div>
       {isEmpty ? (
         <p className="text-xs text-ui-500">
           Nothing is set yet.
-          {spent > 0 && ` ${spent.toLocaleString()} is spent so far.`}
+          {spent > 0 && ` ${figure(spent)} is spent so far.`}
         </p>
       ) : (
         <>
           <div className="mt-0.5 flex items-baseline justify-between gap-2 text-xs text-ui-600 tabular-nums">
             <span>
-              Spent{' '}
-              <strong className="text-lg font-extrabold text-ui-900">
-                {spent.toLocaleString()}
-              </strong>
+              Spent <strong className="text-lg font-extrabold text-ui-900">{figure(spent)}</strong>
             </span>
             <span>
               {left < 0 ? 'Over' : 'Left'}{' '}
@@ -445,7 +439,7 @@ function Budget({
                     : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
-                {Math.abs(left).toLocaleString()}
+                {figure(Math.abs(left))}
               </strong>
             </span>
           </div>
@@ -454,7 +448,7 @@ function Budget({
             {parts.map(({ label, amount, dot }) => (
               <span key={label} className="flex items-center gap-1.5">
                 <span className={`w-2 h-2 rounded-full ${dot}`} />
-                {label} <strong className="text-ui-900">{amount.toLocaleString()}</strong>
+                {label} <strong className="text-ui-900">{figure(amount)}</strong>
               </span>
             ))}
           </div>
@@ -624,16 +618,14 @@ function Contributions({
               : isHolder
                 ? 'For Bills and Other'
                 : `${rows.some((row) => row.id === id && hasSent(row)) ? 'Sent' : 'Sends'} to ${to}`}{' '}
-            <strong className="text-sm text-ui-900 tabular-nums">
-              {Math.abs(sends).toLocaleString()}
-            </strong>
+            <strong className="text-sm text-ui-900 tabular-nums">{figure(Math.abs(sends))}</strong>
           </p>
         )}
         {lastMonth && hadLeft !== undefined && hadLeft !== 0 && (
           <p className="text-[11px] text-ui-500">
             {hadLeft > 0
-              ? `Had ${hadLeft.toLocaleString()} of the grocery money left`
-              : `Went ${Math.abs(hadLeft).toLocaleString()} over on groceries`}{' '}
+              ? `Had ${figure(hadLeft)} of the grocery money left`
+              : `Went ${figure(Math.abs(hadLeft))} over on groceries`}{' '}
             in {formatMonth(lastMonth.month).split(' ')[0]}.
           </p>
         )}
@@ -678,16 +670,16 @@ function Contributions({
             }`}
           >
             {gap > 0
-              ? `${gap.toLocaleString()} not covered yet`
+              ? `${figure(gap)} not covered yet`
               : toConfirm > 0
                 ? `${toConfirm} to confirm`
                 : gap < 0
-                  ? `${Math.abs(gap).toLocaleString()} more than estimated`
+                  ? `${figure(Math.abs(gap))} more than estimated`
                   : money.sent <= 0
-                    ? `${money.contributed.toLocaleString()} covered`
+                    ? `${figure(money.contributed)} covered`
                     : money.sent < money.toSend
-                      ? `${money.sent.toLocaleString()} of ${money.toSend.toLocaleString()} received`
-                      : `All ${money.sent.toLocaleString()} received`}
+                      ? `${figure(money.sent)} of ${figure(money.toSend)} received`
+                      : `All ${figure(money.sent)} received`}
           </span>
         )}
       </div>
@@ -761,7 +753,7 @@ function Contributions({
                     <span key={label} className="min-w-0">
                       <span className="block text-[11px] text-ui-500">{label}</span>
                       <span className="block text-sm font-bold text-ui-900 tabular-nums">
-                        {value.toLocaleString()}
+                        {figure(value)}
                       </span>
                     </span>
                   ))}
@@ -769,8 +761,7 @@ function Contributions({
               )}
               {answer?.kind === 'sent' && !row.paid && (
                 <span className="mt-1 block text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                  {row.name} sent {answer.total.toLocaleString()} on{' '}
-                  {formatTripDate(answer.on, false)}
+                  {row.name} sent {figure(answer.total)} on {formatTripDate(answer.on, false)}
                   {!saidSent(parts, row.id)
                     ? ', before this was changed'
                     : answer.total !== sends && ', with the month before settled'}
@@ -779,8 +770,8 @@ function Contributions({
               {row.extra !== 0 && (
                 <span className="mt-0.5 block text-[11px] text-ui-500 tabular-nums">
                   {row.extra > 0
-                    ? `With ${row.extra.toLocaleString()} extra to make up the month before`
-                    : `After ${Math.abs(row.extra).toLocaleString()} forwarded from the month before`}
+                    ? `With ${figure(row.extra)} extra to make up the month before`
+                    : `After ${figure(Math.abs(row.extra))} forwarded from the month before`}
                 </span>
               )}
             </>
@@ -994,14 +985,14 @@ function Pot(props: HomeCollectionProps) {
             money.inPot < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-ui-900'
           }`}
         >
-          {money.inPot.toLocaleString()}
+          {figure(money.inPot)}
         </span>
       </div>
       <dl className="mt-1.5 space-y-0.5 text-xs text-ui-600 tabular-nums">
         {lines.map(({ label, value }) => (
           <div key={label} className="flex justify-between gap-2">
             <dt>{label}</dt>
-            <dd className="font-semibold text-ui-800">{value.toLocaleString()}</dd>
+            <dd className="font-semibold text-ui-800">{figure(value)}</dd>
           </div>
         ))}
       </dl>
@@ -1014,19 +1005,17 @@ function Pot(props: HomeCollectionProps) {
       {money.waiting.length > 0 && (
         <p className="mt-2 text-xs text-ui-600">
           Still to come:{' '}
-          {money.waiting
-            .map(({ name, amount }) => `${amount.toLocaleString()} from ${name}`)
-            .join(', ')}
+          {money.waiting.map(({ name, amount }) => `${figure(amount)} from ${name}`).join(', ')}
         </p>
       )}
       {wide && short <= 0 && billsTotal > 0 && (
         <p className="mt-2 text-xs text-ui-600">
-          After every bill: <strong className="text-ui-900">{(-short).toLocaleString()}</strong>
+          After every bill: <strong className="text-ui-900">{figure(-short)}</strong>
         </p>
       )}
       {short > 0 && (
         <p className="mt-2 w-fit rounded-md px-2 py-1 bg-rose-100 dark:bg-rose-900/50 text-xs font-semibold text-rose-700 dark:text-rose-300">
-          {short.toLocaleString()} short for bills
+          {figure(short)} short for bills
         </p>
       )}
     </section>

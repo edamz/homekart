@@ -1,3 +1,4 @@
+import { round } from '@/lib/money';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { resetBudgetAlert } from '@/lib/budget';
 import { readBudget } from '@/lib/home-plan';
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'PIN must be 4 to 6 digits.' }, { status: 400 });
   }
 
-  const budget = Number(body.monthly_budget ?? 0);
+  const budget = round(Number(body.monthly_budget ?? 0));
   const cleanBudget = Number.isFinite(budget) && budget > 0 ? budget : 0;
 
   const rows: Array<{ key: string; value: string; updated_at: string }> = [];

@@ -1,5 +1,6 @@
 'use client';
 
+import { figure } from '@/lib/money';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Plus, Settings, X } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
@@ -155,7 +156,7 @@ export default function ListPicker({
   const about = (list: OpenList) => {
     if (list.budget_of) {
       const amount = amounts[list.id];
-      return amount > 0 ? `${amount.toLocaleString('en-US')} a month` : 'Monthly budget';
+      return amount > 0 ? `${figure(amount)} a month` : 'Monthly budget';
     }
     if (!list.own) return 'Shared with you';
     return me.role === 'separate' ? 'My own spending' : 'Our shared budget';

@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, round } from '@/lib/money';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ReceiptText } from 'lucide-react';
 import { getMaldivesDateKey } from '@/lib/supabase';
@@ -26,8 +27,7 @@ function dayHeading(dateKey: string): string {
   return formatDay(dateKey);
 }
 
-const sumOf = (items: HomeListItem[]) =>
-  Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+const sumOf = (items: HomeListItem[]) => round(items.reduce((sum, item) => sum + item.amount, 0));
 
 interface HomeListData {
   month: string;
@@ -151,7 +151,7 @@ export default function HomeList({ monthKey, refreshCount, apiFetch }: HomeListP
               `, recorded from ${formatDay(current.since, false)}`}
           </span>
           <strong className="text-lg font-extrabold text-ui-900 tabular-nums">
-            {sumOf(shown).toLocaleString()}
+            {figure(sumOf(shown))}
           </strong>
         </div>
       )}
@@ -167,7 +167,7 @@ export default function HomeList({ monthKey, refreshCount, apiFetch }: HomeListP
           <div key={day}>
             <h3 className="px-1 mb-1 flex justify-between gap-2 text-xs font-bold text-ui-600">
               {dayHeading(day)}
-              <span className="tabular-nums">{sumOf(today).toLocaleString()}</span>
+              <span className="tabular-nums">{figure(sumOf(today))}</span>
             </h3>
             <ul className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm">
               {today.map((item) => {
@@ -186,7 +186,7 @@ export default function HomeList({ monthKey, refreshCount, apiFetch }: HomeListP
                       </span>
                     </span>
                     <span className="text-sm font-bold text-ui-900 tabular-nums">
-                      {item.amount.toLocaleString()}
+                      {figure(item.amount)}
                     </span>
                   </li>
                 );

@@ -1,3 +1,4 @@
+import { round } from '@/lib/money';
 import { billCost, isOverdue, isToPay } from '@/lib/bill-dates';
 import { findHolder, homeMoney, settle, type HomeMoney } from '@/lib/home-money';
 import type {
@@ -20,7 +21,6 @@ import type {
 const MAX_SHARES = 20;
 const MAX_BILLS = 50;
 const MAX_AMOUNT = 1e9;
-const round = (value: number) => Math.round(value * 100) / 100;
 
 /** Someone in the home budget. */
 export interface HomeMember {
@@ -468,7 +468,7 @@ const isEmpty = (raw: unknown) => raw === undefined || raw === null || raw === '
 
 /** An amount above 0, or null. */
 function parseBillAmount(raw: unknown): number | null {
-  const amount = Math.round(Number(raw) * 100) / 100;
+  const amount = round(Number(raw));
   return amount > 0 && amount <= MAX_AMOUNT ? amount : null;
 }
 

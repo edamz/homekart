@@ -1,3 +1,4 @@
+import { round, sum } from '@/lib/money';
 import {
   billsFor,
   inHome,
@@ -8,7 +9,7 @@ import {
   type StoredMonth,
 } from '@/lib/home-rules';
 import type { Bill, EnvKey } from '@/lib/people-types';
-import { monthsUpTo, round, sum, type HomeTrends, type TrendBill } from '@/lib/trends';
+import { monthsUpTo, type HomeTrends, type TrendBill } from '@/lib/trends';
 
 const PAST_BILLS = 6;
 

@@ -1,3 +1,4 @@
+import { figure, round } from '@/lib/money';
 import { NextRequest, NextResponse } from 'next/server';
 import { safeEqual } from '@/lib/access';
 import { claimValue, getMonthTotal } from '@/lib/budget';
@@ -36,16 +37,16 @@ async function sendSummary(
   if (current.count === 0) return;
   if (!(await claimValue(`${envKey}:month_summary`, month, (sent) => sent !== month))) return;
 
-  const diff = Math.round((current.total - previous.total) * 100) / 100;
+  const diff = round(current.total - previous.total);
   const comparison =
     previous.count === 0
       ? ''
       : diff === 0
         ? ` Same as ${monthName(before)}.`
-        : ` ${Math.abs(diff).toLocaleString('en-US')} ${diff < 0 ? 'less' : 'more'} than ${monthName(before)}.`;
+        : ` ${figure(Math.abs(diff))} ${diff < 0 ? 'less' : 'more'} than ${monthName(before)}.`;
   const budget = findBudget(envKey, people);
   const message = {
-    title: `${budget ? `${budget.name}, ` : ''}${monthName(month)}: ${current.total.toLocaleString('en-US')} spent`,
+    title: `${budget ? `${budget.name}, ` : ''}${monthName(month)}: ${figure(current.total)} spent`,
     body: `${current.count} ${current.count === 1 ? 'item' : 'items'}.${comparison}`,
     url: `/?list=${envKey}&tab=export&month=${month}`,
   };

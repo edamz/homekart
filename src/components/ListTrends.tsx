@@ -1,9 +1,10 @@
 'use client';
 
+import { figure, round } from '@/lib/money';
 import React from 'react';
 import MonthBars from '@/components/MonthBars';
 import { BigFigure, Change, Headline, Legend, TrendCard } from '@/components/TrendParts';
-import { average, round, type ListTrends as Data } from '@/lib/trends';
+import { average, type ListTrends as Data } from '@/lib/trends';
 
 /** One list, month beside month. */
 export default function ListTrends({
@@ -72,7 +73,7 @@ export default function ListTrends({
                     {
                       name:
                         budgets.length === 1
-                          ? `${budgetLabel} ${budgets[0].toLocaleString()}`
+                          ? `${budgetLabel} ${figure(budgets[0])}`
                           : budgetLabel,
                     },
                   ]
@@ -165,7 +166,7 @@ function ListHeadline({
               ? `Within budget ${planned.length} months in a row`
               : `Within budget in ${within.length} of ${planned.length} months`
         }
-        note={`${Math.abs(spare).toLocaleString()} ${spare < 0 ? 'over' : 'left'}${
+        note={`${figure(Math.abs(spare))} ${spare < 0 ? 'over' : 'left'}${
           planned.length > 1 ? ' on average' : ''
         }`}
       />
@@ -175,7 +176,7 @@ function ListHeadline({
   return (
     <Headline
       tone="good"
-      title={`${average(over.map(({ spent }) => spent)).toLocaleString()} a month on average`}
+      title={`${figure(average(over.map(({ spent }) => spent)))} a month on average`}
       note={`Over the last ${over.length} finished months`}
     />
   );

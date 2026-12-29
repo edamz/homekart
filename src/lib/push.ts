@@ -1,3 +1,4 @@
+import { figure, round } from '@/lib/money';
 import { inHome } from '@/lib/home-rules';
 import { createHash } from 'crypto';
 import * as webpush from 'web-push';
@@ -355,10 +356,10 @@ export async function notifyHomeEntries({
     const told = new Set(
       alreadyTold ? (await readRows(envKey)).map((row) => row.key.split(':')[2]) : []
     );
-    const total = Math.round(entries.reduce((sum, entry) => sum + entry.amount, 0) * 100) / 100;
+    const total = round(entries.reduce((sum, entry) => sum + entry.amount, 0));
     const named = entries.slice(0, MAX_NAMED).map((entry) => entry.items);
     const more = entries.length - named.length;
-    const body = `${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} — ${total.toLocaleString('en-US')}`;
+    const body = `${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} — ${figure(total)}`;
     const everyone = await readPeople();
     const budget = findBudget(envKey, everyone);
     if (budget) {
@@ -418,7 +419,7 @@ export async function notifyBillPaid(
       origin,
       () => ({
         title: `${by.name} paid a bill`,
-        body: `${bill.name} — ${bill.amount.toLocaleString('en-US')}`,
+        body: `${bill.name} — ${figure(bill.amount)}`,
         kind: 'bill',
         about: { home: true, bills: true },
       }),

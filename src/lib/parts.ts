@@ -1,3 +1,4 @@
+import { figure } from '@/lib/money';
 import {
   partFor,
   partOwed,
@@ -20,7 +21,6 @@ import { getMaldivesDateKey } from '@/lib/supabase';
 const PARTS_PREFIX = 'home:parts:';
 type SentParts = Record<EnvKey, SentPart>;
 
-const money = (amount: number) => amount.toLocaleString('en-US');
 const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 
@@ -57,11 +57,11 @@ export async function readPartStates(
 
 function partText(part: SentPart['part'], holder: string, name: string) {
   const owed = partOwed(part, false, false);
-  const keep = part.keep > 0 ? `keep ${money(part.keep)} for groceries` : null;
+  const keep = part.keep > 0 ? `keep ${figure(part.keep)} for groceries` : null;
   if (owed > 0) {
-    return `${name} set the budget. Send ${holder} ${money(owed)}${keep ? ` and ${keep}` : ''}.`;
+    return `${name} set the budget. Send ${holder} ${figure(owed)}${keep ? ` and ${keep}` : ''}.`;
   }
-  const first = owed < 0 ? `${holder} sends you ${money(-owed)}` : 'You have nothing to send';
+  const first = owed < 0 ? `${holder} sends you ${figure(-owed)}` : 'You have nothing to send';
   return `${name} set the budget. ${first}.${keep ? ` You ${keep}.` : ''}`;
 }
 
@@ -214,7 +214,7 @@ export async function answerPart(
       holder.id,
       holder.id,
       {
-        title: `${me.name} sent ${money(mine.owed)}`,
+        title: `${me.name} sent ${figure(mine.owed)}`,
         body: `For ${monthName(month)}. When you have it, tap Confirm Received.`,
         url: `/?tab=home&view=budget&month=${month}`,
       },

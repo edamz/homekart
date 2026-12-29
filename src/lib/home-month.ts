@@ -1,3 +1,4 @@
+import { round } from '@/lib/money';
 import { readBillMonths, readBills, readBillsFor } from '@/lib/bills';
 import { readPlan, readPlansFor } from '@/lib/home-plan';
 import {
@@ -14,8 +15,6 @@ import type { Person } from '@/lib/people';
 import type { EnvKey, LastMonth, YearData } from '@/lib/people-types';
 import { fetchAllRows, getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
 import type { HomeTrends } from '@/lib/trends';
-
-const round = (value: number) => Math.round(value * 100) / 100;
 
 /** How a month in the home budget came out. */
 export async function readMonthResult(month: string, people: Person[]): Promise<MonthResult> {

@@ -1,5 +1,6 @@
+import { figure } from '@/lib/money';
 import React from 'react';
-import { figure, type Report, type ReportRow, type ReportSection } from '@/lib/report';
+import { type Report, type ReportRow, type ReportSection } from '@/lib/report';
 import { REPORT_PILLS, type ReportTheme } from '@/lib/report-themes';
 
 function Label({ row, theme: t }: { row: ReportRow; theme: ReportTheme }) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, round } from '@/lib/money';
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
 import type { HomeCollectionProps } from '@/components/HomeCollection';
@@ -9,8 +10,6 @@ import { saidSent } from '@/lib/home-part';
 import type { PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
 
-const round = (value: number) => Math.round(value * 100) / 100;
-const figure = (amount: number) => amount.toLocaleString();
 const mainButton =
   'flex-1 py-2 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold';
 const otherButton =

@@ -1,3 +1,4 @@
+import { figure } from '@/lib/money';
 import { alertIfNearBudget } from '@/lib/budget';
 import { capitalizeItems } from '@/lib/item-name';
 import { canOpen, findBudget, hashKey, readPeople, type Person } from '@/lib/people';
@@ -101,7 +102,7 @@ export async function addByLink(
   }
   const items = capitalizeItems(parsed.items.slice(0, MAX_ITEMS));
   const date = getMaldivesDateKey();
-  const said = `Added to ${name}: ${items}, ${amount.toLocaleString('en-US')}`;
+  const said = `Added to ${name}: ${items}, ${figure(amount)}`;
 
   if (trip) {
     const type = 'type' in parsed ? (parsed.type as TripType) : 'misc';

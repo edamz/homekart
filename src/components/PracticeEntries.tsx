@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, sum } from '@/lib/money';
 import React, { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import ToBuyCard from '@/components/ToBuyCard';
@@ -7,7 +8,6 @@ import type { PracticeEntry } from '@/lib/practice';
 import { parseSmartLine } from '@/lib/supabase';
 import { THEMES } from '@/lib/themes';
 import type { PersonColor } from '@/lib/people-types';
-import { sum } from '@/lib/trends';
 
 const cardClass = 'rounded-xl border border-ui-200 bg-ui-0 p-4 shadow-sm';
 
@@ -86,7 +86,7 @@ export default function PracticeEntries({
       <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums text-ui-600">
         <span>
           {budget > 0 ? 'Budget' : 'Spent'}{' '}
-          <strong className="text-sm text-ui-900">{(budget || spent).toLocaleString()}</strong>
+          <strong className="text-sm text-ui-900">{figure(budget || spent)}</strong>
         </span>
         {budget > 0 ? (
           <strong
@@ -96,7 +96,7 @@ export default function PracticeEntries({
                 : 'text-emerald-700 dark:text-emerald-400'
             }`}
           >
-            {Math.abs(left).toLocaleString()} {left < 0 ? 'over' : 'left'}
+            {figure(Math.abs(left))} {left < 0 ? 'over' : 'left'}
           </strong>
         ) : (
           <span>No grocery budget this month</span>
@@ -128,17 +128,13 @@ export default function PracticeEntries({
             <div key={day}>
               <h3 className="flex justify-between pb-1 text-xs font-bold text-ui-600">
                 <span>{formatDay(day)}</span>
-                <span className="tabular-nums">
-                  {sum(its.map(({ amount }) => amount)).toLocaleString()}
-                </span>
+                <span className="tabular-nums">{figure(sum(its.map(({ amount }) => amount)))}</span>
               </h3>
               <ul className="divide-y divide-ui-100 border-t border-ui-100">
                 {its.map((entry) => (
                   <li key={entry.id} className="flex items-center gap-2 text-sm text-ui-800">
                     <span className="min-w-0 flex-1 break-words py-1.5">{entry.items}</span>
-                    <strong className="tabular-nums text-ui-900">
-                      {entry.amount.toLocaleString()}
-                    </strong>
+                    <strong className="tabular-nums text-ui-900">{figure(entry.amount)}</strong>
                     <button
                       type="button"
                       aria-label={`Delete ${entry.items}`}

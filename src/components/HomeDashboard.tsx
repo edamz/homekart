@@ -1,5 +1,6 @@
 'use client';
 
+import { figure, round } from '@/lib/money';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import HomeCollection, { PC_COLUMNS, type ChangePlan } from '@/components/HomeCollection';
@@ -11,7 +12,6 @@ import { useWide } from '@/lib/use-wide';
 import type { EnvKey, HomeData, OpenList } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
-const round = (value: number) => Math.round(value * 100) / 100;
 
 /** The same figures and colours as the budget bar on each person's own list. */
 function BudgetLine({
@@ -25,14 +25,14 @@ function BudgetLine({
   budget: number;
   bar: string;
 }) {
-  const remaining = Math.round((budget - total) * 100) / 100;
+  const remaining = round(budget - total);
   const percent = Math.min(100, Math.round((total / budget) * 100));
   const pacing = budgetPacing(monthKey, budget, remaining);
   return (
     <div className="mt-2">
       <div className="flex justify-between gap-2 text-[11px] mb-1 tabular-nums">
         <span className="text-ui-500">
-          Budget: <strong className="text-ui-700">{budget.toLocaleString()}</strong>
+          Budget: <strong className="text-ui-700">{figure(budget)}</strong>
         </span>
         <span
           className={`font-semibold ${
@@ -41,9 +41,7 @@ function BudgetLine({
               : 'text-emerald-700 dark:text-emerald-400'
           }`}
         >
-          {remaining >= 0
-            ? `${remaining.toLocaleString()} left`
-            : `${Math.abs(remaining).toLocaleString()} over`}
+          {remaining >= 0 ? `${figure(remaining)} left` : `${figure(Math.abs(remaining))} over`}
           {pacing && <span className="text-ui-500 font-normal"> · {pacing}</span>}
         </span>
       </div>
@@ -79,11 +77,9 @@ function Kpi({
   const content = (
     <>
       <span className="text-[11px] font-semibold text-ui-500">{label}</span>
-      <span className="text-base font-extrabold text-ui-900 break-words">
-        {value.toLocaleString()}
-      </span>
+      <span className="text-base font-extrabold text-ui-900 break-words">{figure(value)}</span>
       <span className="text-[11px] text-ui-500 break-words">
-        {of > 0 ? `of ${of.toLocaleString()}` : 'Not Set Up'}
+        {of > 0 ? `of ${figure(of)}` : 'Not Set Up'}
       </span>
       <span className="mt-1.5 block w-full h-1 bg-ui-200 rounded-full overflow-hidden">
         <span
@@ -282,10 +278,10 @@ export default function HomeDashboard({
                   <strong
                     className={`text-sm ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-ui-900'}`}
                   >
-                    {person.total.toLocaleString()}
+                    {figure(person.total)}
                   </strong>{' '}
                   {person.budget > 0
-                    ? `of ${person.budget.toLocaleString()}`
+                    ? `of ${figure(person.budget)}`
                     : isPlanned && person.total > 0
                       ? 'from the bills money'
                       : 'no budget'}
@@ -334,7 +330,7 @@ export default function HomeDashboard({
                 {!person.active && <span className="font-normal text-ui-500"> (turned off)</span>}
               </span>
               <span className="text-lg font-extrabold text-ui-900 tabular-nums">
-                {person.total.toLocaleString()}
+                {figure(person.total)}
               </span>
               {canOpen && <ChevronRight className="shrink-0 w-4 h-4 text-ui-400" />}
             </span>
@@ -385,9 +381,7 @@ export default function HomeDashboard({
     >
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold text-ui-700">Spent in {monthLabel}</h2>
-        <span className="text-2xl font-extrabold text-ui-900 tabular-nums">
-          {total.toLocaleString()}
-        </span>
+        <span className="text-2xl font-extrabold text-ui-900 tabular-nums">{figure(total)}</span>
       </div>
     </section>
   );

@@ -1,3 +1,4 @@
+import { figure, round } from '@/lib/money';
 import React from 'react';
 import { ArrowUp, Check } from 'lucide-react';
 
@@ -90,7 +91,7 @@ export function BigFigure({
     <div className="min-w-0">
       <dt className="text-xs text-ui-500">{label}</dt>
       <dd className={`text-xl font-extrabold ${faded ? 'text-ui-600' : 'text-ui-900'}`}>
-        {amount.toLocaleString()}
+        {figure(amount)}
       </dd>
     </div>
   );
@@ -101,10 +102,10 @@ const LESS = 'font-bold text-emerald-700 dark:text-emerald-300';
 
 /** How much more or less than before. */
 export function Change({ by, than = '' }: { by: number; than?: string }) {
-  if (Math.abs(by) < 0.5) return <span>Same{than && ` as ${than}`}</span>;
+  if (round(by) === 0) return <span>Same{than && ` as ${than}`}</span>;
   return (
     <span className={by > 0 ? MORE : LESS}>
-      {by > 0 ? '▲' : '▼'} {Math.round(Math.abs(by)).toLocaleString()} {by > 0 ? 'more' : 'less'}
+      {by > 0 ? '▲' : '▼'} {figure(Math.abs(by))} {by > 0 ? 'more' : 'less'}
       {than && ` than ${than}`}
     </span>
   );

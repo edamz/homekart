@@ -1,5 +1,6 @@
 'use client';
 
+import { figure } from '@/lib/money';
 import React from 'react';
 import { X, RotateCcw, Trash2 } from 'lucide-react';
 
@@ -15,6 +16,8 @@ interface TrashModalProps {
     btnPrimary: string;
   };
   trashedEntries: TrashEntry[];
+  /** For a short-term budget, which has no monthly totals. */
+  isTrip: boolean;
   loadingTrash: boolean;
   trashFilterMonth: string;
   setTrashFilterMonth: (v: string) => void;
@@ -33,6 +36,7 @@ interface TrashModalProps {
 export default function TrashModal({
   ui,
   trashedEntries,
+  isTrip,
   loadingTrash,
   trashFilterMonth,
   setTrashFilterMonth,
@@ -67,8 +71,9 @@ export default function TrashModal({
           </button>
         </div>
         <p className="text-xs text-ui-500 mb-2">
-          Deleted items are excluded from monthly totals, budgets, and
-          6-month trends.
+          {isTrip
+            ? 'Deleted items don’t count in this budget.'
+            : 'Deleted items are excluded from monthly totals, budgets, and 6-month trends.'}
         </p>
 
         <div className="flex items-center gap-1.5 mb-2.5">
@@ -111,11 +116,11 @@ export default function TrashModal({
                 className="p-2.5 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ui-800 truncate">
+                  <p className="text-sm font-medium text-ui-800 break-words">
                     {item.items}
                   </p>
                   <p className="text-[11px] text-ui-400 tabular-nums">
-                    {item.month_key} • {item.amount.toLocaleString()}
+                    {item.month_key} • {figure(item.amount)}
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

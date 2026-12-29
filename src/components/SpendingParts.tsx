@@ -1,5 +1,6 @@
 'use client';
 
+import { figure } from '@/lib/money';
 import React, { useEffect, useRef } from 'react';
 import { Plus, Repeat, RotateCcw, Search, X } from 'lucide-react';
 import AddPanel, { AddKeyHint } from '@/components/AddPanel';
@@ -69,7 +70,7 @@ export function FoundBar({
         Found <strong>{count}</strong> {count === 1 ? 'item' : 'items'}
         {note}
       </span>
-      <span className="font-bold tabular-nums">Subtotal: {total.toLocaleString()}</span>
+      <span className="font-bold tabular-nums">Subtotal: {figure(total)}</span>
     </div>
   );
 }
