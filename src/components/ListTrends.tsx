@@ -4,12 +4,16 @@ import { figure, round } from '@/lib/money';
 import React from 'react';
 import MonthBars from '@/components/MonthBars';
 import { BigFigure, Change, Headline, Legend, TrendCard } from '@/components/TrendParts';
+import WhereItWent from '@/components/WhereItWent';
+import type { Category } from '@/lib/categories';
 import { average, type ListTrends as Data } from '@/lib/trends';
 
 /** One list, month beside month. */
 export default function ListTrends({
   data,
   failed,
+  spending = [],
+  categories = [],
   own,
   barColor,
   wide,
@@ -20,6 +24,9 @@ export default function ListTrends({
   /** Null until it has loaded. */
   data: Data | null;
   failed: boolean;
+  /** What was bought in the open month, to show where it went. */
+  spending?: Array<{ type?: string; amount: number }>;
+  categories?: Category[];
   /** It is the viewer's own list. */
   own: boolean;
   barColor: string;
@@ -107,6 +114,11 @@ export default function ListTrends({
             <p className="mt-2 text-xs tabular-nums text-ui-600">
               <Change by={round(compared.spent - compared.before)} than={name(before.month)} />
             </p>
+          </TrendCard>
+        )}
+        {spending.some(({ type }) => type) && (
+          <TrendCard title="Where It Went" note={name(month)}>
+            <WhereItWent items={spending} categories={categories} />
           </TrendCard>
         )}
         {often.length > 0 && (

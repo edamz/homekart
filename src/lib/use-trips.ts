@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { TRIP_CATEGORIES } from '@/lib/categories';
 import type { EnvKey } from '@/lib/people-types';
 import type { TripsData } from '@/lib/trip-types';
 
@@ -52,6 +53,7 @@ function readSaved(): SavedTrips | null {
     money: trip.money ?? [],
     returns: trip.returns ?? [],
     bin: trip.bin ?? [],
+    categories: trip.categories ?? TRIP_CATEGORIES,
   }));
   return { ...saved, data: { ...saved.data, trips } };
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
+import { CATEGORY_BACKUP_LIST, restoreCategories } from '@/lib/category-store';
 import { HOME_BACKUP_LIST, restoreHome } from '@/lib/home-backup';
 import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
@@ -97,6 +98,7 @@ export async function POST(req: NextRequest) {
         : [];
     const supabase = getSupabaseAdmin();
     let missing = 0;
+    const addedIds = new Set<string>();
     for (let i = 0; i < entries.length; i += BATCH) {
       const batch = entries.slice(i, i + BATCH);
       if (body.confirm === true) {
@@ -109,6 +111,7 @@ export async function POST(req: NextRequest) {
           .select('id');
         if (error) throw new Error(error.message);
         missing += (data ?? []).length;
+        for (const { id } of data ?? []) addedIds.add(id);
       } else {
         const { data, error } = await supabase
           .from('homekart_entries')
@@ -117,6 +120,10 @@ export async function POST(req: NextRequest) {
         if (error) throw new Error(error.message);
         missing += batch.length - (data ?? []).length;
       }
+    }
+    if (body.confirm === true) {
+      const categoryRows = lines.filter((cells) => cells[0] === CATEGORY_BACKUP_LIST);
+      await restoreCategories(categoryRows, names, envKey, addedIds);
     }
     const home = await restoreHome(homeRows, people, body.confirm === true);
     const trips = await restoreTrips(

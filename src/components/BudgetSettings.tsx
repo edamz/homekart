@@ -3,6 +3,7 @@
 import { figure, figureOf, round } from '@/lib/money';
 import React, { useEffect, useState } from 'react';
 import BackupSection from '@/components/BackupSection';
+import CategorySettings, { type SaveCategory } from '@/components/CategorySettings';
 import BudgetShortcut from '@/components/BudgetShortcut';
 import { postPeople } from '@/components/PeopleModal';
 import {
@@ -26,6 +27,7 @@ import SharePills from '@/components/SharePills';
 import ThemeRow from '@/components/ThemeRow';
 import { CurrencyFields, fieldClass, splitFor, SPLITS, SplitPicker } from '@/components/TripForm';
 import { titleOf } from '@/lib/budget-name';
+import type { Category } from '@/lib/categories';
 import { mainLook, type Look } from '@/lib/budget-look';
 import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
 import { NAME_PILLS, THEMES } from '@/lib/themes';
@@ -107,12 +109,15 @@ export function ListSettings({
   twin,
   budget,
   staples,
+  categories,
   binCount,
   push,
   homePush,
   monthKey,
   onSaveBudget,
   onSaveStaples,
+  onSaveCategory,
+  onRemoveCategory,
   onSelectTheme,
   onOpenAppSetting,
   onOpenHomeBudget,
@@ -127,6 +132,7 @@ export function ListSettings({
   /** Null when whoever runs the home budget sets it. */
   budget: number | null;
   staples: string[];
+  categories: Category[];
   binCount: number;
   /** For a list other than their own, which App Settings has. */
   push: PushSetting | null;
@@ -136,6 +142,8 @@ export function ListSettings({
   monthKey: string;
   onSaveBudget: Save<number>;
   onSaveStaples: Save<string[]>;
+  onSaveCategory: SaveCategory;
+  onRemoveCategory: Save<string>;
   /** Opens App Settings at one row, for what is the same in every budget. */
   onOpenAppSetting: (row: string) => void;
   onOpenHomeBudget: () => void;
@@ -323,6 +331,15 @@ export function ListSettings({
             }
           />
         </SettingsGroup>
+      )}
+
+      {me.can_record && (isMine || me.role === 'admin') && (
+        <CategorySettings
+          categories={categories}
+          optional
+          onSave={onSaveCategory}
+          onRemove={onRemoveCategory}
+        />
       )}
 
       {list.id === me.id && me.can_record && account && (
@@ -535,6 +552,14 @@ export function TripSettings({
               <Currency trip={trip} onSave={change} />
             </SettingRow>
           </SettingsGroup>
+          <CategorySettings
+            categories={trip.categories}
+            optional={false}
+            onSave={(category) => onSend({ action: 'save_category', id: trip.id, category })}
+            onRemove={(category_id) =>
+              onSend({ action: 'remove_category', id: trip.id, category_id })
+            }
+          />
           {shortcut}
           {records}
           <SettingsGroup title="Finish">

@@ -1,11 +1,37 @@
+import { byCategory, type Category } from '@/lib/categories';
 import { figure, round, sum } from '@/lib/money';
-import { against, sideFor, type Report, type ReportOptions } from '@/lib/report';
+import {
+  against,
+  sideFor,
+  type Report,
+  type ReportSection,
+  type ReportOptions,
+} from '@/lib/report';
 
 export interface ReportEntry {
   month_key: string;
   items: string;
   amount: number;
   entry_date?: string | null;
+  /** The id of its category. */
+  type?: string;
+}
+
+/** What was spent on each category, once any item has one. */
+function whereItWent(entries: ReportEntry[], categories: Category[]): ReportSection[] {
+  if (!entries.some(({ type }) => type)) return [];
+  const totals = byCategory(entries, categories);
+  const most = Math.max(1, ...totals.map(({ amount }) => amount));
+  return [
+    {
+      title: 'Where It Went',
+      rows: totals.map(({ category, amount }) => ({
+        label: category?.name ?? 'No Category',
+        amount,
+        bar: Math.max(0, amount / most),
+      })),
+    },
+  ];
 }
 
 /** One list's entries in a month. */
@@ -13,6 +39,7 @@ export function listReport({
   title,
   period,
   entries,
+  categories,
   budget,
   forGroceries,
   options,
@@ -21,6 +48,7 @@ export function listReport({
   title: string;
   period: string;
   entries: ReportEntry[];
+  categories: Category[];
   /** 0 when there is none. */
   budget: number;
   /** The budget is what they keep of the home budget. */
@@ -39,6 +67,7 @@ export function listReport({
     parts: budget > 0 ? [{ amount: spent, kind: 'bar' }] : undefined,
     of: budget,
     sections: [
+      ...whereItWent(entries, categories),
       {
         title: entries.length === 1 ? '1 Item' : `${entries.length} Items`,
         hideTitle: true,
@@ -57,6 +86,7 @@ export function listYearReport({
   title,
   year,
   entries,
+  categories,
   currentMonth,
   monthName,
 }: {
@@ -64,6 +94,7 @@ export function listYearReport({
   year: string;
   /** Any others are left out. */
   entries: ReportEntry[];
+  categories: Category[];
   currentMonth: string;
   monthName: (monthKey: string) => string;
 }): Report {
@@ -77,6 +108,7 @@ export function listYearReport({
     });
   }
   const rows = [...months].sort(([a], [b]) => a.localeCompare(b));
+  const ofYear = entries.filter(({ month_key }) => month_key.startsWith(`${year}-`));
   const max = Math.max(1, ...rows.map(([, { spent }]) => spent));
   const finished = rows.filter(([month]) => month < currentMonth);
   return {
@@ -94,6 +126,7 @@ export function listYearReport({
       rows.length === 0
         ? []
         : [
+            ...whereItWent(ofYear, categories),
             {
               title: 'By Month',
               rows: rows.map(([month, { spent, count }]) => ({

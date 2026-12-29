@@ -1,3 +1,4 @@
+import type { Category } from '@/lib/categories';
 import type { EnvKey } from '@/lib/people-types';
 
 // The last list seen, kept on the device so the app opens straight to it.
@@ -7,6 +8,8 @@ interface SavedEntries<T> {
   month: string;
   entries: T[];
   budget: number;
+  /** Left out while the budget has none of its own. */
+  categories?: Category[];
 }
 
 const storageKey = (envKey: EnvKey) => `homekart_entries_${envKey}`;

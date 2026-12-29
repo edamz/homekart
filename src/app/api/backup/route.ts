@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList, safeEqual } from '@/lib/access';
+import { categoryBackupRows } from '@/lib/category-store';
 import { homeBackupRows } from '@/lib/home-backup';
 import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
@@ -43,6 +44,7 @@ export async function GET(req: NextRequest) {
   const lines = [COLUMNS.join(',')];
   let name = '';
   let entryCount = 0;
+  const ids = new Map<string, string[]>();
   try {
     const people = await getPeople(req);
     if (envKey) name = `${backupNames(envKey, people)[0].toLowerCase().replace(/[^a-z0-9]+/g, '-')}-`;
@@ -60,6 +62,9 @@ export async function GET(req: NextRequest) {
       if (error) throw new Error(error.message);
       entryCount += (data ?? []).length;
       for (const row of data ?? []) {
+        const listed = ids.get(row.env_key);
+        if (listed) listed.push(row.id);
+        else ids.set(row.env_key, [row.id]);
         lines.push(
           [
             backupNames(row.env_key, people)[0],
@@ -76,6 +81,17 @@ export async function GET(req: NextRequest) {
         );
       }
       if ((data ?? []).length < PAGE_SIZE) break;
+    }
+    const lists = envKey
+      ? [envKey]
+      : [
+          ...new Set([
+            ...ids.keys(),
+            ...people.flatMap(({ id, budgets }) => [id, ...(budgets ?? []).map((one) => one.id)]),
+          ]),
+        ];
+    for (const row of await categoryBackupRows(ids, lists, people)) {
+      lines.push(row.map(csvCell).join(','));
     }
     // The home budget goes with the scheduled backup, and with an admin's own.
     const person = envKey ? await getPerson(req) : null;

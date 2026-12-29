@@ -5,6 +5,7 @@ import { Copy, Download, MoreHorizontal, Share, Sheet } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import Choice from '@/components/Choice';
 import ReportCard from '@/components/ReportCard';
+import { MONTHLY_CATEGORIES, type Category } from '@/lib/categories';
 import { HOME_NAME } from '@/lib/budget-name';
 import { listReport, listYearReport, type ReportEntry } from '@/lib/list-report';
 import { reportAsCsv, reportAsText, type ReportOptions } from '@/lib/report';
@@ -34,6 +35,7 @@ export default function ReportTab({
   monthKey,
   currentMonth,
   entries,
+  categories = MONTHLY_CATEGORIES,
   budget,
   forGroceries,
   refreshCount,
@@ -62,6 +64,8 @@ export default function ReportTab({
   currentMonth: string;
   /** The open month's. */
   entries: ReportEntry[];
+  /** The open list's, where it has any. */
+  categories?: Category[];
   budget: number;
   forGroceries: boolean;
   refreshCount: number;
@@ -144,6 +148,7 @@ export default function ReportTab({
         title: listName,
         period: formatMonth(monthKey),
         entries,
+        categories,
         budget,
         forGroceries,
         options,
@@ -155,6 +160,7 @@ export default function ReportTab({
       title: listName,
       year,
       entries: yearEntries.entries,
+      categories,
       currentMonth,
       monthName: (month) => formatMonth(month).split(' ')[0],
     });
@@ -163,6 +169,7 @@ export default function ReportTab({
     listName,
     monthKey,
     entries,
+    categories,
     budget,
     forGroceries,
     options,
