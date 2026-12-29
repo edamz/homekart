@@ -88,10 +88,12 @@ export interface TripPayment {
   added: string;
 }
 
-/** Money put in after the start. */
+/** Money put in after the start: cash, or sent online to whoever pays. */
 export interface TripMoney {
   id: string;
   by: EnvKey;
+  /** Who it was sent to online. Left out for cash. */
+  to?: EnvKey;
   amount: number;
   date: string;
   added: string;

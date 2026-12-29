@@ -289,7 +289,9 @@ export async function tripBackupRows(
       TRIP_BACKUP_LIST,
       put.date.slice(0, 7),
       put.date,
-      `${trip.name} / money in: ${put.amount} from ${names[put.by] ?? 'someone removed'}`,
+      `${trip.name} / money in: ${put.amount} from ${names[put.by] ?? 'someone removed'}${
+        put.to ? `, sent to ${names[put.to] ?? 'someone removed'}` : ''
+      }`,
       null,
       put.added,
       null,
@@ -367,10 +369,12 @@ function parsePayment(
 }
 
 function parseMoney(raw: Partial<TripMoney>, idNow: (id: string) => string): TripMoney | null {
-  const { id, by, date, added } = raw;
+  const { id, by, to, date, added } = raw;
   const amount = readAmount(raw.amount);
   if (!isId(id) || !isText(by, 64) || !isDay(date) || !isText(added, 40)) return null;
-  return amount === null ? null : { id, by: idNow(by), amount, date, added };
+  if (amount === null) return null;
+  const sentTo = isText(to, 64) ? { to: idNow(to) } : {};
+  return { id, by: idNow(by), ...sentTo, amount, date, added };
 }
 
 function parseReturn(raw: Partial<TripReturn>, idNow: (id: string) => string): TripReturn | null {
