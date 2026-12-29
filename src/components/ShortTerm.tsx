@@ -18,6 +18,7 @@ import {
 } from '@/components/SpendingParts';
 import MoneyIn, { AddMoney, MoneyForm, putters, Tiles } from '@/components/MoneyIn';
 import NamePill from '@/components/NamePill';
+import Rearrange, { dragClass } from '@/components/Rearrange';
 import SettleUp from '@/components/SettleUp';
 import {
   cardClass,
@@ -28,6 +29,7 @@ import {
   type Look,
 } from '@/components/TripForm';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
+import { lastFirst, rearrange } from '@/lib/rearrange';
 import { round } from '@/lib/report';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { saveFile, shareFile } from '@/lib/save-file';
@@ -741,7 +743,8 @@ function MoneyRow({
   return (
     <li
       id={`item-${money.id}`}
-      className={`flex items-start gap-2 pl-3 pr-2.5 ${
+      data-row={money.id}
+      className={`${dragClass} flex items-start gap-2 pl-3 pr-2.5 ${
         isOpen ? `${ui.activeBgSoft} py-2.5` : 'bg-emerald-50 py-1.5 dark:bg-emerald-950/40'
       } ${isNew ? `heartbeat ${ui.beat}` : ''}`}
     >
@@ -787,6 +790,7 @@ function Spending({
   onSend,
   onRemove,
   onRemoveMoney,
+  onArrange,
   onAgain,
 }: {
   trip: TripWithItems;
@@ -802,6 +806,8 @@ function Spending({
   onSend: SendTrip;
   onRemove: (item: TripItem) => void;
   onRemoveMoney: (money: TripMoney) => void;
+  /** Puts a day's rows in this order. */
+  onArrange: (day: string, ids: string[]) => void;
   /** Left out once it has ended. */
   onAgain?: (item: TripItem) => void;
 }) {
@@ -887,11 +893,11 @@ function Spending({
       {days.map((day) => {
         const items = found.filter((item) => item.date === day);
         const rows = [
-          ...items.map((item) => ({ item, money: null, added: item.added })),
+          ...items.map((item) => ({ id: item.id, item, money: null, added: item.added })),
           ...foundMoney
             .filter(({ date }) => date === day)
-            .map((money) => ({ item: null, money, added: money.added })),
-        ].sort((a, b) => b.added.localeCompare(a.added));
+            .map((money) => ({ id: money.id, item: null, money, added: money.added })),
+        ].sort(lastFirst);
         const total = items.reduce((sum, item) => sum + item.amount, 0);
         return (
           <section key={day} aria-label={formatDay(day)}>
@@ -904,7 +910,10 @@ function Spending({
                 <span className="tabular-nums">{round(total).toLocaleString()}</span>
               )}
             </div>
-            <ul
+            <Rearrange
+              // Found rows may be only some of the day's.
+              enabled={canEdit && !asked && !openId && rows.length > 1}
+              onOrder={(ids) => onArrange(day, ids)}
               className={`divide-y divide-ui-100 ${
                 wide ? 'border-t border-ui-100' : `overflow-hidden ${cardClass}`
               }`}
@@ -958,7 +967,8 @@ function Spending({
                   <li
                     key={item.id}
                     id={`item-${item.id}`}
-                    className={`flex items-start gap-2 pl-3 pr-2.5 ${
+                    data-row={item.id}
+                    className={`${dragClass} flex items-start gap-2 pl-3 pr-2.5 ${
                       openId === item.id ? `${ui.activeBgSoft} py-2.5` : 'py-1.5'
                     } ${addedId === item.id ? `heartbeat ${ui.beat}` : ''}`}
                   >
@@ -1008,7 +1018,7 @@ function Spending({
                   </li>
                 );
               })}
-            </ul>
+            </Rearrange>
           </section>
         );
       })}
@@ -1165,6 +1175,9 @@ export default function ShortTerm({
   const [goneIds, setGoneIds] = useState<string[]>([]);
   const [deleted, setDeleted] = useState<Deleted | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** New places of what was dragged, until they are saved. */
+  const [placed, setPlaced] = useState<Map<string, string>>(new Map());
+  const arrangingRef = useRef<Promise<unknown>>(Promise.resolve());
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deletingRef = useRef<Promise<string | null>>(Promise.resolve(null));
   useEffect(
@@ -1173,11 +1186,11 @@ export default function ShortTerm({
     },
     []
   );
-  const trip = {
-    ...saved,
-    items: saved.items.filter(({ id }) => !goneIds.includes(id)),
-    money: saved.money.filter(({ id }) => !goneIds.includes(id)),
-  };
+  const here = <T extends { id: string; added: string }>(rows: T[]) =>
+    rows
+      .filter(({ id }) => !goneIds.includes(id))
+      .map((row) => ({ ...row, added: placed.get(row.id) ?? row.added }));
+  const trip = { ...saved, items: here(saved.items), money: here(saved.money) };
   const canAdd = trips.canRecord && !trip.end;
 
   const putBack = (id: string) => setGoneIds((ids) => ids.filter((other) => other !== id));
@@ -1209,6 +1222,19 @@ export default function ShortTerm({
       },
       { action: 'remove_money', money_id: id }
     );
+  const arrange = (day: string, ids: string[]) => {
+    const rows = [...trip.items, ...trip.money].filter(({ date }) => date === day);
+    const next = new Map([...placed, ...rearrange(rows, ids)]);
+    setPlaced(next);
+    setError(null);
+    // One at a time, so the last one asked for is the one kept.
+    const saving = arrangingRef.current.then(async () => {
+      const problem = await send({ id: trip.id, action: 'arrange', date: day, order: ids });
+      if (problem) setError(problem);
+      if (arrangingRef.current === saving) setPlaced(new Map());
+    });
+    arrangingRef.current = saving;
+  };
   const undoRemove = async () => {
     if (!deleted) return;
     if (undoTimer.current) clearTimeout(undoTimer.current);
@@ -1284,6 +1310,7 @@ export default function ShortTerm({
       onSend={(body) => send({ id: trip.id, ...body })}
       onRemove={removeItem}
       onRemoveMoney={removeMoney}
+      onArrange={arrange}
       onAgain={canAdd ? openAdd : undefined}
     />
   );
