@@ -28,7 +28,7 @@ import { titleOf } from '@/lib/budget-name';
 import { mainLook, type Look } from '@/lib/budget-look';
 import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-types';
 import { NAME_PILLS, THEMES } from '@/lib/themes';
-import { sum } from '@/lib/report';
+import { round } from '@/lib/report';
 import { shareMoney, totalIn } from '@/lib/trip-money';
 import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
 import { useAccount } from '@/lib/use-account';
@@ -425,7 +425,7 @@ export function TripSettings({
 }) {
   const { account, failed, reload } = useAccount(me.id, apiFetch);
   const canChange = trip.can_manage && me.can_record;
-  const putIn = totalIn(trip);
+  const putIn = totalIn(trip) > 0 ? shareMoney(trip).total : 0;
   const change = (changes: Record<string, unknown>) => {
     const { name, budget, start, members, split, currency, rate } = trip;
     const details = { name, budget, start, members, split, currency, rate };
@@ -627,8 +627,6 @@ function PutIn({
       .filter(([, amount]) => amount > 0)
   );
   const { total, people: puts } = shareMoney({ ...trip, put_in: numbers });
-  const addedBy = (id: string) =>
-    sum(trip.money.filter(({ by }) => by === id).map(({ amount }) => amount));
   return (
     <form
       className="space-y-2.5"
@@ -642,7 +640,8 @@ function PutIn({
         Money In.
       </p>
       {putters(trip, people).map(({ id, name, color }) => {
-        const later = addedBy(id);
+        const put = puts.find((other) => other.id === id);
+        const later = round((put?.amount ?? 0) - (numbers[id] ?? 0));
         return (
           <label key={id} className="block">
             <span className="flex items-center gap-2">
@@ -665,12 +664,12 @@ function PutIn({
                 className={`${fieldClass} flex-1 focus:border-emerald-600`}
               />
               <strong className="w-12 shrink-0 text-right text-sm tabular-nums text-ui-900">
-                {puts.find((put) => put.id === id)?.percent ?? 0}%
+                {put?.percent ?? 0}%
               </strong>
             </span>
             {later > 0 && (
               <span className={`mt-0.5 block pl-[5.75rem] ${noteClass}`}>
-                +{later.toLocaleString()} added later
+                +{later.toLocaleString()} since
               </span>
             )}
           </label>
@@ -683,8 +682,8 @@ function PutIn({
         <SaveButton busy={busy} />
       </div>
       <p className={noteClass}>
-        This becomes the budget. What is left at the end, or overspent, is shared by the same
-        percent, so Split the Cost isn’t used.
+        This becomes the budget. Once it is used up, what someone pays counts as money in from them.
+        What is left at the end is shared by the same percent, so Split the Cost isn’t used.
       </p>
       <SettingError text={error} />
     </form>

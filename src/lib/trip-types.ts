@@ -95,7 +95,7 @@ export interface TripMoney {
   added: string;
 }
 
-/** The surplus one person got back, or below zero, what they paid of an overspend. */
+/** The surplus one person got back. */
 export interface TripReturn {
   by: EnvKey;
   amount: number;
@@ -238,13 +238,13 @@ export function tripReport(
             },
           ]
         : []),
-      ...(puts.length > 1 && left !== 0
+      ...(puts.length > 1 && left > 0
         ? [
             {
-              title: left < 0 ? 'Share of the Overspend' : 'Share of the Surplus',
-              total: Math.abs(left),
-              tone: left < 0 ? ('bad' as const) : ('good' as const),
-              rows: puts.map(({ id, due }) => ({ ...labelOf(id), amount: Math.abs(due) })),
+              title: 'Share of the Surplus',
+              total: left,
+              tone: 'good' as const,
+              rows: puts.map(({ id, due }) => ({ ...labelOf(id), amount: due })),
             },
           ]
         : []),
