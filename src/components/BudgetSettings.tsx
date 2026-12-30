@@ -34,7 +34,7 @@ import { canSeeHome, type AppTheme, type Me, type OpenList } from '@/lib/people-
 import { NAME_PILLS, THEMES } from '@/lib/themes';
 import { budgetOf, hasMoneyIn } from '@/lib/trip-money';
 import { formatTripDate, type TripPerson, type TripWithItems } from '@/lib/trip-types';
-import { useAccount } from '@/lib/use-account';
+import { useAccount, type Account } from '@/lib/use-account';
 import type { SendTrip } from '@/lib/use-trips';
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -63,7 +63,7 @@ function Share({
   onShare,
 }: {
   note: string;
-  people: Array<{ id: string; name: string }>;
+  people: Account['others'] | TripPerson[];
   sharedWith: string[];
   onShare: (id: string, on: boolean) => Promise<string | null>;
 }) {
@@ -280,7 +280,7 @@ export function ListSettings({
           {isHome && me.role !== 'admin' && inHome.length > 0 && (
             <SettingRow label="Share With" value={inHome.map(({ name }) => name).join(', ')}>
               <p className={noteClass}>
-                Everyone in the home budget. An admin can add people or take them out.
+                Everyone in the home budget. An admin can add or remove people.
                 {me.home_list && ' They can see your new spending, but not your separate budgets.'}
               </p>
               <ul className="flex flex-wrap gap-1.5">

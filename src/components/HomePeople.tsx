@@ -5,7 +5,7 @@ import { noteClass, SettingError, useRowSave } from '@/components/SettingsParts'
 import SharePills from '@/components/SharePills';
 import type { Account } from '@/lib/use-account';
 
-/** Who is in the home budget, for an admin to choose. Taking someone out is asked first. */
+/** Who is in the home budget, for an admin to choose. Removing someone is asked first. */
 export default function HomePeople({
   people,
   homeName,
@@ -25,7 +25,7 @@ export default function HomePeople({
   return (
     <>
       <p className={noteClass}>
-        Tap a name to add them to {homeName} or take them out.
+        Tap a name to add them to {homeName} or remove them.
         {seesSpending && ' They can see your new spending, but not your separate budgets.'}
       </p>
       <SharePills
@@ -40,11 +40,11 @@ export default function HomePeople({
       {leaving && (
         <div
           role="group"
-          aria-label={`Take ${leaving.name} out`}
+          aria-label={`Remove ${leaving.name}`}
           className="space-y-2 rounded-xl border border-ui-200 p-3"
         >
           <p className="text-xs font-semibold text-ui-900">
-            Take {leaving.name} out of {homeName}?
+            Remove {leaving.name} from {homeName}?
           </p>
           <p className={noteClass}>
             They keep their sign-in and all their own spending. {homeName} stops counting what they
@@ -65,7 +65,7 @@ export default function HomePeople({
               }
               className="flex-1 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
             >
-              Take Out
+              Remove from {homeName}
             </button>
             <button
               type="button"
