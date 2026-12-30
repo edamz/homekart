@@ -13,6 +13,7 @@ import {
   grantCookie,
   hasMineCookie,
 } from '@/lib/access';
+import { budgetRole, findBudget } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
 
@@ -101,9 +102,18 @@ export async function POST(req: NextRequest) {
     typeof body.is_mine_shared === 'boolean' || typeof body.mine_pin === 'string';
   const me = await getPerson(req);
   // Look-only people can still save their own settings.
-  const isOwn = me?.id === envKey || me?.budgets?.some((budget) => budget.id === envKey) === true;
+  const isOwn = me?.id === envKey;
   const envDenied = await requireList(req, changesMineAccess ? 'mine' : envKey, !isOwn);
   if (envDenied) return envDenied;
+  if (body.monthly_budget !== undefined && me && !isOwn) {
+    const people = await getPeople(req);
+    if (findBudget(envKey, people) && budgetRole(me, envKey, people) !== 'manager') {
+      return NextResponse.json(
+        { error: 'Only a manager of this budget can change its amount.' },
+        { status: 403 }
+      );
+    }
+  }
 
   const newPin = typeof body.mine_pin === 'string' ? body.mine_pin.trim() : null;
   if (newPin && !/^\d{4,6}$/.test(newPin)) {

@@ -30,6 +30,8 @@ export interface HomeMember {
   color: PersonColor;
   role: Role;
   active: boolean;
+  /** In practice mode, someone who can look but not change anything. */
+  looksOnly?: boolean;
 }
 
 export const inHome = (person: { role: Role }) => person.role !== 'separate';
@@ -479,7 +481,9 @@ export function billChange(
   /** Who is paying. */
   who: string,
   today: string,
-  newId: string
+  newId: string,
+  /** The item a payment is, in a separate budget. */
+  entry?: string
 ): { error: string } | { change: (bills: Bill[]) => Bill[] | string } {
   const { action, id } = body;
   const amount = parseBillAmount(body.amount);
@@ -516,7 +520,7 @@ export function billChange(
       );
       if (sameName) return 'There is already a bill with that name.';
       if (id === undefined) {
-        if (bills.length >= MAX_BILLS) return 'That is as many bills as Home can hold.';
+        if (bills.length >= MAX_BILLS) return 'That is as many bills as a budget can hold.';
         return [...bills, { id: newId, ...details, paid: null }];
       }
       if (!bills.some((bill) => bill.id === id)) return 'That bill was removed.';
@@ -527,7 +531,10 @@ export function billChange(
     if (!bill) return 'That bill was removed.';
     if (action === 'remove') return bills.filter((other) => other.id !== id);
     if (action === 'pay' && bill.paid) return `${bill.paid.by} already paid this.`;
-    const paid = action === 'pay' ? { amount: amount ?? 0, by: who, on: today } : null;
+    const paid =
+      action === 'pay'
+        ? { amount: amount ?? 0, by: who, on: today, ...(entry ? { entry } : {}) }
+        : null;
     return bills.map((other) => (other.id === id ? { ...other, paid } : other));
   };
   return { change };

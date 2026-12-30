@@ -3,6 +3,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { dateClass, fieldClass } from '@/components/TripForm';
+import type { PersonColor } from '@/lib/people-types';
+import { NAME_PILLS } from '@/lib/themes';
 
 // Every settings page is made of these, so the same kind of setting always looks
 // and works the same.
@@ -121,6 +123,98 @@ export function SettingRow({
         />
       </button>
       {isOpen && <div className="space-y-2 px-3 pb-3">{children}</div>}
+    </div>
+  );
+}
+
+interface PersonShown {
+  name: string;
+  color: PersonColor;
+  /** What they may do. */
+  value?: string;
+}
+
+function PersonText({ name, color, value }: PersonShown) {
+  return (
+    <>
+      <span
+        className={`min-w-0 truncate rounded-full border border-current px-3 py-1 text-xs font-semibold ${NAME_PILLS[color]}`}
+      >
+        {name}
+      </span>
+      <span className="ml-auto shrink-0 text-xs font-semibold text-ui-600">{value}</span>
+    </>
+  );
+}
+
+/** Someone in a budget, in their own colour, opening like any other row. */
+export function PersonRow({ children, ...person }: PersonShown & { children: React.ReactNode }) {
+  const { open, setOpen } = useContext(OpenRow);
+  const id = `person:${person.name}`;
+  const isOpen = open === id;
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setOpen(isOpen ? null : id)}
+        className={rowClass}
+      >
+        <PersonText {...person} />
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-ui-400 transition ${isOpen ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {isOpen && <div className="space-y-3 px-3 pb-3">{children}</div>}
+    </div>
+  );
+}
+
+/** The same, for someone whose part in it can't be changed. */
+export function PersonLine(person: PersonShown) {
+  return (
+    <div className={rowClass}>
+      <PersonText {...person} />
+    </div>
+  );
+}
+
+/** A few choices side by side, with a line about the chosen one. */
+export function Choices<T extends string>({
+  title,
+  label,
+  options,
+  value,
+  disabled = false,
+  onChange,
+}: {
+  title: string;
+  label: string;
+  options: Partial<Record<T, { label: string; about: string }>>;
+  value: T;
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div>
+      <span className="mb-1 block text-xs font-semibold text-ui-700">{title}</span>
+      <div role="group" aria-label={label} className="flex gap-1 rounded-xl bg-ui-100 p-1">
+        {(Object.keys(options) as T[]).map((option) => (
+          <button
+            key={option}
+            type="button"
+            disabled={disabled}
+            aria-pressed={value === option}
+            onClick={() => value !== option && onChange(option)}
+            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${
+              value === option ? 'bg-emerald-600 text-white' : 'text-ui-600'
+            }`}
+          >
+            {options[option]?.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 text-[11px] text-ui-500">{options[value]?.about}</p>
     </div>
   );
 }

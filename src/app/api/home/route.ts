@@ -7,6 +7,7 @@ import { changePlan, readPlan } from '@/lib/home-plan';
 import { homeChange, homeData, inHome, settleHow } from '@/lib/home-rules';
 import { homeBudgetStart } from '@/lib/month-store';
 import { readPartStates, sendParts } from '@/lib/parts';
+import { budgetRole } from '@/lib/people';
 import { canSeeHome } from '@/lib/people-types';
 import {
   fetchAllRows,
@@ -82,7 +83,10 @@ export async function GET(req: NextRequest) {
       .filter((person) => person.active && !inHome(person))
       .map((person) => person.name);
     const parts = data.starts ? {} : await readPartStates(monthKey, plan, everyone);
-    return NextResponse.json({ ...data, separate, parts });
+    const roles = Object.fromEntries(
+      everyone.filter(inHome).map((person) => [person.id, budgetRole(person, person.id, everyone)])
+    );
+    return NextResponse.json({ ...data, separate, parts, roles });
   } catch (err) {
     console.error('Loading Home failed', err);
     return NextResponse.json({ error: 'Could not load Home.' }, { status: 500 });

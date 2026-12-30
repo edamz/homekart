@@ -1,6 +1,6 @@
 import { figure, round } from '@/lib/money';
-import { billsToPay } from '@/lib/bill-reminders';
-import { billsAccess } from '@/lib/bills';
+import { billsLink, billsToPay } from '@/lib/bill-reminders';
+import { billsAccess, budgetBillsAccess } from '@/lib/bills';
 import { claimValue } from '@/lib/budget';
 import { readHomeListSince } from '@/lib/home-list';
 import { isWaiting } from '@/lib/home-part';
@@ -9,7 +9,7 @@ import type { StoredNote } from '@/lib/inbox-store';
 import { INBOX_DAYS, type InboxData, type InboxItem } from '@/lib/inbox-types';
 import { readMyParts, readPartsToReceive } from '@/lib/parts';
 import { canOpen, type Person } from '@/lib/people';
-import type { EnvKey } from '@/lib/people-types';
+import type { BillsAccess, EnvKey } from '@/lib/people-types';
 import { fetchAllRows, getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
 import { readTripIds } from '@/lib/trips';
 import { INBOX, INBOX_READ } from '@/lib/inbox-store';
@@ -130,15 +130,21 @@ function groupNotes(notes: Array<StoredNote & { id: string }>, isNew: IsNew): In
   });
 }
 
-/** What waits for this person now, straight from the home budget. */
+/** What waits for this person now, straight from the budgets. */
 async function readNeeds(me: Person, people: Person[], isNew: IsNew): Promise<InboxItem[]> {
-  if (!inHome(me)) return [];
   const today = getMaldivesDateKey();
-  const paysBills = ['pay', 'manage'].includes(billsAccess(me));
+  const isMember = inHome(me);
+  const pays = (access: BillsAccess) => access === 'pay' || access === 'manage';
+  const budgets = people
+    .flatMap((owner) => owner.budgets ?? [])
+    .filter(({ id }) => pays(budgetBillsAccess(me, id, people)));
   const [parts, toReceive, bills] = await Promise.all([
-    readMyParts(me, today, people),
-    readPartsToReceive(me, today, people),
-    paysBills ? billsToPay(today) : [],
+    isMember ? readMyParts(me, today, people) : [],
+    isMember ? readPartsToReceive(me, today, people) : [],
+    Promise.all([
+      ...(isMember && pays(billsAccess(me)) ? [billsToPay(today)] : []),
+      ...budgets.map((budget) => billsToPay(today, budget)),
+    ]).then((found) => found.flat()),
   ]);
   const needs = [
     ...parts.filter(isWaiting).map(({ month, owed, holder, at }) => ({
@@ -162,7 +168,7 @@ async function readNeeds(me: Person, people: Person[], isNew: IsNew): Promise<In
       url: `/?tab=home&view=budget&month=${month}`,
       at,
     })),
-    ...bills.map(({ bill, month, due }) => {
+    ...bills.map(({ bill, month, due, budget }) => {
       const when = due < today ? 'overdue' : due === today ? 'due today' : 'due tomorrow';
       const warned = new Date(Date.parse(due) + (due < today ? DAY_MS : -DAY_MS));
       return {
@@ -170,11 +176,11 @@ async function readNeeds(me: Person, people: Person[], isNew: IsNew): Promise<In
         kind: 'bill' as const,
         title: `${bill.name} is ${when}`,
         body: [
-          'Bill Pay',
+          budget ? `${budget.name} Bill Pay` : 'Bill Pay',
           ...(bill.amount === null ? [] : [figure(bill.amount)]),
           ...(due < today ? [`was due ${dayText(due)}`] : []),
         ].join(' · '),
-        url: `/?tab=home&view=bills&month=${month}`,
+        url: billsLink(month, budget),
         at: startOfDay(warned.toISOString().slice(0, 10)),
       };
     }),

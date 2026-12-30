@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PersonColor, Role } from '@/lib/people-types';
+import type { BillsAccess, BudgetRole, PersonColor } from '@/lib/people-types';
 
 export interface Account {
-  /** Everyone else who can sign in. */
-  others: Array<{
+  /** Everyone who can sign in. */
+  people: Array<{
     id: string;
     name: string;
     color: PersonColor;
-    in_home: boolean;
-    /** Only for admins. */
-    role?: Role;
+    admin: boolean;
+    /** What they may do in the home budget, or null when they or you aren't in it. */
+    home_role: BudgetRole | null;
+    /** Only for those who manage the home budget. */
+    bills?: BillsAccess;
   }>;
   /** Who each of their own lists is shared with, by list. */
   sharedWith: Record<string, string[]>;
-  /** Everyone in each separate budget they can open. */
-  inBudget: Record<string, string[]>;
+  /** Everyone in each separate budget they can open, and what they may do there. */
+  budgetRoles: Record<string, Record<string, BudgetRole>>;
+  /** For those who manage a separate budget, what each person may do with its bills. */
+  budgetBills: Record<string, Record<string, BillsAccess>>;
   removedBudgets: Array<{ id: string; name: string }>;
   hasKey: boolean;
   /** Budgets they have an iPhone Shortcut link for. */
@@ -23,10 +27,7 @@ export interface Account {
 }
 
 /** What is known about the person signed in, or null until it is loaded. */
-export function useAccount(
-  myId: string,
-  apiFetch: (url: string, init?: RequestInit) => Promise<Response>
-) {
+export function useAccount(apiFetch: (url: string, init?: RequestInit) => Promise<Response>) {
   const [account, setAccount] = useState<Account | null>(null);
   const [failed, setFailed] = useState(false);
   const reload = useCallback(async () => {
@@ -35,12 +36,10 @@ export function useAccount(
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
       setAccount({
-        others: json.people.filter(
-          (person: { id: string; active?: boolean }) =>
-            person.id !== myId && person.active !== false
-        ),
+        people: json.people.filter((person: { active?: boolean }) => person.active !== false),
         sharedWith: json.shared_with ?? {},
-        inBudget: json.in_budget ?? {},
+        budgetRoles: json.budget_roles ?? {},
+        budgetBills: json.budget_bills ?? {},
         removedBudgets: json.removed_budgets ?? [],
         hasKey: json.has_shortcut_key === true,
         budgetKeys: json.budget_keys ?? [],
@@ -50,7 +49,7 @@ export function useAccount(
     } catch {
       setFailed(true);
     }
-  }, [apiFetch, myId]);
+  }, [apiFetch]);
   useEffect(() => {
     reload();
   }, [reload]);

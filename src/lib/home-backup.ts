@@ -1,7 +1,8 @@
 import { figure } from '@/lib/money';
+import { BUDGET_BILLS, budgetBillsAccess } from '@/lib/bills';
 import { isIconId } from '@/lib/bill-icons';
 import type { Person } from '@/lib/people';
-import type { Bill, Carry, HomeShare, SettleHow } from '@/lib/people-types';
+import type { Bill, Carry, EnvKey, HomeShare, SettleHow } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 // Collection, budgets and bills in the backup file, one row for each stored
@@ -13,6 +14,8 @@ const PLAN = 'home:plan:';
 const BILLS = 'home:bills:';
 const BUDGET = ':monthly_budget';
 const MONTH_KEY = /^home:(?:plan|bills):\d{4}-(?:0[1-9]|1[0-2])$/;
+/** The bills of a separate budget in a month. */
+const BUDGET_BILLS_KEY = /^budget-bills:([a-z0-9]{1,32}):(\d{4}-(?:0[1-9]|1[0-2]))$/;
 const BUDGET_KEY = /^([a-z0-9]{1,32}):monthly_budget$/;
 const MAX_AMOUNT = 1e9;
 
@@ -29,6 +32,32 @@ interface Plan {
   carry?: Carry;
 }
 
+/** What goes in a file: the home budget, and the bills of these separate budgets. */
+interface BackupScope {
+  home: boolean;
+  budgets: EnvKey[];
+}
+
+/**
+ * Everything for the scheduled backup. An admin's own file has the home budget, and
+ * the file of a separate budget has its bills, which stay private to its people.
+ */
+export function backupScope(
+  envKey: EnvKey | null,
+  person: Person | null,
+  people: Person[]
+): BackupScope {
+  if (envKey === null) {
+    return {
+      home: true,
+      budgets: people.flatMap(({ budgets }) => (budgets ?? []).map(({ id }) => id)),
+    };
+  }
+  const mayHaveBills =
+    person !== null && budgetBillsAccess(person, envKey, people) !== 'none' ? [envKey] : [];
+  return { home: person?.role === 'admin' && person.id === envKey, budgets: mayHaveBills };
+}
+
 /** Every list that can have an amount of its own, with its name. */
 function namesById(people: Person[]): Record<string, string> {
   if (people.length === 0) return { mine: 'Adam', spouse: 'Amee' };
@@ -40,15 +69,21 @@ function namesById(people: Person[]): Record<string, string> {
   );
 }
 
-async function readRows(names: Record<string, string>): Promise<Row[]> {
+/** Rows for the home budget, everyone's own budgets, and the bills of `budgets`. */
+async function readRows(names: Record<string, string>, scope: BackupScope): Promise<Row[]> {
   const table = () => getSupabaseAdmin().from('homekart_settings').select('key, value, updated_at');
   const results = await Promise.all([
-    table().like('key', `${PLAN}%`),
-    table().like('key', `${BILLS}%`),
-    table().in(
-      'key',
-      Object.keys(names).map((id) => id + BUDGET)
-    ),
+    ...(scope.home
+      ? [
+          table().like('key', `${PLAN}%`),
+          table().like('key', `${BILLS}%`),
+          table().in(
+            'key',
+            Object.keys(names).map((id) => id + BUDGET)
+          ),
+        ]
+      : []),
+    ...scope.budgets.map((id) => table().like('key', `${BUDGET_BILLS}${id}:%`)),
   ]);
   return results
     .flatMap(({ data, error }) => {
@@ -79,23 +114,24 @@ function describe(key: string, value: unknown, names: Record<string, string>): s
       carry ? `. ${carry.from} settled, ${SETTLED[carry.how]}: ${figure(carry.left)}` : ''
     }`;
   }
-  if (key.startsWith(BILLS)) {
+  if (key.startsWith(BILLS) || key.startsWith(BUDGET_BILLS)) {
     const bills = (value as { bills: Bill[] }).bills.map(({ name, amount, paid }) =>
       paid
         ? `${name} ${figure(paid.amount)} (paid by ${paid.by} on ${paid.on})`
         : `${name}${amount === null ? '' : ` ${figure(amount)}`} (not paid)`
     );
-    return `Bills: ${bills.join('; ') || 'none'}`;
+    const budget = BUDGET_BILLS_KEY.exec(key)?.[1];
+    return `${budget ? `${names[budget] ?? 'Someone removed'} bills` : 'Bills'}: ${bills.join('; ') || 'none'}`;
   }
   return `Own budget: ${names[key.slice(0, -BUDGET.length)]} ${figure(Number(value) || 0)}`;
 }
 
 /** The rows for the backup file, in its column order. */
-export async function homeBackupRows(people: Person[]): Promise<unknown[][]> {
+export async function homeBackupRows(people: Person[], scope: BackupScope): Promise<unknown[][]> {
   const names = namesById(people);
-  return (await readRows(names)).map(({ key, value, updated_at }) => {
+  return (await readRows(names, scope)).map(({ key, value, updated_at }) => {
     const data: unknown = JSON.parse(value);
-    const month = MONTH_KEY.test(key) ? key.slice(-7) : '';
+    const month = MONTH_KEY.test(key) || BUDGET_BILLS_KEY.test(key) ? key.slice(-7) : '';
     return [
       HOME_BACKUP_LIST,
       month,
@@ -185,7 +221,8 @@ function parseBills(value: unknown): { bills: Bill[] } | null {
     let payment: Bill['paid'] = null;
     if (isObject(paid)) {
       if (!isAmount(paid.amount) || !isText(paid.by, 60) || !isText(paid.on, 10)) return null;
-      payment = { amount: paid.amount, by: paid.by, on: paid.on };
+      const { amount: sum, by, on, entry } = paid;
+      payment = { amount: sum, by, on, ...(isText(entry, 64) ? { entry } : {}) };
     }
     bills.push({
       id,
@@ -215,6 +252,14 @@ function parseRow(cell: string, idsByName: Map<string, string>, known: Set<strin
       const amount = Number(value);
       return known.has(id) && isAmount(amount) ? { key: id + BUDGET, value: String(amount) } : null;
     }
+    const [, billsOf, month] = BUDGET_BILLS_KEY.exec(key) ?? [];
+    if (billsOf) {
+      const id = idNow(billsOf);
+      const bills = parseBills(value);
+      return bills && known.has(id)
+        ? { key: `${BUDGET_BILLS}${id}:${month}`, value: JSON.stringify(bills) }
+        : null;
+    }
     if (!MONTH_KEY.test(key)) return null;
     const parsed = key.startsWith(PLAN) ? parsePlan(value, idNow) : parseBills(value);
     return parsed && { key, value: JSON.stringify(parsed) };
@@ -230,13 +275,21 @@ function parseRow(cell: string, idsByName: Map<string, string>, known: Set<strin
 export async function restoreHome(
   cells: string[][],
   people: Person[],
+  scope: BackupScope,
   confirm: boolean
-): Promise<{ missing: number; unreadable: number }> {
+): Promise<{ in_file: number; missing: number; unreadable: number }> {
   const names = namesById(people);
   const idsByName = new Map(Object.entries(names).map(([id, name]) => [name, id]));
-  const rows = cells.map((row) => parseRow(row[7] ?? '', idsByName, new Set(Object.keys(names))));
+  const known = new Set(Object.keys(names));
+  // A file can hold more than this person may put back, which is then left alone.
+  const rows = cells.flatMap((row) => {
+    const parsed = parseRow(row[7] ?? '', idsByName, known);
+    const billsOf = BUDGET_BILLS_KEY.exec(parsed?.key ?? '')?.[1];
+    if (billsOf) return scope.budgets.includes(billsOf) ? [parsed] : [];
+    return scope.home && !(row[7] ?? '').includes(BUDGET_BILLS) ? [parsed] : [];
+  });
   const readable = rows.filter((row) => row !== null);
-  const stored = new Set((await readRows(names)).map((row) => row.key));
+  const stored = new Set((await readRows(names, scope)).map((row) => row.key));
   const missing = readable.filter((row) => !stored.has(row.key));
 
   if (confirm && missing.length > 0) {
@@ -249,5 +302,9 @@ export async function restoreHome(
       );
     if (error) throw new Error(error.message);
   }
-  return { missing: missing.length, unreadable: rows.length - readable.length };
+  return {
+    in_file: rows.length,
+    missing: missing.length,
+    unreadable: rows.length - readable.length,
+  };
 }

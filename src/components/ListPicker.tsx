@@ -283,8 +283,7 @@ export default function ListPicker({
           </section>
         )}
 
-        {me.can_record &&
-          removed.map((budget) => (
+        {removed.map((budget) => (
             <div key={budget.id} className="flex items-center justify-between gap-2 px-3">
               <span className="truncate text-xs text-ui-500">{budget.name} (removed)</span>
               <button
@@ -297,7 +296,7 @@ export default function ListPicker({
                 Bring Back
               </button>
             </div>
-          ))}
+        ))}
 
         {me.can_create_budgets &&
           (form === 'new' ? (

@@ -61,15 +61,20 @@ export const PRACTICE_EXAMPLES = {
 } as const;
 export type PracticeExample = keyof typeof PRACTICE_EXAMPLES;
 
-/** Who is in the real home budget, with whoever pays the bills as its manager. */
-export function practicePeople({ people, holder }: HomeData, admin: EnvKey): HomeMember[] {
+/**
+ * Who is in the real home budget and what they may do there. Whoever pays the bills
+ * is its manager. Others who manage it contribute too, so here they are like the admin.
+ */
+export function practicePeople({ people, holder, roles }: HomeData, admin: EnvKey): HomeMember[] {
   return people
     .filter((person) => person.active)
     .map(({ id, name, color }) => ({
       id,
       name,
       color,
-      role: id === holder ? 'manager' : id === admin ? 'admin' : 'member',
+      role:
+        id === holder ? 'manager' : id === admin || roles?.[id] === 'manager' ? 'admin' : 'member',
+      looksOnly: roles?.[id] === 'viewer',
       active: true,
     }));
 }

@@ -5,7 +5,8 @@ import { categoryOf, namedCategory, splitCategory, type Category } from '@/lib/c
 import { readBudgetCategories, saveTypes } from '@/lib/category-store';
 import { readHomeInfo } from '@/lib/home-list';
 import { capitalizeItems } from '@/lib/item-name';
-import { canOpen, findBudget, hashKey, readPeople, type Person } from '@/lib/people';
+import { budgetRole, findBudget, hashKey, isAdmin, readPeople, type Person } from '@/lib/people';
+import { roleIn } from '@/lib/people-types';
 import { notifyHomeEntries, notifyTripAdded } from '@/lib/push';
 import {
   getMaldivesDateKey,
@@ -13,6 +14,7 @@ import {
   getSupabaseAdmin,
   parseSmartLine,
 } from '@/lib/supabase';
+import { saveRecorder } from '@/lib/recorders';
 import type { Trip } from '@/lib/trip-types';
 import { addItem, isId, readAmount, readTrip } from '@/lib/trips';
 
@@ -28,15 +30,21 @@ export async function findOwnBudget(
   person: Person,
   people: Person[],
   id: unknown
-): Promise<{ name: string; trip: Trip | null } | null> {
+): Promise<{ name: string; trip: Trip | null; canAdd: boolean } | null> {
   if (typeof id !== 'string') return null;
   if (id === person.id) {
-    return { name: ownTitle(person.role, (await readHomeInfo()).name), trip: null };
+    const canAdd = budgetRole(person, id, people) !== 'viewer';
+    return { name: ownTitle(person.role, (await readHomeInfo()).name), trip: null, canAdd };
   }
   const budget = findBudget(id, people);
-  if (budget) return canOpen(person, id, people) ? { name: budget.name, trip: null } : null;
+  if (budget) {
+    const role = budgetRole(person, id, people);
+    return role && { name: budget.name, trip: null, canAdd: role !== 'viewer' };
+  }
   const trip = isId(id) ? await readTrip(id) : null;
-  return trip?.members.includes(person.id) ? { name: trip.name, trip } : null;
+  if (!trip?.members.includes(person.id)) return null;
+  const canAdd = roleIn(trip, { id: person.id, admin: isAdmin(person) }) !== 'viewer';
+  return { name: trip.name, trip, canAdd };
 }
 
 /** Other words for a category, besides its name. */
@@ -88,7 +96,7 @@ export async function addByLink(
     return { text: 'This link no longer works. Copy a new one in HomeKart.', status: 401 };
   }
   const budget = await findOwnBudget(person, people, id);
-  if (!budget || !person.canRecord) {
+  if (!budget?.canAdd) {
     return { text: 'You can’t add to this budget any more.', status: 403 };
   }
   const { name, trip } = budget;
@@ -131,6 +139,7 @@ export async function addByLink(
     .from('homekart_entries')
     .insert([{ id: entryId, env_key: id, month_key: monthKey, items, amount, entry_date: date }]);
   if (error) throw new Error(error.message);
+  await saveRecorder(id, [entryId], person.id);
   if (parsed.type) {
     // It is added already, so a problem with this must not make them add it again.
     await saveTypes(new Map([[entryId, parsed.type]])).catch((err) =>

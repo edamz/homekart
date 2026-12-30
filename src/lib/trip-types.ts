@@ -1,6 +1,6 @@
 import { round, sum } from '@/lib/money';
 import { byCategory, type Category } from '@/lib/categories';
-import type { EnvKey, PersonColor } from '@/lib/people-types';
+import type { BudgetRole, BudgetRoles, EnvKey, PersonColor } from '@/lib/people-types';
 
 export const TRIP_SPLITS = ['none', 'person', 'family'] as const;
 export type TripSplit = (typeof TRIP_SPLITS)[number];
@@ -15,7 +15,7 @@ export const convert = (amount: number, rate: number) => round(amount * rate);
  * A budget for a trip or an event. It runs from when it is started until it is
  * ended, across months and years, and is never part of a monthly budget.
  */
-export interface Trip {
+export interface Trip extends BudgetRoles {
   id: string;
   name: string;
   /** What it looks like to anyone who hasn't chosen a theme for it. */
@@ -99,8 +99,8 @@ export interface TripWithItems extends Trip {
   returns: TripReturn[];
   /** What was deleted, the last one first. */
   bin: TripDeleted[];
-  /** Whether the person asking may change, end or delete it. */
-  can_manage: boolean;
+  /** What the person asking may do in it. */
+  my_role: BudgetRole;
 }
 
 export interface TripPerson {
@@ -109,6 +109,8 @@ export interface TripPerson {
   color: PersonColor;
   /** Whether an admin lets them use short-term budgets. */
   allowed: boolean;
+  /** Looks after the app, and manages every budget they are in. */
+  admin?: boolean;
 }
 
 export interface TripsData {

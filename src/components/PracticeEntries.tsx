@@ -19,6 +19,7 @@ export default function PracticeEntries({
   entries,
   budget,
   wide,
+  canAdd,
   envKey,
   apiFetch,
   formatDay,
@@ -33,6 +34,7 @@ export default function PracticeEntries({
   /** 0 when they keep nothing for groceries. */
   budget: number;
   wide: boolean;
+  canAdd: boolean;
   envKey: string;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   formatDay: (iso: string) => string;
@@ -48,7 +50,7 @@ export default function PracticeEntries({
   const percent = budget > 0 ? Math.min(100, (spent / budget) * 100) : 0;
   const days = [...new Set(entries.map(({ date }) => date))];
 
-  const addCard = (
+  const addCard = canAdd && (
     <form
       aria-label="Add Spending"
       onSubmit={(e) => {
@@ -118,7 +120,9 @@ export default function PracticeEntries({
     entries.length === 0 ? (
       <div className="rounded-xl border border-dashed border-ui-300 bg-ui-0 px-4 py-12 text-center">
         <p className="text-sm font-medium text-ui-600">Nothing spent in {monthName}</p>
-        <p className="mt-1 text-xs text-ui-500">Add a made-up one and watch the budget change.</p>
+        {canAdd && (
+          <p className="mt-1 text-xs text-ui-500">Add a made-up one and watch the budget change.</p>
+        )}
       </div>
     ) : (
       <section aria-label="Spending" className={`${cardClass} space-y-3`}>
@@ -135,14 +139,16 @@ export default function PracticeEntries({
                   <li key={entry.id} className="flex items-center gap-2 text-sm text-ui-800">
                     <span className="min-w-0 flex-1 break-words py-1.5">{entry.items}</span>
                     <strong className="tabular-nums text-ui-900">{figure(entry.amount)}</strong>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${entry.items}`}
-                      onClick={() => onRemove(entry.id)}
-                      className="-mr-2 p-2.5 text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {canAdd && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${entry.items}`}
+                        onClick={() => onRemove(entry.id)}
+                        className="-mr-2 p-2.5 text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

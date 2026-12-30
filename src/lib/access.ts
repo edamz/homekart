@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
-import { canOpen, readPeople, type Person } from '@/lib/people';
+import { budgetRole, readPeople, type Person } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { hasValidApiKey, isAuthorizedWrite, parseEnvKey } from '@/lib/shortcut-auth';
 
@@ -228,13 +228,14 @@ export async function requireList(
 
     if (hasValidApiKey(req)) return null;
     const person = await getPerson(req);
-    if (!person || !canOpen(person, envKey, people)) {
+    const role = person && budgetRole(person, envKey, people);
+    if (!role) {
       return NextResponse.json(
         { error: 'That budget is private.', code: 'not_your_list' },
         { status: 403 }
       );
     }
-    if (write && !person.canRecord) {
+    if (write && role === 'viewer') {
       return NextResponse.json(
         { error: 'You can look at this budget but not change it.', code: 'read_only' },
         { status: 403 }

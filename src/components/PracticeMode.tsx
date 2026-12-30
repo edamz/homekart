@@ -244,6 +244,11 @@ export default function PracticeMode({
     setMonth(key);
     setJustSent(false);
   };
+  const roleName = (person: HomeMember) => {
+    if (person.id === myId) return 'Admin';
+    if (person.role !== 'member') return 'Manager';
+    return person.looksOnly ? 'Look Only' : 'Member';
+  };
   const monthAt = PRACTICE_MONTHS.indexOf(month);
   const name = (key: string) => formatMonth(key).split(' ')[0];
   const ui = { name: 'My Spending', owner: null, ...THEMES[as.color] };
@@ -373,6 +378,7 @@ export default function PracticeMode({
                 entries={entries}
                 budget={budget}
                 wide={wide}
+                canAdd={!as.looksOnly}
                 envKey={practice.envKey(as.id)}
                 apiFetch={practiceFetch}
                 formatDay={formatDay}
@@ -422,6 +428,7 @@ export default function PracticeMode({
                 envKey={practice.envKey(as.id)}
                 ui={{ ...ui, ...SHOP_COLORS }}
                 suggestions={SUGGESTIONS}
+                canAdd={!as.looksOnly}
                 apiFetch={practiceFetch}
                 onCheckout={async (items, amount) => {
                   practice.addEntry(month, as.id, items, amount);
@@ -527,14 +534,19 @@ export default function PracticeMode({
                       {person.name}
                     </span>
                   </span>
-                  {person.id === as.id && (
-                    <Check className="h-4 w-4 text-red-700 dark:text-red-300" strokeWidth={3} />
-                  )}
+                  <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-ui-600">
+                    {roleName(person)}
+                    {person.id === as.id && (
+                      <Check className="h-4 w-4 text-red-700 dark:text-red-300" strokeWidth={3} />
+                    )}
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-ui-500">You see only what that person can see.</p>
+          <p className="mt-2 text-xs text-ui-500">
+            You see only what that person can see. Roles are the ones set in Home Settings.
+          </p>
         </Sheet>
       )}
       {picking === 'example' && (

@@ -250,6 +250,7 @@ function readAppLink(search: string): AppLink | null {
     const view = params.get('view');
     return {
       tab: 'home',
+      env: env && LIST_ID.test(env) ? env : undefined,
       view: view === 'bills' || view === 'budget' ? view : 'list',
       month: MONTH_KEY.test(month) ? month : undefined,
     };
@@ -1174,7 +1175,8 @@ export default function HomeKartApp() {
   // iPhones only open the keyboard if the field is focused during the tap itself,
   // so the sheet has to be on screen before this handler returns.
   const inApp = access === 'ready' || (access === 'checking' && showingSaved);
-  const canAdd = me?.can_record !== false;
+  const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
+  const canAdd = currentList.my_role !== 'viewer';
   /** On a PC the add box stays beside the entries, instead of opening over them. */
   const hasAddPanel = wide && inApp && tab === 'log' && canAdd;
 
@@ -1650,7 +1652,6 @@ export default function HomeKartApp() {
 
   const pacing = budgetPacing(monthKey, monthlyBudget, budgetRemaining);
 
-  const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
   const trips = useTrips(
     access === 'ready' ? me : null,
     homeRefresh,
@@ -1664,10 +1665,13 @@ export default function HomeKartApp() {
   const inSeparate = me !== null && currentList.budget_of !== undefined;
   const seesHome = me !== null && canSeeHome(me.role) && !inSeparate;
   const trendsHome = seesHome && (trendsPick ?? trends?.home_started !== false);
-  const seesBills = me !== null && me.bills !== 'none' && !inSeparate;
-  const seesList = me?.home_list === true && !inSeparate;
+  const seesBills =
+    me !== null && (inSeparate ? (currentList.bills ?? 'none') : me.bills) !== 'none';
+  const seesList = inSeparate
+    ? currentList.everyones === true && currentList.is_shared === true
+    : me?.home_list === true;
   const homeViews: HomeView[] = [
-    ...(seesHome ? (['budget'] as const) : seesBills ? (['bills'] as const) : []),
+    ...(seesHome || inSeparate ? (['budget'] as const) : seesBills ? (['bills'] as const) : []),
     ...(seesList ? (['list'] as const) : []),
   ];
   const shownView = homeViews.find((view) => view === homeView) ?? homeViews[0];
@@ -1729,7 +1733,7 @@ export default function HomeKartApp() {
       }))
     : trashedEntries;
   const showBin =
-    (!shownTrip || (me !== null && trips.canRecord)) && (!autoHideBinIcon || binned.length > 0);
+    (shownTrip ?? currentList).my_role !== 'viewer' && (!autoHideBinIcon || binned.length > 0);
   // Narrower where four would leave no room for the name.
   const isTight = showBin && me !== null;
   const headerButton = `${isTight ? 'w-7 min-[360px]:w-9 pc:w-7' : 'w-9'} h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition`;
@@ -1848,7 +1852,8 @@ export default function HomeKartApp() {
     if (access === 'ready' && tab === 'home' && !showHomeTab) setTab('log');
   }, [access, tab, showHomeTab]);
   // Entries were private before, so tell each person once that this changed.
-  const listOpened = seesList && me.role !== 'admin' && access === 'ready';
+  const listOpened =
+    seesList && !inSeparate && me !== null && me.role !== 'admin' && access === 'ready';
   useEffect(() => {
     if (!listOpened) {
       setHomeListNotice(false);
@@ -1996,12 +2001,17 @@ export default function HomeKartApp() {
 
   const renderBills = (leftForBills: number | null) => (
     <HomeBills
-      key={monthKey}
+      key={`${envKey}:${monthKey}`}
+      budgetId={inSeparate ? envKey : undefined}
       monthKey={monthKey}
       refreshCount={homeRefresh}
       leftForBills={leftForBills}
       apiFetch={apiFetch}
-      onChanged={() => setHomeRefresh((count) => count + 1)}
+      onChanged={() => {
+        setHomeRefresh((count) => count + 1);
+        // A paid bill is in the spending of a separate budget.
+        if (inSeparate) silentRefresh();
+      }}
     />
   );
 
@@ -2065,8 +2075,8 @@ export default function HomeKartApp() {
 
   /** Short-term budgets seen before, to add to without a connection. */
   const offlineTrips =
-    access === 'error' && trips.canRecord
-      ? (trips.data?.trips ?? []).filter((trip) => !trip.end)
+    access === 'error'
+      ? (trips.data?.trips ?? []).filter((trip) => !trip.end && trip.my_role !== 'viewer')
       : [];
   const offlineTrip = offlineTrips.find((trip) => trip.id === shortOpen);
 
@@ -2838,29 +2848,10 @@ entryGroups.map((group) => (
           <p className="py-8 text-center text-sm text-ui-500">Loading...</p>
         </main>
       )}
-      {onHome && inSeparate && (
-        <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">
-          <SeparateBudget
-            key={envKey}
-            name={currentList.name}
-            owner={currentList.own ? null : (currentList.budget_of ?? null)}
-            monthLabel={formatMonthLabel(monthKey)}
-            budget={monthlyBudget}
-            spent={totalAmount}
-            pacing={pacing}
-            loading={
-              loadedFor !== `${envKey}:${monthKey}` || budgetLoadedFor !== `${envKey}:${monthKey}`
-            }
-            canEdit={canAdd}
-            ui={ui}
-            onSave={saveMonthlyBudget}
-          />
-        </main>
-      )}
       {onHome && homeViews.length > 1 && (
         <div
           role="group"
-          aria-label="Home view"
+          aria-label={inSeparate ? 'Budget view' : 'Home view'}
           className="mx-3 mt-3 grid grid-cols-2 gap-1 rounded-xl bg-ui-200 p-1 pc:w-80"
         >
           {homeViews.map((view) => (
@@ -2878,9 +2869,35 @@ entryGroups.map((group) => (
           ))}
         </div>
       )}
+      {onHome && inSeparate && shownView === 'budget' && (
+        <main className="flex-1 space-y-3 px-3 pt-3 pc:w-full pc:max-w-3xl">
+          <SeparateBudget
+            key={envKey}
+            name={currentList.name}
+            owner={currentList.own ? null : (currentList.budget_of ?? null)}
+            monthLabel={formatMonthLabel(monthKey)}
+            budget={monthlyBudget}
+            spent={totalAmount}
+            pacing={pacing}
+            loading={
+              loadedFor !== `${envKey}:${monthKey}` || budgetLoadedFor !== `${envKey}:${monthKey}`
+            }
+            canEdit={currentList.my_role === 'manager'}
+            ui={ui}
+            onSave={saveMonthlyBudget}
+          />
+          {seesBills && renderBills(null)}
+        </main>
+      )}
       {onHome && shownView === 'list' && (
         <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">
-          <HomeList monthKey={monthKey} refreshCount={homeRefresh} apiFetch={apiFetch} />
+          <HomeList
+            key={envKey}
+            budgetId={inSeparate ? envKey : undefined}
+            monthKey={monthKey}
+            refreshCount={homeRefresh}
+            apiFetch={apiFetch}
+          />
         </main>
       )}
       {tab === 'short' && !shownTrip && (
@@ -2905,14 +2922,14 @@ entryGroups.map((group) => (
       {onHome && shownView === 'bills' && (
         <main className="flex-1 px-3 pt-3 pc:w-full pc:max-w-3xl">{renderBills(null)}</main>
       )}
-      {onHome && shownView === 'budget' && (
+      {onHome && shownView === 'budget' && !inSeparate && (
         <HomeDashboard
           monthKey={monthKey}
           monthLabel={formatMonthLabel(monthKey)}
           lists={lists}
           homeName={me?.home_name}
           refreshCount={homeRefresh}
-          canEdit={canAdd}
+          canEdit={me?.can_record !== false}
           formatMonth={formatMonthLabel}
           onOpenMonth={setMonthKey}
           onChanged={() => fetchBudget(true)}
@@ -2923,11 +2940,11 @@ entryGroups.map((group) => (
           }}
           renderBills={seesBills ? renderBills : undefined}
           onChoosePeople={
-            me?.role === 'admin'
+            me && canSeeHome(me.role) && me.can_record
               ? () => {
                   // The home budget's settings are with their own spending.
                   handleSwitchEnv(me.id);
-                  setSettingsStart('Share With');
+                  setSettingsStart(null);
                   setSettingsFor(me.id);
                 }
               : undefined

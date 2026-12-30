@@ -1,5 +1,15 @@
 import { createHash, randomBytes, randomInt, scryptSync } from 'crypto';
-import type { BillsAccess, EnvKey, AppTheme, PersonColor, Role } from '@/lib/people-types';
+import { inHome } from '@/lib/home-rules';
+import {
+  roleIn,
+  type AppTheme,
+  type BillsAccess,
+  type BudgetRole,
+  type BudgetRoles,
+  type EnvKey,
+  type PersonColor,
+  type Role,
+} from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 // One homekart_settings row per person. With no rows, personal sign-ins are off
@@ -7,11 +17,17 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 export const PERSON_PREFIX = 'person:';
 
 /** An extra list with its own entries, To Buy and monthly amount. */
-export interface SeparateBudget {
+export interface SeparateBudget extends BudgetRoles {
   id: EnvKey;
   name: string;
   color: PersonColor;
   sharedWith: EnvKey[];
+  /** Bill Pay was turned off. The bills are kept. */
+  billsOff?: boolean;
+  /** What members and those who only look may do with its bills, when that was changed. */
+  bills?: Record<EnvKey, BillsAccess>;
+  /** The list of who recorded what was turned off. */
+  everyonesOff?: boolean;
   /** Put away by its owner. Its entries are kept. */
   removed?: boolean;
   /** Names it had before, so older backups can still be restored. */
@@ -26,8 +42,11 @@ export interface Person {
   theme?: AppTheme;
   /** The colours they chose for each budget, which nobody else sees. */
   themes?: Record<string, AppTheme>;
+  /** In the home budget. An admin also looks after the app. */
   role: Role;
-  /** Off means they can look but not change anything. */
+  /** What an admin was before, to go back to. */
+  roleBefore?: Role;
+  /** Off means they can look at the home budget but not change anything in it. */
   canRecord: boolean;
   /** Off means they can't sign in. Their entries are kept. */
   active: boolean;
@@ -118,6 +137,21 @@ export function canOpen(person: Person, envKey: EnvKey, people: Person[]): boole
     );
   }
   return people.find((other) => other.id === envKey)?.sharedWith.includes(person.id) ?? false;
+}
+
+export const isAdmin = (person: { role: Role }) => person.role === 'admin';
+
+/** What someone may do in a list, or null when they can't open it. */
+export function budgetRole(person: Person, envKey: EnvKey, people: Person[]): BudgetRole | null {
+  if (!canOpen(person, envKey, people)) return null;
+  const budget = findBudget(envKey, people);
+  if (budget) {
+    return roleIn({ ...budget, owner: budget.owner.id }, { id: person.id, admin: isAdmin(person) });
+  }
+  // Their own spending is part of the home budget when they are in it.
+  if (person.id === envKey && !inHome(person)) return 'manager';
+  if (!person.canRecord) return 'viewer';
+  return person.id === envKey && person.role !== 'member' ? 'manager' : 'member';
 }
 
 /** Whose a list is: its owner, or everyone in a separate budget. */

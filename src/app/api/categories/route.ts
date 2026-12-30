@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
 import { isPreset, usedBy, withCategory } from '@/lib/categories';
 import { categoriesNow, countUses, saveBudgetCategories } from '@/lib/category-store';
+import { budgetRole } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
 export const dynamic = 'force-dynamic';
@@ -16,9 +17,10 @@ export async function POST(req: NextRequest) {
   if (denied) return denied;
   try {
     const me = await getPerson(req);
-    const isOwn = me?.id === envKey || me?.budgets?.some(({ id }) => id === envKey) === true;
-    if ((await getPeople(req)).length > 0 && !isOwn && me?.role !== 'admin') {
-      return fail('Only who made this budget can change its categories.', 403);
+    const people = await getPeople(req);
+    const isOwn = me?.id === envKey || (me && budgetRole(me, envKey, people) === 'manager');
+    if (people.length > 0 && !isOwn && me?.role !== 'admin') {
+      return fail('Only a manager of this budget can change its categories.', 403);
     }
     const list = await categoriesNow(envKey);
     let next: typeof list | string;
