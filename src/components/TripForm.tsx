@@ -12,6 +12,7 @@ export interface Look {
   btnIcon: string;
   focusBorder: string;
   activeText: string;
+  chip: string;
 }
 
 export const cardClass = 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm';

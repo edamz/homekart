@@ -1,3 +1,4 @@
+import { cleanStaples } from '@/lib/staples';
 import { round } from '@/lib/money';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { resetBudgetAlert } from '@/lib/budget';
@@ -14,14 +15,6 @@ import {
 } from '@/lib/access';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
-function cleanStaples(raw: unknown): string[] | null {
-  if (!Array.isArray(raw)) return null;
-  return raw
-    .filter((item): item is string => typeof item === 'string')
-    .map((item) => item.trim().slice(0, 40))
-    .filter(Boolean)
-    .slice(0, 30);
-}
 
 function parseStaples(value: string | undefined): string[] | null {
   if (value === undefined) return null;

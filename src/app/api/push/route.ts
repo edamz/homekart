@@ -10,9 +10,13 @@ import {
   saveSubscription,
   sendPush,
 } from '@/lib/push';
+import { isId, readTrip } from '@/lib/trips';
 
 // Each device signs up under a profile, which needs access to that profile.
 export const dynamic = 'force-dynamic';
+
+/** A list, Home or a short-term budget. */
+const readKey = (raw: unknown) => (isId(raw) ? raw : parseEnvKey(raw));
 
 export async function GET(req: NextRequest) {
   const denied = await requireApp(req);
@@ -27,10 +31,11 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
-  const envKey = parseEnvKey(body?.env_key);
+  const envKey = readKey(body?.env_key);
   const forHome = envKey === HOME_PUSH;
+  const forTrip = isId(envKey);
   const denied =
-    (await requireApp(req, true)) ?? (forHome ? null : await requireList(req, envKey));
+    (await requireApp(req, true)) ?? (forHome || forTrip ? null : await requireList(req, envKey));
   if (denied) return denied;
 
   const subscription = parseSubscription(body?.subscription);
@@ -40,7 +45,16 @@ export async function POST(req: NextRequest) {
 
   try {
     if (forHome && !(await canHearHome(await getPerson(req)))) {
-      return NextResponse.json({ error: 'Everyone’s spending is not open to you.' }, { status: 403 });
+      return NextResponse.json(
+        { error: 'Everyone’s spending is not open to you.' },
+        { status: 403 }
+      );
+    }
+    if (forTrip) {
+      const me = await getPerson(req);
+      if (!me || !(await readTrip(envKey))?.members.includes(me.id)) {
+        return NextResponse.json({ error: 'That budget was not found.' }, { status: 404 });
+      }
     }
     if (body.confirm === true) {
       // Goes through the real push service, so "on" means it actually works.
@@ -50,9 +64,11 @@ export async function POST(req: NextRequest) {
           title: 'HomeKart notifications are on',
           body: forHome
             ? "You'll hear when someone else adds to the home budget."
-            : envKey === 'spouse' && (await getPeople(req)).length === 0
-              ? "You'll hear when Adam adds to a shared To Buy list."
-              : "You'll hear about what your Shortcuts add, shared To Buy lists, your budget and each month's total.",
+            : forTrip
+              ? "You'll hear when someone else adds to this budget."
+              : envKey === 'spouse' && (await getPeople(req)).length === 0
+                ? "You'll hear when Adam adds to a shared To Buy list."
+                : "You'll hear about what your Shortcuts add, shared To Buy lists, your budget and each month's total.",
         },
         req.nextUrl.origin
       );
@@ -73,7 +89,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Missing endpoint.' }, { status: 400 });
   }
   try {
-    await removeSubscription(parseEnvKey(body.env_key), body.endpoint);
+    await removeSubscription(readKey(body.env_key), body.endpoint);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: 'Could not turn off notifications.' }, { status: 500 });

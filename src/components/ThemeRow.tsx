@@ -15,6 +15,8 @@ const OPTIONS = APP_THEMES.map((key) => ({
 interface ThemeRowProps {
   /** The budget it is for, or null for the app. */
   budget: { id: string; name: string } | null;
+  /** Says that the app has it too, where that isn't clear. */
+  isHome?: boolean;
   /** What was chosen, or null while it has its original colour. */
   value: AppTheme | null;
   look: Look;
@@ -38,7 +40,7 @@ export default function ThemeRow(props: ThemeRowProps) {
   );
 }
 
-function Choices({ budget, value, twin, onChange, apiFetch }: ThemeRowProps) {
+function Choices({ budget, isHome = false, value, twin, onChange, apiFetch }: ThemeRowProps) {
   const { busy, error, run } = useRowSave();
   const id = budget?.id ?? null;
   const choose = (theme: AppTheme | null) => {
@@ -66,6 +68,7 @@ function Choices({ budget, value, twin, onChange, apiFetch }: ThemeRowProps) {
       />
       <p className={noteClass}>
         {budget ? 'Only you see it.' : 'Only you see it, on all your devices.'}
+        {isHome && ' The rest of the app has it too.'}
         {value && (
           <>
             {' '}

@@ -18,7 +18,7 @@ const REMIND_UNTIL_DAY = 9;
 /** The days before a month ends when its next budget should be checked. */
 const NEW_MONTH_DAYS = 5;
 
-const monthName = (month: string) =>
+export const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 
 /** On their phones, and in their inboxes. */

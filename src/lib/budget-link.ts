@@ -1,10 +1,12 @@
 import { figure } from '@/lib/money';
 import { alertIfNearBudget } from '@/lib/budget';
+import { ownTitle } from '@/lib/budget-name';
 import { categoryOf, namedCategory, splitCategory, type Category } from '@/lib/categories';
 import { readBudgetCategories, saveTypes } from '@/lib/category-store';
+import { readHomeInfo } from '@/lib/home-list';
 import { capitalizeItems } from '@/lib/item-name';
 import { canOpen, findBudget, hashKey, readPeople, type Person } from '@/lib/people';
-import { notifyHomeEntries } from '@/lib/push';
+import { notifyHomeEntries, notifyTripAdded } from '@/lib/push';
 import {
   getMaldivesDateKey,
   getMaldivesMonthKey,
@@ -21,13 +23,16 @@ const MAX_ITEMS = 200;
 
 export const isBudgetKey = (key: string | null): key is string => LINK_KEY.test(key ?? '');
 
-/** A separate or short-term budget this person may add to, or null. */
+/** A budget this person may add to: their own spending, a separate or a short-term one. */
 export async function findOwnBudget(
   person: Person,
   people: Person[],
   id: unknown
 ): Promise<{ name: string; trip: Trip | null } | null> {
   if (typeof id !== 'string') return null;
+  if (id === person.id) {
+    return { name: ownTitle(person.role, (await readHomeInfo()).name), trip: null };
+  }
   const budget = findBudget(id, people);
   if (budget) return canOpen(person, id, people) ? { name: budget.name, trip: null } : null;
   const trip = isId(id) ? await readTrip(id) : null;
@@ -116,6 +121,7 @@ export async function addByLink(
       by: person.id,
       added,
     });
+    later(() => notifyTripAdded(trip, person.id, { items, amount, date }, origin));
     return { text: `${said} (${categoryOf(categories, type).name})`, status: 200 };
   }
 

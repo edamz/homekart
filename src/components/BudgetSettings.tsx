@@ -22,8 +22,8 @@ import {
   type PushSetting,
   type Save,
 } from '@/components/SettingsParts';
+import SharePeople, { SharedNames } from '@/components/SharePeople';
 import { putters } from '@/components/MoneyIn';
-import SharePills from '@/components/SharePills';
 import ThemeRow from '@/components/ThemeRow';
 import { CurrencyFields, fieldClass, splitFor, SPLITS, SplitPicker } from '@/components/TripForm';
 import { titleOf } from '@/lib/budget-name';
@@ -48,36 +48,54 @@ interface Shared {
   onClose: () => void;
 }
 
+const idsOf = (people: Array<{ id: string }>) => people.map(({ id }) => id);
+
 const namesOf = (people: Array<{ id: string; name: string }>, ids: string[]) =>
   people
     .filter(({ id }) => ids.includes(id))
     .map(({ name }) => name)
     .join(', ') || 'Nobody';
 
-/** Each tap is saved at once, and the row stays open for the next. */
-function Share({
-  note,
-  people,
-  sharedWith,
-  onShare,
-}: {
-  note: string;
-  people: Array<{ id: string; name: string }>;
-  sharedWith: string[];
-  onShare: (id: string, on: boolean) => Promise<string | null>;
-}) {
-  const { busy, error, run } = useRowSave();
+const sharedNote = (more: string) =>
+  `Tap a name to share this budget with them or remove them. ${more}`;
+
+/** Pinned Items, the same in every budget. */
+function PinnedRow({ items, onSave }: { items: string[]; onSave: Save<string[]> }) {
   return (
-    <>
-      <p className={noteClass}>{note}</p>
-      <SharePills
-        people={people}
-        sharedWith={sharedWith}
-        disabled={busy}
-        onShare={(id, on) => run(() => onShare(id, on), true)}
+    <SettingsGroup title="Adding">
+      <FieldRow
+        label="Pinned Items"
+        shown={items.length > 0 ? items.join(', ') : 'None'}
+        value={items.join(', ')}
+        placeholder="e.g. Eggs, Milk, Chicken, Bread"
+        note="Shown first when you add. Put a comma between them."
+        onSave={(text) =>
+          onSave(
+            text
+              .split(',')
+              .map((item) => item.trim())
+              .filter(Boolean)
+          )
+        }
       />
-      <SettingError text={error} />
-    </>
+    </SettingsGroup>
+  );
+}
+
+/** Notifications, the same in every budget. */
+function PushRow({ push, about }: { push: PushSetting | null; about: string }) {
+  if (!push?.supported) return null;
+  return (
+    <SettingsGroup title="Notifications">
+      <SwitchRow
+        label="Notifications"
+        about={about}
+        on={push.enabled}
+        disabled={push.busy}
+        error={push.error}
+        onToggle={push.toggle}
+      />
+    </SettingsGroup>
   );
 }
 
@@ -119,16 +137,17 @@ export function ListSettings({
   onSaveCategory,
   onRemoveCategory,
   onSelectTheme,
-  onOpenAppSetting,
   onOpenHomeBudget,
-  onOpenPeople,
   onOpenBin,
   onChanged,
   onRestored,
+  startOpen,
   apiFetch,
   onClose,
 }: Shared & {
   list: OpenList;
+  /** The row that is open to begin with. */
+  startOpen?: string | null;
   /** Null when whoever runs the home budget sets it. */
   budget: number | null;
   staples: string[];
@@ -144,10 +163,7 @@ export function ListSettings({
   onSaveStaples: Save<string[]>;
   onSaveCategory: SaveCategory;
   onRemoveCategory: Save<string>;
-  /** Opens App Settings at one row, for what is the same in every budget. */
-  onOpenAppSetting: (row: string) => void;
   onOpenHomeBudget: () => void;
-  onOpenPeople: () => void;
   onOpenBin: () => void;
   /** Loads the lists again. */
   onChanged: () => Promise<void>;
@@ -163,6 +179,8 @@ export function ListSettings({
   /** Everyone else in the home budget, when this is that. */
   const isHome = list.id === me.id && me.role !== 'separate';
   const inHome = account?.others.filter((person) => person.in_home) ?? [];
+  const members = account?.inBudget[list.id] ?? [];
+  const others = account?.others.filter(({ id }) => members.includes(id)) ?? [];
   const homeBudget = useHomeBudget(
     isHome && budget === null && canSeeHome(me.role),
     monthKey,
@@ -170,7 +188,7 @@ export function ListSettings({
   );
   const hasPeople =
     isSeparate ||
-    (isHome && inHome.length > 0) ||
+    (isHome && (inHome.length > 0 || me.role === 'admin')) ||
     sharedWith.length > 0 ||
     (!canSeeHome(me.role) && me.role !== 'separate');
   const change = async (body: Record<string, unknown>) => {
@@ -180,7 +198,7 @@ export function ListSettings({
   };
 
   return (
-    <SettingsWindow title={`${titleOf(list)} Settings`} onClose={onClose}>
+    <SettingsWindow title={`${titleOf(list)} Settings`} startOpen={startOpen} onClose={onClose}>
       {failed && <SettingError text="Could not load everything. Check your connection." />}
       {((isSeparate && isMine) || namesHome || budget !== null) && canSave && (
         <SettingsGroup title="Budget">
@@ -231,50 +249,56 @@ export function ListSettings({
       )}
 
       <SettingsGroup title="Look">
-        {isSeparate ? (
-          <ThemeRow
-            budget={list}
-            value={me.themes[list.id] ?? null}
-            look={look}
-            twin={twin}
-            onChange={onSelectTheme}
-            apiFetch={apiFetch}
-          />
-        ) : (
-          <ActionRow
-            label="Theme"
-            value="Same as App"
-            dot={THEMES[mainLook(me)].bar}
-            onClick={() => onOpenAppSetting('Theme')}
-          />
-        )}
+        {/* Only budgets have a look of their own. Spending has the one of the app. */}
+        <ThemeRow
+          budget={isSeparate ? list : null}
+          isHome={!isSeparate}
+          value={isSeparate ? (me.themes[list.id] ?? null) : me.theme}
+          look={isSeparate ? look : mainLook(me)}
+          twin={twin}
+          onChange={onSelectTheme}
+          apiFetch={apiFetch}
+        />
       </SettingsGroup>
 
       {isMine && account && account.others.length > 0 && hasPeople && (
         <SettingsGroup title="People">
-          {isHome && inHome.length > 0 && (
-            <SettingRow label="Share With" value={inHome.map(({ name }) => name).join(', ')}>
-              <p className={noteClass}>
-                {me.role === 'admin'
-                  ? 'Everyone in the home budget. Add someone, or keep them out of it, in People.'
-                  : 'Everyone in the home budget. An admin can add people.'}
-                {me.home_list && ' They can see your new spending, but not your separate budgets.'}
-              </p>
-              <ul className="flex flex-wrap gap-1.5">
-                {inHome.map((person) => (
-                  <li
-                    key={person.id}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${NAME_PILLS[person.color]}`}
-                  >
-                    {person.name}
-                  </li>
-                ))}
-              </ul>
-              {me.role === 'admin' && (
-                <button type="button" onClick={onOpenPeople} className={actionClass}>
-                  Open People
-                </button>
-              )}
+          {isHome && me.role === 'admin' && (
+            <SettingRow label="Share With" value={namesOf(inHome, idsOf(inHome))}>
+              <SharePeople
+                people={account.others}
+                sharedWith={idsOf(inHome)}
+                budgetName={titleOf(list)}
+                note={sharedNote(
+                  me.home_list
+                    ? 'They can see your new spending, but not your other budgets.'
+                    : 'They can’t see your other budgets.'
+                )}
+                leaveNote={({ role }) =>
+                  `They keep their sign-in and all their own spending. ${titleOf(list)} stops counting what they spent, in past months too.${
+                    role === 'manager' || role === 'admin'
+                      ? ` They will no longer be ${role === 'admin' ? 'Admin' : 'Manager'}, and come back as a Member if you add them.`
+                      : ''
+                  }`
+                }
+                onShare={async (id, on) => {
+                  const role = on ? 'member' : 'separate';
+                  const result = await postPeople(apiFetch, { action: 'update', id, role });
+                  if (result.error) return result.error;
+                  await Promise.all([reload(), onChanged()]);
+                  return null;
+                }}
+              />
+            </SettingRow>
+          )}
+          {isHome && me.role !== 'admin' && inHome.length > 0 && (
+            <SettingRow label="Share With" value={namesOf(inHome, idsOf(inHome))}>
+              <SharedNames
+                people={inHome}
+                note={`Everyone in this budget. An admin can add or remove people.${
+                  me.home_list ? ' They can see your new spending, but not your other budgets.' : ''
+                }`}
+              />
             </SettingRow>
           )}
           {/* Only budgets are shared now. Entries shared before can still be stopped. */}
@@ -283,14 +307,18 @@ export function ListSettings({
               label={isSeparate ? 'Share With' : 'Share All My Spending With'}
               value={namesOf(account.others, sharedWith)}
             >
-              <Share
-                note={
-                  isSeparate
-                    ? 'They can see and change everything in this budget only, not your other spending.'
-                    : 'They can see and change all your spending, To Buy and past months. Tap a name to stop sharing.'
-                }
+              <SharePeople
                 people={account.others}
                 sharedWith={sharedWith}
+                budgetName={isSeparate ? list.name : 'My Spending'}
+                note={
+                  isSeparate
+                    ? sharedNote(
+                        'They can see and change everything in it, but not your other budgets.'
+                      )
+                    : 'They can see and change all your spending, To Buy and past months. Tap a name to remove them.'
+                }
+                leaveNote={() => 'They can no longer open it. What they added stays.'}
                 onShare={async (id, on) => {
                   const result = await postPeople(apiFetch, {
                     action: 'share',
@@ -313,25 +341,18 @@ export function ListSettings({
         </SettingsGroup>
       )}
 
-      {canSave && (
-        <SettingsGroup title="Adding">
-          <FieldRow
-            label="Pinned Items"
-            shown={staples.length > 0 ? staples.join(', ') : 'None'}
-            value={staples.join(', ')}
-            placeholder="e.g. Eggs, Milk, Chicken, Bread"
-            note="Shown first when you add. Put a comma between them."
-            onSave={(text) =>
-              onSaveStaples(
-                text
-                  .split(',')
-                  .map((item) => item.trim())
-                  .filter(Boolean)
-              )
-            }
-          />
+      {isSeparate && !isMine && others.length > 0 && (
+        <SettingsGroup title="People">
+          <SettingRow label="Share With" value={namesOf(others, idsOf(others))}>
+            <SharedNames
+              people={others}
+              note={`Everyone else in this budget. ${list.budget_of} can add or remove people.`}
+            />
+          </SettingRow>
         </SettingsGroup>
       )}
+
+      {canSave && <PinnedRow items={staples} onSave={onSaveStaples} />}
 
       {me.can_record && (isMine || me.role === 'admin') && (
         <CategorySettings
@@ -342,51 +363,25 @@ export function ListSettings({
         />
       )}
 
-      {list.id === me.id && me.can_record && account && (
-        <SettingsGroup title="iPhone">
-          <ActionRow
-            label="iPhone Shortcut"
-            value={account.hasKey ? 'On' : 'Off'}
-            onClick={() => onOpenAppSetting('iPhone Shortcuts Key')}
-          />
-        </SettingsGroup>
-      )}
-
-      {isSeparate && me.can_record && (
+      {(isSeparate || list.id === me.id) && me.can_record && (
         <BudgetShortcut
           id={list.id}
-          name={list.name}
+          name={titleOf(list)}
+          hasOldKey={list.id === me.id && account?.hasKey}
           isOn={account?.budgetKeys.includes(list.id)}
           apiFetch={apiFetch}
           onChanged={reload}
         />
       )}
 
-      {push?.supported && (
-        <SettingsGroup title="Notifications">
-          <SwitchRow
-            label="Notifications"
-            about={`When something happens in ${titleOf(list)}`}
-            on={push.enabled}
-            disabled={push.busy}
-            error={push.error}
-            onToggle={push.toggle}
-          />
-        </SettingsGroup>
-      )}
-
-      {homePush?.supported && (
-        <SettingsGroup title="Notifications">
-          <SwitchRow
-            label="Notifications"
-            about="When someone else spends, or buys what you added to To Buy"
-            on={homePush.enabled}
-            disabled={homePush.busy}
-            error={homePush.error}
-            onToggle={homePush.toggle}
-          />
-        </SettingsGroup>
-      )}
+      <PushRow
+        push={isHome ? homePush : push}
+        about={
+          isHome
+            ? 'When someone else spends, or buys what you added to To Buy'
+            : `When something happens in ${titleOf(list)}`
+        }
+      />
 
       <SettingsGroup title="Records">
         <ActionRow label="Recycle Bin" value={String(binCount)} onClick={onOpenBin} />
@@ -428,18 +423,22 @@ export function TripSettings({
   today,
   look,
   twin,
+  push,
   onSend,
   onSelectTheme,
   apiFetch,
   onRemoved,
+  onRestored,
   onOpenBin,
   onClose,
 }: Shared & {
   trip: TripWithItems;
   people: TripPerson[];
   today: string;
+  push: PushSetting;
   onSend: SendTrip;
   onRemoved: () => void;
+  onRestored: () => void;
   onOpenBin: () => void;
 }) {
   const { account, failed, reload } = useAccount(me.id, apiFetch);
@@ -454,6 +453,8 @@ export function TripSettings({
   const others = people.filter(
     (person) => person.id !== trip.owner && (person.allowed || trip.members.includes(person.id))
   );
+  const ownerName = people.find((person) => person.id === trip.owner)?.name ?? 'Whoever made it';
+  const inIt = people.filter(({ id }) => id !== me.id && trip.members.includes(id));
   const theme = (
     <SettingsGroup title="Look">
       <ThemeRow
@@ -466,10 +467,32 @@ export function TripSettings({
       />
     </SettingsGroup>
   );
-  const records = me.can_record && (
+  const records = (
     <SettingsGroup title="Records">
-      <ActionRow label="Recycle Bin" value={String(trip.bin.length)} onClick={onOpenBin} />
+      {me.can_record && (
+        <ActionRow label="Recycle Bin" value={String(trip.bin.length)} onClick={onOpenBin} />
+      )}
+      <SettingRow label="Backup and Restore">
+        <BackupSection
+          inRow
+          about="Short-term budgets are in your own backup, with everything you spend, in one file that opens in Google Sheets or Excel."
+          envKey={me.id}
+          name="you"
+          withHome={false}
+          apiFetch={apiFetch}
+          onRestored={onRestored}
+        />
+      </SettingRow>
     </SettingsGroup>
+  );
+  const adding = me.can_record && !trip.end && (
+    <PinnedRow
+      items={trip.pinned}
+      onSave={(pinned) => onSend({ action: 'save_pinned', id: trip.id, pinned })}
+    />
+  );
+  const notifications = !trip.end && (
+    <PushRow push={push} about={`When something happens in ${trip.name}`} />
   );
   const shortcut = me.can_record && !trip.end && (
     <BudgetShortcut
@@ -519,10 +542,12 @@ export function TripSettings({
           <SettingsGroup title="People">
             {others.length > 0 && (
               <SettingRow label="Share With" value={namesOf(others, trip.members)}>
-                <Share
-                  note="They can see and add to this budget only, not your other spending. They find it by tapping the budget name at the top."
+                <SharePeople
                   people={others}
                   sharedWith={trip.members}
+                  budgetName={trip.name}
+                  note={sharedNote('They can see and add to it, but not your other budgets.')}
+                  leaveNote={() => 'They can no longer open it. What they added stays.'}
                   onShare={(id, on) => {
                     const members = on
                       ? [...trip.members, id]
@@ -552,6 +577,7 @@ export function TripSettings({
               <Currency trip={trip} onSave={change} />
             </SettingRow>
           </SettingsGroup>
+          {adding}
           <CategorySettings
             categories={trip.categories}
             optional={false}
@@ -561,6 +587,7 @@ export function TripSettings({
             }
           />
           {shortcut}
+          {notifications}
           {records}
           <SettingsGroup title="Finish">
             {trip.end ? (
@@ -591,11 +618,22 @@ export function TripSettings({
       ) : (
         <>
           {theme}
+          {inIt.length > 0 && (
+            <SettingsGroup title="People">
+              <SettingRow label="Share With" value={namesOf(inIt, idsOf(inIt))}>
+                <SharedNames
+                  people={inIt}
+                  note={`Everyone else in this budget. ${ownerName} can add or remove people.`}
+                />
+              </SettingRow>
+            </SettingsGroup>
+          )}
+          {adding}
           {shortcut}
+          {notifications}
           {records}
           <p className={`px-1 ${noteClass}`}>
-            {people.find((person) => person.id === trip.owner)?.name ?? 'Whoever'} started this
-            budget and can change the rest.
+            {ownerName} started this budget and can change the rest.
           </p>
         </>
       )}

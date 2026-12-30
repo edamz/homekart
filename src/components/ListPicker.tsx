@@ -47,6 +47,7 @@ const FORM_LOOK = {
   btnIcon: '',
   focusBorder: 'focus:border-emerald-600',
   activeText: '',
+  chip: '',
 };
 const BUDGET_TYPES = [
   ['monthly', 'Monthly'],

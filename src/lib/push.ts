@@ -17,7 +17,8 @@ import { readHomeInfo, readHomeListSince } from '@/lib/home-list';
 import { saveToInbox, type Note } from '@/lib/inbox-store';
 import { canOpen, findBudget, listName, peopleOf, readPeople, type Person } from '@/lib/people';
 import { HOME_PUSH, HOME_TO_BUY, partnerOf, type EnvKey } from '@/lib/people-types';
-import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
+import { getMaldivesDateKey, getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
+import type { Trip } from '@/lib/trip-types';
 
 const VAPID_KEY = 'push:vapid';
 const SEND_TIMEOUT_MS = 5000;
@@ -332,6 +333,80 @@ async function notifyHome(
   ]);
 }
 
+/**
+ * Tells the others in one budget what someone added to it: in their inboxes, and
+ * on the devices where they turned on its notifications.
+ */
+async function tellBudget({
+  id,
+  name,
+  about,
+  url,
+  by,
+  members,
+  people,
+  body,
+  count,
+  total,
+  origin,
+}: {
+  id: string;
+  name: string;
+  about: Note['about'];
+  url: string;
+  by: EnvKey;
+  members: EnvKey[];
+  people: Person[];
+  body: string;
+  count: number;
+  total: number;
+  origin: string;
+}): Promise<void> {
+  const who = listName(by, people);
+  const others = members.filter((other) => other !== by);
+  const message = { title: `${who} added to ${name}`, body, url };
+  await Promise.all([
+    saveToInbox(others, {
+      ...message,
+      kind: 'added',
+      about,
+      added: { who, where: name, count, total },
+    }),
+    sendToRows(await readRows(id), message, origin, (stored) => {
+      const person = personOn(stored, people);
+      return person !== null && others.includes(person.id);
+    }),
+  ]);
+}
+
+/** Tells the others in a short-term budget what someone spent. Never throws. */
+export async function notifyTripAdded(
+  trip: Trip,
+  by: EnvKey,
+  { items, amount, date }: { items: string; amount: number; date: string },
+  origin: string
+): Promise<void> {
+  // Filling in earlier days isn't news.
+  if (date < getMaldivesDateKey(new Date(Date.now() - 24 * 60 * 60 * 1000))) return;
+  try {
+    await tellBudget({
+      id: trip.id,
+      name: trip.name,
+      about: { trip: trip.id },
+      url: `/?trip=${trip.id}`,
+      by,
+      members: trip.members,
+      people: await readPeople(),
+      body: `${items} — ${figure(amount)}`,
+      count: 1,
+      total: amount,
+      origin,
+    });
+  } catch (err) {
+    console.error('Could not tell the others in a short-term budget', err);
+  }
+}
+
 /** Tells the others in the home budget what someone recorded. Never throws. */
 export async function notifyHomeEntries({
   by,
@@ -363,19 +438,19 @@ export async function notifyHomeEntries({
     const everyone = await readPeople();
     const budget = findBudget(envKey, everyone);
     if (budget) {
-      // Only for the others in it, and only in their inboxes.
-      const who = listName(by, everyone);
-      await saveToInbox(
-        peopleOf(envKey, everyone).filter((id) => id !== by),
-        {
-          kind: 'added',
-          title: `${who} added to ${budget.name}`,
-          body,
-          url: `/?list=${envKey}`,
-          about: { list: envKey },
-          added: { who, where: budget.name, count: entries.length, total },
-        }
-      );
+      await tellBudget({
+        id: envKey,
+        name: budget.name,
+        about: { list: envKey },
+        url: `/?list=${envKey}`,
+        by,
+        members: peopleOf(envKey, everyone),
+        people: everyone,
+        body,
+        count: entries.length,
+        total,
+        origin,
+      });
       return;
     }
     await notifyHome(

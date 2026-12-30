@@ -6,6 +6,8 @@ import { Download, Upload } from 'lucide-react';
 interface BackupSectionProps {
   /** Inside a settings row, which already has a title. */
   inRow?: boolean;
+  /** What the file has, when that is more than one budget. */
+  about?: string;
   envKey: string;
   name: string;
   /** The admin's own backup also holds the home budget. */
@@ -21,6 +23,7 @@ const homeCount = (count: number) => `${count} home budget ${count === 1 ? 'reco
 
 export default function BackupSection({
   inRow = false,
+  about,
   envKey,
   name,
   withHome,
@@ -133,8 +136,10 @@ export default function BackupSection({
     <div className={inRow ? '' : 'pt-2 border-t border-ui-100'}>
       {!inRow && <span className="block text-xs font-bold text-ui-700">Backup ({name})</span>}
       <p className="text-[11px] text-ui-500 mb-2">
-        Every month in one file that opens in Google Sheets or Excel
-        {withHome ? ', with the home collection, budgets and bills' : ''}.
+        {about ??
+          `Every month in one file that opens in Google Sheets or Excel${
+            withHome ? ', with the home collection, budgets and bills' : ''
+          }.`}
       </p>
       <button
         type="button"
