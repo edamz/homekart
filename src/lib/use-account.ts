@@ -17,6 +17,8 @@ export interface Account {
   sharedWith: Record<string, string[]>;
   /** Everyone in each separate budget they can open, and what they may do there. */
   budgetRoles: Record<string, Record<string, BudgetRole>>;
+  /** For those who manage a separate budget, what each person may do with its bills. */
+  budgetBills: Record<string, Record<string, BillsAccess>>;
   removedBudgets: Array<{ id: string; name: string }>;
   hasKey: boolean;
   /** Budgets they have an iPhone Shortcut link for. */
@@ -37,6 +39,7 @@ export function useAccount(apiFetch: (url: string, init?: RequestInit) => Promis
         people: json.people.filter((person: { active?: boolean }) => person.active !== false),
         sharedWith: json.shared_with ?? {},
         budgetRoles: json.budget_roles ?? {},
+        budgetBills: json.budget_bills ?? {},
         removedBudgets: json.removed_budgets ?? [],
         hasKey: json.has_shortcut_key === true,
         budgetKeys: json.budget_keys ?? [],

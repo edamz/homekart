@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
 import { CATEGORY_BACKUP_LIST, restoreCategories } from '@/lib/category-store';
-import { HOME_BACKUP_LIST, restoreHome } from '@/lib/home-backup';
+import { backupScope, HOME_BACKUP_LIST, restoreHome } from '@/lib/home-backup';
 import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -92,10 +92,6 @@ export async function POST(req: NextRequest) {
 
   try {
     const person = await getPerson(req);
-    const homeRows =
-      person?.role === 'admin' && person.id === envKey
-        ? lines.filter((cells) => cells[0] === HOME_BACKUP_LIST)
-        : [];
     const supabase = getSupabaseAdmin();
     let missing = 0;
     const addedIds = new Set<string>();
@@ -125,7 +121,12 @@ export async function POST(req: NextRequest) {
       const categoryRows = lines.filter((cells) => cells[0] === CATEGORY_BACKUP_LIST);
       await restoreCategories(categoryRows, names, envKey, addedIds);
     }
-    const home = await restoreHome(homeRows, people, body.confirm === true);
+    const home = await restoreHome(
+      lines.filter((cells) => cells[0] === HOME_BACKUP_LIST),
+      people,
+      backupScope(envKey, person, people),
+      body.confirm === true
+    );
     const trips = await restoreTrips(
       person?.id === envKey ? lines.filter((cells) => cells[0] === TRIP_BACKUP_LIST) : [],
       people,
@@ -136,7 +137,7 @@ export async function POST(req: NextRequest) {
       in_file: mine.length,
       missing,
       unreadable: unreadable + home.unreadable + trips.unreadable,
-      home_in_file: homeRows.length,
+      home_in_file: home.in_file,
       home_missing: home.missing,
       trips_in_file: trips.in_file,
       trips_missing: trips.missing,

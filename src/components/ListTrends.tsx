@@ -25,7 +25,13 @@ export default function ListTrends({
   data: Data | null;
   failed: boolean;
   /** What was bought in the open month, to show where it went. */
-  spending?: Array<{ type?: string; amount: number }>;
+  spending?: Array<{
+    id: string;
+    items: string;
+    type?: string;
+    amount: number;
+    entry_date?: string | null;
+  }>;
   categories?: Category[];
   /** It is the viewer's own list. */
   own: boolean;
@@ -118,7 +124,11 @@ export default function ListTrends({
         )}
         {spending.some(({ type }) => type) && (
           <TrendCard title="Where It Went" note={name(month)}>
-            <WhereItWent items={spending} categories={categories} />
+            <WhereItWent
+              key={month}
+              items={spending.map((item) => ({ ...item, date: item.entry_date }))}
+              categories={categories}
+            />
           </TrendCard>
         )}
         {often.length > 0 && (

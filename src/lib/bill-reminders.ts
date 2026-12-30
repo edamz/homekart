@@ -1,21 +1,29 @@
 import { figure, figureOf } from '@/lib/money';
 import { monthBefore } from '@/lib/home-rules';
-import { billsAccess, readBills } from '@/lib/bills';
+import { billsAccess, budgetBillsAccess, readBills } from '@/lib/bills';
 import { claimValue } from '@/lib/budget';
 import { dueDate, isToPay } from '@/lib/bill-dates';
 import { homeBudgetStart } from '@/lib/month-store';
-import type { Person } from '@/lib/people';
-import type { Bill } from '@/lib/people-types';
+import { peopleOf, type Person } from '@/lib/people';
+import type { Bill, BillsAccess, EnvKey } from '@/lib/people-types';
 import { notifyPeople } from '@/lib/push';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 const SENT_KEY = 'home:bill_reminder';
 
+/** A separate budget whose bills these are. */
+type BillsOf = { id: EnvKey; name: string };
+
 interface DueBill {
   bill: Bill;
   month: string;
   due: string;
+  /** Left out for the home budget. */
+  budget?: BillsOf;
 }
+
+export const billsLink = (month: string, budget?: BillsOf) =>
+  `/?tab=home&view=bills&month=${month}${budget ? `&list=${budget.id}` : ''}`;
 
 function shiftDay(date: string, days: number): string {
   return new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
@@ -34,14 +42,14 @@ async function lastRun(): Promise<string | null> {
   return data ? data.value : null;
 }
 
-async function unpaidBills(months: string[]): Promise<DueBill[]> {
+async function unpaidBills(months: string[], budget?: BillsOf): Promise<DueBill[]> {
   const found = await Promise.all(
     months
-      .filter((month) => month >= homeBudgetStart())
+      .filter((month) => budget || month >= homeBudgetStart())
       .map(async (month) =>
-        (await readBills(month)).bills.filter(isToPay).flatMap((bill) => {
+        (await readBills(month, budget?.id)).bills.filter(isToPay).flatMap((bill) => {
           const due = dueDate(month, bill);
-          return due ? [{ bill, month, due }] : [];
+          return due ? [{ bill, month, due, ...(budget ? { budget } : {}) }] : [];
         })
       )
   );
@@ -49,11 +57,11 @@ async function unpaidBills(months: string[]): Promise<DueBill[]> {
 }
 
 /** Every bill from this month and the last that is overdue, or due by tomorrow. */
-export async function billsToPay(today: string): Promise<DueBill[]> {
+export async function billsToPay(today: string, budget?: BillsOf): Promise<DueBill[]> {
   const month = today.slice(0, 7);
   const tomorrow = shiftDay(today, 1);
   const months = [...new Set([monthBefore(month), month, tomorrow.slice(0, 7)])];
-  return (await unpaidBills(months)).filter(({ due }) => due <= tomorrow);
+  return (await unpaidBills(months, budget)).filter(({ due }) => due <= tomorrow);
 }
 
 function nameAndAmount({ bill }: DueBill): string {
@@ -77,23 +85,55 @@ export async function remindAboutBills(
   const since = last !== null && last > shiftDay(today, -7) ? last : yesterday;
 
   const month = today.slice(0, 7);
-  const bills = await unpaidBills([...new Set([monthBefore(month), month, tomorrow.slice(0, 7)])]);
-  const overdue = bills.filter(({ due }) => due < today && due >= since);
-  // Already told yesterday, unless that run was missed.
-  const dueToday = bills.filter(({ due }) => due === today && last !== yesterday);
-  const dueTomorrow = bills.filter(({ due }) => due === tomorrow);
+  const months = [...new Set([monthBefore(month), month, tomorrow.slice(0, 7)])];
+  const paysBills = (access: BillsAccess) => access === 'pay' || access === 'manage';
+  const budgets = people
+    .flatMap((person) => person.budgets ?? [])
+    .filter((budget) => !budget.removed && !budget.billsOff);
+  const found = await Promise.all([
+    unpaidBills(months).then((bills) => ({
+      bills,
+      name: null,
+      payers: people.filter((person) => person.active && paysBills(billsAccess(person))),
+    })),
+    ...budgets.map(async (budget) => ({
+      bills: await unpaidBills(months, budget),
+      name: budget.name,
+      payers: people.filter(
+        (person) =>
+          person.active &&
+          peopleOf(budget.id, people).includes(person.id) &&
+          paysBills(budgetBillsAccess(person, budget.id, people))
+      ),
+    })),
+  ]);
 
   // Two runs at the same moment can't both send.
   if (!(await claimValue(SENT_KEY, today, (sent) => sent === last))) return;
 
-  const payers = people
-    .filter((person) => person.active && ['pay', 'manage'].includes(billsAccess(person)))
-    .map((person) => person.id);
-  const groups: Array<[DueBill[], string]> = [
-    [overdue, 'overdue'],
-    [dueToday, 'due today'],
-    [dueTomorrow, 'due tomorrow'],
-  ];
+  for (const { bills, name, payers } of found) {
+    await remindOf(
+      [
+        [bills.filter(({ due }) => due < today && due >= since), 'overdue'],
+        // Already told yesterday, unless that run was missed.
+        [bills.filter(({ due }) => due === today && last !== yesterday), 'due today'],
+        [bills.filter(({ due }) => due === tomorrow), 'due tomorrow'],
+      ],
+      payers.map((person) => person.id),
+      name,
+      origin
+    );
+  }
+}
+
+/** Sends one notification for each group of bills of one budget. */
+async function remindOf(
+  groups: Array<[DueBill[], string]>,
+  payers: EnvKey[],
+  /** Null for the home budget. */
+  budget: string | null,
+  origin: string
+): Promise<void> {
   for (const [group, when] of groups) {
     if (group.length === 0) continue;
     const [first] = group;
@@ -111,8 +151,10 @@ export async function remindAboutBills(
           group.length === 1
             ? `${first.bill.name} is ${when}`
             : `${group.length} bills are ${when}`,
-        body: group.length === 1 ? single : group.map(nameAndAmount).join(', '),
-        url: `/?tab=home&view=bills&month=${first.month}`,
+        body: `${budget ? `${budget}: ` : ''}${
+          group.length === 1 ? single : group.map(nameAndAmount).join(', ')
+        }`,
+        url: billsLink(first.month, first.budget),
       },
       origin
     );

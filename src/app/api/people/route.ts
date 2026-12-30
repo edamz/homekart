@@ -2,6 +2,7 @@ import { round } from '@/lib/money';
 import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { monthName } from '@/lib/home-notices';
+import { budgetBillsAccess } from '@/lib/bills';
 import { leavePlans, readBudget } from '@/lib/home-plan';
 import { inHome } from '@/lib/home-rules';
 import { saveToInbox } from '@/lib/inbox-store';
@@ -46,6 +47,7 @@ import {
   withRole,
   type BillsAccess,
   type BudgetRole,
+  type EnvKey,
   type Role,
 } from '@/lib/people-types';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
@@ -220,11 +222,19 @@ async function changeBudget(
               (other) => other !== name
             ),
             ...(typeof body.removed === 'boolean' ? { removed: body.removed } : {}),
+            ...(typeof body.bill_pay === 'boolean' ? { billsOff: !body.bill_pay } : {}),
+            ...(typeof body.everyones === 'boolean' ? { everyonesOff: !body.everyones } : {}),
           }
         : budget
     ),
   }));
   return NextResponse.json({ ok: true });
+}
+
+/** The same, with nothing for one person. */
+function without<T>(all: Record<EnvKey, T> | undefined, id: EnvKey): Record<EnvKey, T> {
+  const { [id]: _, ...others } = all ?? {};
+  return others;
 }
 
 /** Whether someone may change the home budget's settings and people. */
@@ -269,6 +279,8 @@ async function changeRole(
         ? {
             ...one,
             ...withRole(one, other.id, role),
+            // Someone added again starts afresh.
+            ...(role === null ? { bills: without(one.bills, other.id) } : {}),
             sharedWith: [
               ...one.sharedWith.filter((id) => id !== other.id),
               ...(role ? [other.id] : []),
@@ -349,8 +361,24 @@ async function changeSelf(
       if (role === false) return fail('Nothing to change.');
       return changeRole(me, people, other, String(body.list), role);
     }
-    if (!runsHome(me)) return fail('Only a manager of the home budget can do that.', 403);
     const { bills } = body;
+    const budget = typeof body.list === 'string' ? findBudget(body.list, people) : null;
+    if (budget) {
+      if (budgetRole(me, budget.id, people) !== 'manager') {
+        return fail('Only a manager of this budget can do that.', 403);
+      }
+      const theirs = budgetRole(other, budget.id, people);
+      if (!isBillsAccess(bills) || !theirs || theirs === 'manager')
+        return fail('Nothing to change.');
+      await updatePerson(budget.owner.id, (latest) => ({
+        ...latest,
+        budgets: latest.budgets?.map((one) =>
+          one.id === budget.id ? { ...one, bills: { ...one.bills, [other.id]: bills } } : one
+        ),
+      }));
+      return NextResponse.json({ ok: true });
+    }
+    if (!runsHome(me)) return fail('Only a manager of the home budget can do that.', 403);
     if (!isBillsAccess(bills) || !inHome(other) || isAdmin(other)) {
       return fail('Nothing to change.');
     }
@@ -517,6 +545,18 @@ export async function GET(req: NextRequest) {
                 const role = budgetRole(person, id, people);
                 return role ? [[person.id, role]] : [];
               })
+            ),
+          ])
+      ),
+      // For those who manage it, what each person may do with its bills.
+      budget_bills: Object.fromEntries(
+        people
+          .flatMap((owner) => (owner.budgets ?? []).map(({ id }) => id))
+          .filter((id) => budgetRole(me, id, people) === 'manager')
+          .map((id) => [
+            id,
+            Object.fromEntries(
+              people.map((person) => [person.id, budgetBillsAccess(person, id, people)])
             ),
           ])
       ),

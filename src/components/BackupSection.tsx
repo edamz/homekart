@@ -59,7 +59,9 @@ export default function BackupSection({
       const others = home + trips;
       const found = [
         ...(json.missing > 0 || others === 0 ? [entryCount(json.missing)] : []),
-        ...(home > 0 ? [homeCount(home)] : []),
+        ...(home > 0
+          ? [withHome ? homeCount(home) : `bills of ${home === 1 ? '1 month' : `${home} months`}`]
+          : []),
         ...(trips > 0 ? [tripCount(trips)] : []),
       ].join(', ');
       if (confirm) {
@@ -69,7 +71,7 @@ export default function BackupSection({
         setMessage(`That file has no spending for ${name}.`);
       } else if (json.missing === 0 && others === 0) {
         setMessage(
-          `Nothing is missing for ${name}${json.home_in_file ? ' or the home budget' : ''}.${skipped}`
+          `Nothing is missing for ${name}${withHome && json.home_in_file ? ' or the home budget' : ''}.${skipped}`
         );
       } else {
         setRestore({ csv, missing: json.missing, others });

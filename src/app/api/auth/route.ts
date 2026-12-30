@@ -19,7 +19,7 @@ import {
   requireApp,
   safeEqual,
 } from '@/lib/access';
-import { billsAccess } from '@/lib/bills';
+import { billsAccess, budgetBillsAccess } from '@/lib/bills';
 import { readHomeInfo } from '@/lib/home-list';
 import { budgetRole, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
 import { ownTitle } from '@/lib/budget-name';
@@ -44,12 +44,16 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
         color: owner.color,
         own: owner.id === person.id,
       },
-      ...(owner.budgets ?? []).map(({ id, name, color }) => ({
+      ...(owner.budgets ?? []).map(({ id, name, color, sharedWith, billsOff, everyonesOff }) => ({
         id,
         name,
         color,
         own: owner.id === person.id,
         budget_of: owner.name,
+        bills: budgetBillsAccess(person, id, people),
+        bill_pay: billsOff !== true,
+        everyones: everyonesOff !== true,
+        is_shared: sharedWith.length > 0,
       })),
     ])
     .flatMap((list) => {

@@ -63,7 +63,7 @@ const BILLS: Record<BillsAccess, { label: string; about: string }> = {
   manage: { label: 'Manage', about: 'Can also add, change and remove bills.' },
 };
 
-/** What someone may do with the bills, which only the home budget has. */
+/** What someone may do with the bills, in a monthly budget. */
 function BillPay({
   name,
   looksOnly,
@@ -132,16 +132,45 @@ function PushRow({ push, about }: { push: PushSetting | null; about: string }) {
   );
 }
 
-/** Whether people in the home budget see what the others record. Other budgets always show it. */
-function EveryonesSpending({ on, onChange }: { on: boolean; onChange: Save<boolean> }) {
+/** Whether a monthly budget has the list of what each person recorded. */
+function EveryonesSpending({
+  isHome,
+  on,
+  onChange,
+}: {
+  isHome: boolean;
+  on: boolean;
+  onChange: Save<boolean>;
+}) {
   const { busy, error, run } = useRowSave();
   return (
     <SwitchRow
       label="Everyone’s Spending"
       about={
+        !isHome
+          ? 'Shows who recorded what, and how much each person spent. All spending stays in Spending either way.'
+          : on
+            ? 'Everyone in this budget sees what the others record. Turning it off hides it.'
+            : 'Everyone in this budget will see what the others record from now on. Earlier spending stays private.'
+      }
+      on={on}
+      disabled={busy}
+      error={error}
+      onToggle={() => run(() => onChange(!on), true)}
+    />
+  );
+}
+
+/** Whether a separate budget has bills. */
+function BillPaySwitch({ on, onChange }: { on: boolean; onChange: Save<boolean> }) {
+  const { busy, error, run } = useRowSave();
+  return (
+    <SwitchRow
+      label="Bill Pay"
+      about={
         on
-          ? 'Everyone in this budget sees what the others record. Turning it off hides it.'
-          : 'Everyone in this budget will see what the others record from now on. Earlier spending stays private.'
+          ? 'For bills that repeat. A paid bill counts as spending here. Turning it off hides the bills but keeps them.'
+          : 'For bills that repeat. A paid bill counts as spending here.'
       }
       on={on}
       disabled={busy}
@@ -335,13 +364,18 @@ export function ListSettings({
             canManage={isHome ? namesHome : isManager}
             alwaysHasAdmins={isHome}
             more={(person) =>
-              isHome && (
+              (isHome || (list.bill_pay && person.role !== 'manager')) && (
                 <BillPay
                   name={person.name}
                   looksOnly={person.role === 'viewer'}
-                  value={account.people.find(({ id }) => id === person.id)?.bills ?? 'none'}
+                  value={
+                    (isHome
+                      ? account.people.find(({ id }) => id === person.id)?.bills
+                      : account.budgetBills[list.id]?.[person.id]) ?? 'none'
+                  }
                   onSave={async (bills) => {
-                    const body = { action: 'home_bills', id: person.id, bills };
+                    const of = isHome ? {} : { list: list.id };
+                    const body = { action: 'home_bills', id: person.id, bills, ...of };
                     const result = await postPeople(apiFetch, body);
                     if (!result.error) await reload();
                     return result.error ?? null;
@@ -360,6 +394,7 @@ export function ListSettings({
           />
           {isHome && namesHome && (
             <EveryonesSpending
+              isHome
               on={me.home_list}
               onChange={async (on) => {
                 const result = await postPeople(apiFetch, { action: 'home_list', on });
@@ -367,6 +402,25 @@ export function ListSettings({
                 return result.error ?? null;
               }}
             />
+          )}
+          {isSeparate && isManager && (
+            <>
+              <BillPaySwitch
+                on={list.bill_pay === true}
+                onChange={async (bill_pay) => {
+                  const problem = await change({ bill_pay });
+                  if (!problem) await reload();
+                  return problem;
+                }}
+              />
+              {list.is_shared && (
+                <EveryonesSpending
+                  isHome={false}
+                  on={list.everyones === true}
+                  onChange={(everyones) => change({ everyones })}
+                />
+              )}
+            </>
           )}
           {isHome && !canSeeHome(me.role) && (
             <p className={`px-3 py-2.5 ${noteClass}`}>

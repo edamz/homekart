@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList, safeEqual } from '@/lib/access';
 import { categoryBackupRows } from '@/lib/category-store';
-import { homeBackupRows } from '@/lib/home-backup';
+import { backupScope, homeBackupRows } from '@/lib/home-backup';
 import { backupNames } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 import { getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
@@ -93,10 +93,9 @@ export async function GET(req: NextRequest) {
     for (const row of await categoryBackupRows(ids, lists, people)) {
       lines.push(row.map(csvCell).join(','));
     }
-    // The home budget goes with the scheduled backup, and with an admin's own.
     const person = envKey ? await getPerson(req) : null;
-    if (!envKey || (person?.role === 'admin' && person.id === envKey)) {
-      for (const row of await homeBackupRows(people)) lines.push(row.map(csvCell).join(','));
+    for (const row of await homeBackupRows(people, backupScope(envKey, person, people))) {
+      lines.push(row.map(csvCell).join(','));
     }
     // Short-term budgets go with the backup of each person who is in them.
     if (!envKey || person?.id === envKey) {

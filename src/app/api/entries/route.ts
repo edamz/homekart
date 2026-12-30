@@ -8,8 +8,9 @@ import { capitalizeItems } from '@/lib/item-name';
 import { fetchAllRows, getSupabaseAdmin, parseSmartLine, getMaldivesDateKey, getMaldivesMonthKey } from '@/lib/supabase';
 import { databaseProblem } from '@/lib/problems';
 import { notifyHomeEntries } from '@/lib/push';
-import { getPerson, requireApp, requireList, findEntryEnv } from '@/lib/access';
+import { getPeople, getPerson, requireApp, requireList, findEntryEnv } from '@/lib/access';
 import type { EnvKey } from '@/lib/people-types';
+import { recorders, saveRecorder } from '@/lib/recorders';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
 /** More than anyone buys in a day, and still a short enough address to ask for. */
@@ -73,7 +74,9 @@ function normalizeSmartLine(line: unknown): ParsedEntryLine | null {
 
 /** What was deleted for good leaves nothing behind. Nothing shows it, so a problem can wait. */
 const forgetTypes = (ids: string[]) =>
-  removeTypes(ids).catch((err) => console.error('Clearing categories failed', err));
+  Promise.all([removeTypes(ids), recorders.remove(ids)]).catch((err) =>
+    console.error('Clearing categories failed', err)
+  );
 
 export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
@@ -162,6 +165,12 @@ export async function POST(req: NextRequest) {
       return databaseProblem(error, 'add these');
     }
 
+    await saveRecorder(
+      envKey,
+      (data ?? []).map((row) => row.id),
+      (await getPerson(req))?.id,
+      await getPeople(req)
+    );
     checkBudgetAfter(req, envKey);
     await tellHomeAfter(req, envKey, monthKey, rows);
     return NextResponse.json({ entries: data ?? [] }, { status: 201 });
@@ -226,6 +235,7 @@ export async function POST(req: NextRequest) {
     return databaseProblem(error, 'add this');
   }
 
+  await saveRecorder(envKey, [data.id], (await getPerson(req))?.id, await getPeople(req));
   checkBudgetAfter(req, envKey);
   await tellHomeAfter(req, envKey, monthKey, [{ items, amount }]);
   return NextResponse.json({ entry: await withType(data, body.type) }, { status: 201 });

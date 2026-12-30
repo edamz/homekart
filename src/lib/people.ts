@@ -22,6 +22,12 @@ export interface SeparateBudget extends BudgetRoles {
   name: string;
   color: PersonColor;
   sharedWith: EnvKey[];
+  /** Bill Pay was turned off. The bills are kept. */
+  billsOff?: boolean;
+  /** What members and those who only look may do with its bills, when that was changed. */
+  bills?: Record<EnvKey, BillsAccess>;
+  /** The list of who recorded what was turned off. */
+  everyonesOff?: boolean;
   /** Put away by its owner. Its entries are kept. */
   removed?: boolean;
   /** Names it had before, so older backups can still be restored. */

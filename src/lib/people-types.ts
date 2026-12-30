@@ -84,6 +84,14 @@ export interface OpenList {
   own?: boolean;
   /** What they may do in it. */
   my_role?: BudgetRole;
+  /** For a separate budget: what they may do with its bills. */
+  bills?: BillsAccess;
+  /** For a separate budget: whether its managers left Bill Pay on. */
+  bill_pay?: boolean;
+  /** For a separate budget: whether its managers left Everyone's Spending on. */
+  everyones?: boolean;
+  /** For a separate budget: whether anyone else is in it. */
+  is_shared?: boolean;
 }
 
 export interface Me extends OpenList {
@@ -236,7 +244,13 @@ export interface Bill {
   /** Added for one month only, before every bill had to repeat. */
   once?: boolean;
   /** What was really paid, by whom and on which day. */
-  paid: { amount: number; by: string; on: string } | null;
+  paid: {
+    amount: number;
+    by: string;
+    on: string;
+    /** The item it is in the spending of a separate budget. */
+    entry?: string;
+  } | null;
 }
 
 /** What was paid for a bill in an earlier month. */
@@ -248,7 +262,7 @@ export interface PaidMonth {
 /** One line of the shared Home list: an entry, or a paid bill. */
 export interface HomeListItem {
   id: string;
-  /** Whose entry it is. Null for a paid bill. */
+  /** Whose entry it is. Null for a paid bill, or when that wasn't kept. */
   person: EnvKey | null;
   items: string;
   amount: number;

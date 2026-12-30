@@ -28,7 +28,7 @@ export async function changeMonth<T extends object>(
   prefix: string,
   month: string,
   start: () => Promise<T>,
-  change: (value: T) => T | string
+  change: (value: T) => T | string | Promise<T | string>
 ): Promise<string | null> {
   const supabase = getSupabaseAdmin();
   const key = prefix + month;
@@ -40,7 +40,7 @@ export async function changeMonth<T extends object>(
       .maybeSingle();
     if (error) throw new Error(error.message);
 
-    const next = change(data ? JSON.parse(data.value) : await start());
+    const next = await change(data ? JSON.parse(data.value) : await start());
     if (typeof next === 'string') return next;
     const value = JSON.stringify(next);
     const updated_at = new Date().toISOString();

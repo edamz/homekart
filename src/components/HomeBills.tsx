@@ -60,6 +60,8 @@ const COMMON_NAMES = [
 ];
 
 interface HomeBillsProps {
+  /** A separate budget. Left out for the home budget. */
+  budgetId?: string;
   monthKey: string;
   refreshCount: number;
   /** What is collected less what is given out. Null for those who can't open Home. */
@@ -80,8 +82,9 @@ interface BillsData {
   past: Record<string, PaidMonth[]>;
 }
 
-/** Bills paid from the home budget: one tab each, or on a PC, all in one list. */
+/** Bills paid from a budget: one tab each, or on a PC, all in one list. */
 export default function HomeBills({
+  budgetId,
   monthKey,
   refreshCount,
   leftForBills,
@@ -113,7 +116,8 @@ export default function HomeBills({
     async (signal: AbortSignal) => {
       const changes = changesRef.current;
       try {
-        const res = await apiFetch(`/api/bills?month=${encodeURIComponent(monthKey)}`, {
+        const of = budgetId ? `&list=${encodeURIComponent(budgetId)}` : '';
+        const res = await apiFetch(`/api/bills?month=${encodeURIComponent(monthKey)}${of}`, {
           cache: 'no-store',
           signal,
         });
@@ -126,7 +130,7 @@ export default function HomeBills({
         if (!signal.aborted) setError('Could not load bills. Check your connection.');
       }
     },
-    [apiFetch, monthKey]
+    [apiFetch, monthKey, budgetId]
   );
 
   useEffect(() => {
@@ -170,7 +174,7 @@ export default function HomeBills({
       const res = await apiFetch('/api/bills', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...body, month: monthKey }),
+        body: JSON.stringify({ ...body, month: monthKey, list: budgetId }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) problem = json?.error || 'Could not save. Try again.';

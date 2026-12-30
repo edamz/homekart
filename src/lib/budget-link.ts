@@ -14,6 +14,7 @@ import {
   getSupabaseAdmin,
   parseSmartLine,
 } from '@/lib/supabase';
+import { saveRecorder } from '@/lib/recorders';
 import type { Trip } from '@/lib/trip-types';
 import { addItem, isId, readAmount, readTrip } from '@/lib/trips';
 
@@ -138,6 +139,7 @@ export async function addByLink(
     .from('homekart_entries')
     .insert([{ id: entryId, env_key: id, month_key: monthKey, items, amount, entry_date: date }]);
   if (error) throw new Error(error.message);
+  await saveRecorder(id, [entryId], person.id);
   if (parsed.type) {
     // It is added already, so a problem with this must not make them add it again.
     await saveTypes(new Map([[entryId, parsed.type]])).catch((err) =>
