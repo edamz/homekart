@@ -19,6 +19,7 @@ export default function SharePeople<P extends SharedPerson>({
   budgetName,
   note,
   leaveNote,
+  canAdd,
   onShare,
 }: {
   people: P[];
@@ -27,6 +28,7 @@ export default function SharePeople<P extends SharedPerson>({
   note: string;
   /** What happens when this person is removed. */
   leaveNote: (person: P) => string;
+  canAdd?: boolean;
   onShare: (id: string, on: boolean) => Promise<string | null>;
 }) {
   const [leavingId, setLeavingId] = useState<string | null>(null);
@@ -39,6 +41,7 @@ export default function SharePeople<P extends SharedPerson>({
         people={people}
         sharedWith={sharedWith}
         disabled={busy}
+        canAdd={canAdd}
         onShare={(id, on) => {
           setLeavingId(on ? null : id);
           if (on) run(() => onShare(id, true), true);
@@ -47,7 +50,7 @@ export default function SharePeople<P extends SharedPerson>({
       {leaving && (
         <div
           role="group"
-          aria-label={`Remove ${leaving.name}`}
+          aria-label={`Remove ${leaving.name}?`}
           className="space-y-2 rounded-xl border border-ui-200 p-3"
         >
           <p className="text-xs font-semibold text-ui-900">
@@ -72,7 +75,11 @@ export default function SharePeople<P extends SharedPerson>({
             <button
               type="button"
               disabled={busy}
-              onClick={() => setLeavingId(null)}
+              onClick={() => {
+                setLeavingId(null);
+                // Also clears why it couldn't be done.
+                run(async () => null, true);
+              }}
               className="flex-1 rounded-xl border border-ui-300 px-3 py-2 text-xs font-semibold text-ui-700 disabled:opacity-50"
             >
               Cancel

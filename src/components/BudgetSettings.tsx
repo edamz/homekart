@@ -57,7 +57,7 @@ const namesOf = (people: Array<{ id: string; name: string }>, ids: string[]) =>
     .join(', ') || 'Nobody';
 
 const sharedNote = (more: string) =>
-  `Tap a name to share this budget with them or remove them. ${more}`;
+  `Everyone this budget is shared with. Tap a name to remove them. ${more}`;
 
 /** Pinned Items, the same in every budget. */
 function PinnedRow({ items, onSave }: { items: string[]; onSave: Save<string[]> }) {
@@ -311,6 +311,7 @@ export function ListSettings({
                 people={account.others}
                 sharedWith={sharedWith}
                 budgetName={isSeparate ? list.name : 'My Spending'}
+                canAdd={isSeparate}
                 note={
                   isSeparate
                     ? sharedNote(
