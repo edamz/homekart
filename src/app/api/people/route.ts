@@ -20,7 +20,7 @@ import {
 } from '@/lib/access';
 import { homeBudgetStart } from '@/lib/month-store';
 import { findOwnBudget } from '@/lib/budget-link';
-import { readHomeListSince, setHomeList, setHomeName } from '@/lib/home-list';
+import { setHomeList, setHomeName } from '@/lib/home-list';
 import {
   canOpen,
   codeProblem,
@@ -409,7 +409,6 @@ export async function GET(req: NextRequest) {
         .map(({ id, name }) => ({ id, name })),
       has_shortcut_key: Boolean(me.shortcutHash),
       budget_keys: Object.keys(me.budgetKeys ?? {}),
-      ...(isAdmin ? { home_list: (await readHomeListSince()) !== null } : {}),
       has_passkey: (me.passkeys ?? []).length > 0,
       people: people
         .filter((person) => isAdmin || person.active)

@@ -99,6 +99,25 @@ function PushRow({ push, about }: { push: PushSetting | null; about: string }) {
   );
 }
 
+/** Whether people in the home budget see what the others record. Other budgets always show it. */
+function EveryonesSpending({ on, onChange }: { on: boolean; onChange: Save<boolean> }) {
+  const { busy, error, run } = useRowSave();
+  return (
+    <SwitchRow
+      label="Everyone’s Spending"
+      about={
+        on
+          ? 'Everyone in this budget sees what the others record. Turning it off hides it.'
+          : 'Everyone in this budget will see what the others record from now on. Earlier spending stays private.'
+      }
+      on={on}
+      disabled={busy}
+      error={error}
+      onToggle={() => run(() => onChange(!on), true)}
+    />
+  );
+}
+
 /** What the home budget is set to in a month. Undefined until that is known. */
 function useHomeBudget(wanted: boolean, monthKey: string, apiFetch: ApiFetch) {
   const [amount, setAmount] = useState<number | null | undefined>(undefined);
@@ -290,6 +309,16 @@ export function ListSettings({
                 }}
               />
             </SettingRow>
+          )}
+          {isHome && me.role === 'admin' && (
+            <EveryonesSpending
+              on={me.home_list}
+              onChange={async (on) => {
+                const result = await postPeople(apiFetch, { action: 'home_list', on });
+                if (!result.error) await onChanged();
+                return result.error ?? null;
+              }}
+            />
           )}
           {isHome && me.role !== 'admin' && inHome.length > 0 && (
             <SettingRow label="Share With" value={namesOf(inHome, idsOf(inHome))}>
