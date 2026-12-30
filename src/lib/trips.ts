@@ -13,6 +13,7 @@ import {
   type TripPayment,
   type TripReturn,
 } from '@/lib/trip-types';
+import { cleanStaples } from '@/lib/staples';
 import { fetchAllRows, getSupabaseAdmin } from '@/lib/supabase';
 
 // One homekart_settings row for each short-term budget, and one for each thing
@@ -115,6 +116,7 @@ const readStored = (value: string): Trip => ({
   rate: null,
   put_in: {},
   categories: TRIP_CATEGORIES,
+  pinned: [],
   ...JSON.parse(value),
 });
 
@@ -274,6 +276,8 @@ export async function removeTrip(id: string): Promise<void> {
   await remove('like', `${MONEY}${id}:%`);
   await remove('like', `${RETURN}${id}:%`);
   await emptyBin(id);
+  // Devices that were to hear about it.
+  await remove('like', `push:${id}:%`);
 }
 
 /**
@@ -380,6 +384,7 @@ function parseTrip(raw: Partial<Trip>, idNow: (id: string) => string): Trip | nu
       Object.entries(readPutIn(raw.put_in) ?? {}).map(([other, amount]) => [idNow(other), amount])
     ),
     categories: readCategories(raw.categories) ?? TRIP_CATEGORIES,
+    pinned: cleanStaples(raw.pinned) ?? [],
   };
 }
 

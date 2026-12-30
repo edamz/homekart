@@ -22,6 +22,7 @@ export default function BudgetShortcut({
   id,
   name,
   isTrip = false,
+  hasOldKey = false,
   isOn,
   apiFetch,
   onChanged,
@@ -30,6 +31,8 @@ export default function BudgetShortcut({
   name: string;
   /** A short-term budget, where each thing has a type. */
   isTrip?: boolean;
+  /** Whether they have the key from before each budget had a link. It still works. */
+  hasOldKey?: boolean;
   /** Undefined until it is known. */
   isOn: boolean | undefined;
   apiFetch: ApiFetch;
@@ -45,6 +48,7 @@ export default function BudgetShortcut({
             id={id}
             name={name}
             isTrip={isTrip}
+            hasOldKey={hasOldKey}
             isOn={isOn}
             link={link}
             onLink={setLink}
@@ -61,6 +65,7 @@ function Setup({
   id,
   name,
   isTrip,
+  hasOldKey,
   isOn,
   link,
   onLink,
@@ -70,6 +75,7 @@ function Setup({
   id: string;
   name: string;
   isTrip: boolean;
+  hasOldKey: boolean;
   isOn: boolean;
   link: string | null;
   onLink: (link: string | null) => void;
@@ -111,6 +117,8 @@ function Setup({
       <>
         <p className={noteClass}>
           Adds to {name} from your Home Screen or Siri, without opening HomeKart.
+          {hasOldKey &&
+            ' A Shortcut you already have with your iPhone Shortcuts Key keeps working.'}
         </p>
         <button type="button" disabled={busy} onClick={() => save(true)} className={mainClass}>
           Make My Link

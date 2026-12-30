@@ -38,6 +38,8 @@ export interface Trip {
   put_in: Record<EnvKey, number>;
   /** What its spending can go on. */
   categories: Category[];
+  /** Offered first when adding. */
+  pinned: string[];
 }
 
 export interface TripItem {

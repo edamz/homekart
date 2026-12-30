@@ -13,6 +13,8 @@ export interface Account {
   }>;
   /** Who each of their own lists is shared with, by list. */
   sharedWith: Record<string, string[]>;
+  /** Everyone in each separate budget they can open. */
+  inBudget: Record<string, string[]>;
   removedBudgets: Array<{ id: string; name: string }>;
   hasKey: boolean;
   /** Budgets they have an iPhone Shortcut link for. */
@@ -38,6 +40,7 @@ export function useAccount(
             person.id !== myId && person.active !== false
         ),
         sharedWith: json.shared_with ?? {},
+        inBudget: json.in_budget ?? {},
         removedBudgets: json.removed_budgets ?? [],
         hasKey: json.has_shortcut_key === true,
         budgetKeys: json.budget_keys ?? [],

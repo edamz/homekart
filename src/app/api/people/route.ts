@@ -397,6 +397,13 @@ export async function GET(req: NextRequest) {
           (me.budgets ?? []).map((budget) => [budget.id, budget.sharedWith])
         ),
       },
+      // Everyone in the separate budgets they can open, whoever made them.
+      in_budget: Object.fromEntries(
+        people
+          .flatMap((owner) => (owner.budgets ?? []).map((budget) => ({ owner, ...budget })))
+          .filter(({ id }) => canOpen(me, id, people))
+          .map(({ id, owner, sharedWith }) => [id, [owner.id, ...sharedWith]])
+      ),
       removed_budgets: (me.budgets ?? [])
         .filter((budget) => budget.removed)
         .map(({ id, name }) => ({ id, name })),

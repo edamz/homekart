@@ -1,11 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { saveToInbox } from '@/lib/inbox-store';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
 import { isPreset, TRIP_CATEGORIES, usedBy, withCategory } from '@/lib/categories';
 import type { Person } from '@/lib/people';
 import { COLORS } from '@/lib/people-types';
+import { notifyTripAdded } from '@/lib/push';
 import { rearrange } from '@/lib/rearrange';
+import { cleanStaples } from '@/lib/staples';
 import { shareMoney } from '@/lib/trip-money';
 import { convert, TRIP_SPLITS, type Trip, type TripItem } from '@/lib/trip-types';
 import {
@@ -221,6 +223,7 @@ export async function POST(req: NextRequest) {
         owner: me.id,
         put_in: {},
         categories: TRIP_CATEGORIES,
+        pinned: [],
       };
       await addTrip(trip);
       await tellAdded(trip, me, [me.id]);
@@ -249,6 +252,7 @@ export async function POST(req: NextRequest) {
           by: spending.by ?? me.id,
           added,
         });
+        after(() => notifyTripAdded(trip, me.id, spending, req.nextUrl.origin));
         return done();
       }
       const next = {
@@ -317,6 +321,13 @@ export async function POST(req: NextRequest) {
         ...moved(money).map((put) => replaceMoney(trip.id, put)),
       ]);
       return done();
+    }
+
+    // Like the pinned items of any budget, for everyone who adds to it.
+    if (body.action === 'save_pinned') {
+      const pinned = cleanStaples(body.pinned);
+      if (!pinned) return fail('Nothing to change.');
+      return (await replaceTrip({ ...trip, pinned })) ? done() : gone();
     }
 
     if (body.action === 'pay') {

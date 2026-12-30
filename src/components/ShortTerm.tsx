@@ -35,6 +35,7 @@ import { CATEGORY_COLORS, categoryOf, choicesFor, type Category } from '@/lib/ca
 import type { ReportThemeKey } from '@/lib/report-themes';
 import { lastFirst, rearrange } from '@/lib/rearrange';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
+import { withStaple } from '@/lib/staples';
 import { learnCategories, suggestCategory } from '@/lib/suggest-category';
 import { parseSmartLine } from '@/lib/supabase';
 import {
@@ -417,6 +418,28 @@ function AddSpending({
                 <Plus className="h-5 w-5" />
               </button>
             </div>
+            {trip.pinned.length > 0 && (
+              <div
+                role="group"
+                aria-label="Pinned Items"
+                className={`flex items-center gap-1.5 ${panel ? 'flex-wrap' : 'overflow-x-auto pb-1'}`}
+              >
+                {trip.pinned.map((staple) => (
+                  <button
+                    key={staple}
+                    type="button"
+                    onClick={() => {
+                      setText(withStaple(text, staple));
+                      idRef.current = null;
+                      inputRef.current?.focus();
+                    }}
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${ui.chip}`}
+                  >
+                    + {staple}
+                  </button>
+                ))}
+              </div>
+            )}
             {trip.currency && trip.rate && (
               <div className="flex items-center justify-between gap-3">
                 <div

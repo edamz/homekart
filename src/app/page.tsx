@@ -1,5 +1,6 @@
 'use client';
 
+import { withStaple } from '@/lib/staples';
 import { describeMoney } from '@/lib/trip-types';
 import { figure, round } from '@/lib/money';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -531,9 +532,10 @@ export default function HomeKartApp() {
 
   // Each person's own, and another list's while that is open.
   const push = useShortcutPush(me?.id ?? envKey, access === 'ready', apiFetch);
+  const openId = tab === 'short' && shortOpen ? shortOpen : envKey;
   const listPush = useShortcutPush(
-    envKey,
-    access === 'ready' && me !== null && envKey !== me.id,
+    openId,
+    access === 'ready' && me !== null && openId !== me.id,
     apiFetch
   );
   const homePush = useShortcutPush(
@@ -1153,14 +1155,7 @@ export default function HomeKartApp() {
   }, [entries, pinnedStaples]);
 
   const handleStapleTap = (staple: string) => {
-    const current = quickInput.trim();
-    if (!current) {
-      setQuickInput(`${staple} `);
-    } else if (/^\d+(\.\d+)?$/.test(current)) {
-      setQuickInput(`${staple} ${current}`);
-    } else {
-      setQuickInput(`${current.replace(/,\s*$/, '')}, ${staple} `);
-    }
+    setQuickInput(withStaple(quickInput, staple));
     quickInputRef.current?.focus();
   };
 
@@ -3140,18 +3135,10 @@ entryGroups.map((group) => (
           onSelectTheme={selectAppTheme}
           homePush={envKey === me.id && me.home_list ? homePush : null}
           monthKey={monthKey}
-          onOpenAppSetting={(row) => {
-            closeSettings();
-            openAppSettings(row);
-          }}
           onOpenHomeBudget={() => {
             closeSettings();
             setHomeView('budget');
             setTab('home');
-          }}
-          onOpenPeople={() => {
-            closeSettings();
-            setShowPeople(true);
           }}
           onOpenBin={() => {
             closeSettings();
@@ -3189,6 +3176,12 @@ entryGroups.map((group) => (
             openTrash();
           }}
           onRemoved={closeSettings}
+          push={listPush}
+          onRestored={() => {
+            trips.load();
+            fetchEntries();
+            fetchTrash();
+          }}
           onClose={closeSettings}
         />
       )}
