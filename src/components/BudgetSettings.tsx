@@ -22,6 +22,7 @@ import {
   type PushSetting,
   type Save,
 } from '@/components/SettingsParts';
+import HomePeople from '@/components/HomePeople';
 import { putters } from '@/components/MoneyIn';
 import SharePills from '@/components/SharePills';
 import ThemeRow from '@/components/ThemeRow';
@@ -125,10 +126,13 @@ export function ListSettings({
   onOpenBin,
   onChanged,
   onRestored,
+  startOpen,
   apiFetch,
   onClose,
 }: Shared & {
   list: OpenList;
+  /** The row that is open to begin with. */
+  startOpen?: string | null;
   /** Null when whoever runs the home budget sets it. */
   budget: number | null;
   staples: string[];
@@ -170,7 +174,7 @@ export function ListSettings({
   );
   const hasPeople =
     isSeparate ||
-    (isHome && inHome.length > 0) ||
+    (isHome && (inHome.length > 0 || me.role === 'admin')) ||
     sharedWith.length > 0 ||
     (!canSeeHome(me.role) && me.role !== 'separate');
   const change = async (body: Record<string, unknown>) => {
@@ -180,7 +184,7 @@ export function ListSettings({
   };
 
   return (
-    <SettingsWindow title={`${titleOf(list)} Settings`} onClose={onClose}>
+    <SettingsWindow title={`${titleOf(list)} Settings`} startOpen={startOpen} onClose={onClose}>
       {failed && <SettingError text="Could not load everything. Check your connection." />}
       {((isSeparate && isMine) || namesHome || budget !== null) && canSave && (
         <SettingsGroup title="Budget">
@@ -252,12 +256,31 @@ export function ListSettings({
 
       {isMine && account && account.others.length > 0 && hasPeople && (
         <SettingsGroup title="People">
-          {isHome && inHome.length > 0 && (
+          {isHome && me.role === 'admin' && (
+            <SettingRow
+              label="Share With"
+              value={inHome.map(({ name }) => name).join(', ') || 'Nobody'}
+            >
+              <HomePeople
+                people={account.others}
+                homeName={titleOf(list)}
+                seesSpending={me.home_list}
+                onChange={async (id, role) => {
+                  const result = await postPeople(apiFetch, { action: 'update', id, role });
+                  if (result.error) return result.error;
+                  await Promise.all([reload(), onChanged()]);
+                  return null;
+                }}
+              />
+              <button type="button" onClick={onOpenPeople} className={actionClass}>
+                Open People
+              </button>
+            </SettingRow>
+          )}
+          {isHome && me.role !== 'admin' && inHome.length > 0 && (
             <SettingRow label="Share With" value={inHome.map(({ name }) => name).join(', ')}>
               <p className={noteClass}>
-                {me.role === 'admin'
-                  ? 'Everyone in the home budget. Add someone, or keep them out of it, in People.'
-                  : 'Everyone in the home budget. An admin can add people.'}
+                Everyone in the home budget. An admin can add people or take them out.
                 {me.home_list && ' They can see your new spending, but not your separate budgets.'}
               </p>
               <ul className="flex flex-wrap gap-1.5">
@@ -270,11 +293,6 @@ export function ListSettings({
                   </li>
                 ))}
               </ul>
-              {me.role === 'admin' && (
-                <button type="button" onClick={onOpenPeople} className={actionClass}>
-                  Open People
-                </button>
-              )}
             </SettingRow>
           )}
           {/* Only budgets are shared now. Entries shared before can still be stopped. */}

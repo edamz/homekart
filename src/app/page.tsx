@@ -365,6 +365,7 @@ export default function HomeKartApp() {
   const closeSettings = useCallback(() => {
     setShowSettingsModal(false);
     setSettingsFor(null);
+    setSettingsStart(null);
   }, []);
   const [practicing, setPracticing] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
@@ -2926,6 +2927,16 @@ entryGroups.map((group) => (
             setTab('log');
           }}
           renderBills={seesBills ? renderBills : undefined}
+          onChoosePeople={
+            me?.role === 'admin'
+              ? () => {
+                  // The home budget's settings are with their own spending.
+                  handleSwitchEnv(me.id);
+                  setSettingsStart('Share With');
+                  setSettingsFor(me.id);
+                }
+              : undefined
+          }
         />
       )}
 
@@ -3146,7 +3157,11 @@ entryGroups.map((group) => (
             closeSettings();
             openTrash();
           }}
-          onChanged={() => checkAccess(envKey, true)}
+          startOpen={settingsStart}
+          onChanged={async () => {
+            await checkAccess(envKey, true);
+            setHomeRefresh((count) => count + 1);
+          }}
           onRestored={() => {
             fetchEntries();
             fetchTrash();

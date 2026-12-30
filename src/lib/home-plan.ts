@@ -80,6 +80,32 @@ export async function readPlansFor(months: string[], people: Person[]) {
   return months.map((month) => resolvePlan(plans, month, homeBudgetStart(), people, {}));
 }
 
+/**
+ * Takes someone out of the plans from a month on. Gives the first month that has
+ * an amount for them instead, as taking that out would change everyone's figures.
+ */
+export async function leavePlans(id: EnvKey, from: string): Promise<string | null> {
+  const plans = await readPlans();
+  const now = monthFor(plans, from);
+  const next = [...(now ? [now] : []), ...plans.filter((plan) => plan.month > from)];
+  const shareIn = (plan: HomePlan) => plan.shares.find((share) => share.id === id);
+  const counts = (plan: HomePlan) => {
+    const share = shareIn(plan);
+    return Boolean(share?.amount || share?.extra || plan.gives[id]);
+  };
+  const busy = next.find(({ value }) => counts(value));
+  if (busy) return busy.month > from ? busy.month : from;
+  for (const { month, value } of next) {
+    if (!shareIn(value) && !(id in value.gives)) continue;
+    await changePlan(month, [], (plan) => {
+      if (counts(plan)) return plan;
+      const { [id]: _, ...gives } = plan.gives;
+      return { ...plan, gives, shares: plan.shares.filter((share) => share.id !== id) };
+    });
+  }
+  return null;
+}
+
 export function changePlan(
   month: string,
   people: Person[],

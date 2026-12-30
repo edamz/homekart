@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PersonColor } from '@/lib/people-types';
+import type { PersonColor, Role } from '@/lib/people-types';
 
 export interface Account {
   /** Everyone else who can sign in. */
-  others: Array<{ id: string; name: string; color: PersonColor; in_home: boolean }>;
+  others: Array<{
+    id: string;
+    name: string;
+    color: PersonColor;
+    in_home: boolean;
+    /** Only for admins. */
+    role?: Role;
+  }>;
   /** Who each of their own lists is shared with, by list. */
   sharedWith: Record<string, string[]>;
   removedBudgets: Array<{ id: string; name: string }>;

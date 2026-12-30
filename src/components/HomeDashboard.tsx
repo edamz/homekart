@@ -2,7 +2,7 @@
 
 import { figure, round } from '@/lib/money';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Users } from 'lucide-react';
 import HomeCollection, { PC_COLUMNS, type ChangePlan } from '@/components/HomeCollection';
 import { HOME_NAME } from '@/lib/budget-name';
 import { homeMoney } from '@/lib/home-money';
@@ -119,6 +119,8 @@ interface HomeDashboardProps {
   onOpenMonth: (monthKey: string) => void;
   /** After a change, so the budget bar on the open list is right too. */
   onChanged: () => void;
+  /** Opens who is in the home budget, for admins. */
+  onChoosePeople?: () => void;
   /** The bills, for those allowed to see them. Gets the money left for them, if known. */
   renderBills?: (leftForBills: number | null) => React.ReactNode;
 }
@@ -136,6 +138,7 @@ export default function HomeDashboard({
   formatMonth,
   onOpenMonth,
   onChanged,
+  onChoosePeople,
   renderBills,
 }: HomeDashboardProps) {
   const [data, setData] = useState<HomeData | null>(null);
@@ -374,6 +377,23 @@ export default function HomeDashboard({
     </ul>
   );
 
+  const choosePeople = onChoosePeople && (
+    <button
+      type="button"
+      onClick={onChoosePeople}
+      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-ui-300 px-3 py-2.5 text-xs font-semibold text-ui-700"
+    >
+      <Users className="h-4 w-4" />
+      Add or Remove People
+    </button>
+  );
+  const byPerson = (
+    <div className="space-y-2">
+      {wide ? personRows : personCards}
+      {choosePeople}
+    </div>
+  );
+
   const spentCard = (
     <section
       aria-label="Home total"
@@ -423,7 +443,7 @@ export default function HomeDashboard({
                   <div className="space-y-3">
                     {spentCard}
                     {startNotice}
-                    {personRows}
+                    {byPerson}
                   </div>
                   <div className="space-y-3">
                     {keyFigures}
@@ -436,7 +456,7 @@ export default function HomeDashboard({
                 {spentCard}
                 {keyFigures}
                 {startNotice}
-                {personCards}
+                {byPerson}
                 {billsCard}
               </>
             )
@@ -472,7 +492,7 @@ export default function HomeDashboard({
               onChange={change}
               parts={data.parts ?? null}
             >
-              {wide ? personRows : personCards}
+              {byPerson}
             </HomeCollection>
           )}
         </>

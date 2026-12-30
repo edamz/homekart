@@ -1,7 +1,8 @@
 import { round } from '@/lib/money';
 import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { readBudget } from '@/lib/home-plan';
+import { monthName } from '@/lib/home-notices';
+import { leavePlans, readBudget } from '@/lib/home-plan';
 import { inHome } from '@/lib/home-rules';
 import { saveToInbox } from '@/lib/inbox-store';
 import {
@@ -17,6 +18,7 @@ import {
   requireList,
   safeEqual,
 } from '@/lib/access';
+import { homeBudgetStart } from '@/lib/month-store';
 import { findOwnBudget } from '@/lib/budget-link';
 import { readHomeListSince, setHomeList, setHomeName } from '@/lib/home-list';
 import {
@@ -348,6 +350,16 @@ async function changeOthers(
     return NextResponse.json({ ok: true, codes: [{ name: target.name, code }] });
   }
   if (body.action === 'update') {
+    if (body.role === 'separate' && inHome(target)) {
+      const now = getMaldivesMonthKey();
+      const start = homeBudgetStart();
+      const month = await leavePlans(target.id, now > start ? now : start);
+      if (month) {
+        return fail(
+          `${target.name} has a contribution or budget in ${monthName(month)}. Open that month in Budget, tap their name under Contributions and remove it first.`
+        );
+      }
+    }
     await updatePerson(target.id, (latest) => ({
       ...latest,
       ...(isRole(body.role) ? { role: body.role } : {}),
