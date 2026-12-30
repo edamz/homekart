@@ -30,6 +30,13 @@ export const CATEGORY_ICONS = [
   'repair',
   'gym',
   'party',
+  'flame',
+  'tv',
+  'shield',
+  'bank',
+  'card',
+  'trash',
+  'receipt',
   'dots',
 ] as const;
 export type CategoryIconId = (typeof CATEGORY_ICONS)[number];

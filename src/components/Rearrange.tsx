@@ -8,28 +8,39 @@ const HOLD_MS = 350;
 const SLIP_PX = 8;
 /** How close to the top or bottom of the screen makes the page scroll. */
 const EDGE_PX = 90;
+/** Held this long and let go in place, a row is meant to be repeated. */
+const REPEAT_MS = 500;
 const STEP_PX = 8;
 
 /**
  * A list with rows to put in another order: hold and drag on a phone, drag with a
  * mouse, or Alt with the up and down keys. Each row needs a data-row with its id.
+ * Holding a row and letting go of it in place can do something else.
  */
 export default function Rearrange({
   enabled,
+  canMove = true,
   onOrder,
+  onHold,
   className = '',
   children,
 }: {
   enabled: boolean;
+  /** Without it, rows can only be held. */
+  canMove?: boolean;
   /** Gets every row's id, from the top. */
   onOrder: (ids: string[]) => void;
+  /** Gets the row that was held on a phone, but not on one of its buttons. */
+  onHold?: (id: string) => void;
   className?: string;
   children: React.ReactNode;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const onOrderRef = useRef(onOrder);
+  const onHoldRef = useRef(onHold);
   useEffect(() => {
     onOrderRef.current = onOrder;
+    onHoldRef.current = onHold;
   });
 
   useEffect(() => {
@@ -39,7 +50,9 @@ export default function Rearrange({
     const idOf = (row: HTMLElement) => row.dataset.row ?? '';
     let hold: ReturnType<typeof setTimeout> | undefined;
     let scroll: ReturnType<typeof setInterval> | undefined;
-    let pressed: { row: HTMLElement; x: number; y: number } | null = null;
+    let pressed: { row: HTMLElement; x: number; y: number; at: number } | null = null;
+    /** Whether the finger went anywhere since the row was picked up. */
+    let hasMoved = false;
     let drag: {
       row: HTMLElement;
       rows: HTMLElement[];
@@ -81,9 +94,10 @@ export default function Rearrange({
       });
     };
     const start = (row: HTMLElement, y: number) => {
-      const rows = rowsOf();
+      const rows = canMove ? rowsOf() : [row];
       const from = rows.indexOf(row);
-      if (from < 0 || rows.length < 2) return;
+      if (from < 0 || (rows.length < 2 && !onHoldRef.current)) return;
+      hasMoved = false;
       const boxes = rows.map((one) => {
         const { top, height } = one.getBoundingClientRect();
         return { top: top + window.scrollY, height };
@@ -131,7 +145,7 @@ export default function Rearrange({
       const row = rowAt(e.target);
       if (!row || e.touches.length !== 1) return;
       const { clientX, clientY } = e.touches[0];
-      pressed = { row, x: clientX, y: clientY };
+      pressed = { row, x: clientX, y: clientY, at: Date.now() };
       hold = setTimeout(() => start(row, clientY), HOLD_MS);
     };
     const onTouchMove = (e: TouchEvent) => {
@@ -139,6 +153,7 @@ export default function Rearrange({
       if (drag) {
         // Keeps the page still under it.
         e.preventDefault();
+        if (slipped(clientX, clientY)) hasMoved = true;
         drag.y = clientY;
         place();
       } else if (slipped(clientX, clientY)) {
@@ -146,9 +161,15 @@ export default function Rearrange({
       }
     };
     const onTouchEnd = (e: TouchEvent) => {
-      // Letting go isn't a tap.
-      if (drag && e.cancelable) e.preventDefault();
+      const inPlace = drag && !hasMoved && onHoldRef.current ? pressed : null;
+      const isHeld =
+        inPlace !== null &&
+        Date.now() - inPlace.at >= REPEAT_MS &&
+        !(e.target as Element).closest('button');
+      // Letting go isn't a tap, unless it was only a slow one.
+      if (drag && (isHeld || !inPlace) && e.cancelable) e.preventDefault();
       stop(true);
+      if (isHeld) onHoldRef.current?.(idOf(inPlace.row));
     };
     const onCancel = () => stop(false);
     const onMenu = (e: Event) => {
@@ -156,10 +177,11 @@ export default function Rearrange({
     };
     const onMouseDown = (e: MouseEvent) => {
       const row = rowAt(e.target);
-      if (e.button === 0 && row) pressed = { row, x: e.clientX, y: e.clientY };
+      if (e.button === 0 && row) pressed = { row, x: e.clientX, y: e.clientY, at: 0 };
     };
     const onMouseMove = (e: MouseEvent) => {
-      if (!drag && pressed && slipped(e.clientX, e.clientY)) start(pressed.row, pressed.y);
+      if (canMove && !drag && pressed && slipped(e.clientX, e.clientY))
+        start(pressed.row, pressed.y);
       if (!drag) return;
       e.preventDefault();
       drag.y = e.clientY;
@@ -180,7 +202,7 @@ export default function Rearrange({
       if (e.key === 'Escape' && drag) return stop(false);
       const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
       const row = rowAt(e.target);
-      if (!e.altKey || !step || !row || !list.contains(row)) return;
+      if (!canMove || !e.altKey || !step || !row || !list.contains(row)) return;
       e.preventDefault();
       const ids = rowsOf().map(idOf);
       const from = ids.indexOf(idOf(row));
@@ -210,7 +232,7 @@ export default function Rearrange({
       window.removeEventListener('mouseup', onMouseUp);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [enabled]);
+  }, [enabled, canMove]);
 
   return (
     <ul

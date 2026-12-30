@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
-import CategoryIcon, { ICONS } from '@/components/CategoryIcon';
+import CategoryIcon from '@/components/CategoryIcon';
+import IconGrid from '@/components/IconGrid';
 import {
   actionClass,
   noteClass,
@@ -16,7 +17,6 @@ import {
 import { fieldClass } from '@/components/TripForm';
 import {
   CATEGORY_COLORS,
-  CATEGORY_ICONS,
   isPreset,
   MAX_CATEGORY_NAME,
   type Category,
@@ -178,26 +178,7 @@ function CategoryForm({
         />
         <SaveButton busy={busy} disabled={!name.trim()} />
       </div>
-      <div role="group" aria-label="Icon" className="grid grid-cols-7 gap-1.5">
-        {CATEGORY_ICONS.map((option) => {
-          const Icon = ICONS[option];
-          const isOn = icon === option;
-          return (
-            <button
-              key={option}
-              type="button"
-              aria-label={`${option} icon`}
-              aria-pressed={isOn}
-              onClick={() => setIcon(option)}
-              className={`flex h-10 items-center justify-center rounded-xl ${
-                isOn ? `${soft} ${text} ring-2 ring-current` : 'border border-ui-200 text-ui-600'
-              }`}
-            >
-              <Icon className="h-[18px] w-[18px]" />
-            </button>
-          );
-        })}
-      </div>
+      <IconGrid value={icon} onClass={`${soft} ${text}`} onPick={setIcon} />
       <div role="group" aria-label="Color" className="flex justify-between">
         {(Object.keys(CATEGORY_COLORS) as CategoryColor[]).map((option) => (
           <button

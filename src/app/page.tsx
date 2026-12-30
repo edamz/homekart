@@ -75,6 +75,7 @@ import MyPartCard from '@/components/MyPartCard';
 import CategoryIcon from '@/components/CategoryIcon';
 import { CategorySelect } from '@/components/CategoryPicker';
 import { categoryOf, choicesFor, MONTHLY_CATEGORIES, type Category } from '@/lib/categories';
+import Rearrange, { dragClass } from '@/components/Rearrange';
 import QuickAddSheet from '@/components/QuickAddSheet';
 import ShoppingList, { selectShoppingList } from '@/components/ShoppingList';
 import PracticeMode from '@/components/PracticeMode';
@@ -259,9 +260,6 @@ function readAppLink(search: string): AppLink | null {
   return params.get('tab') ? null : { tab: 'log', env };
 }
 
-/** How long to hold an entry to repeat it. */
-const HOLD_MS = 500;
-
 function isRealDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
@@ -348,8 +346,8 @@ export default function HomeKartApp() {
   /** The open budget's own categories, or null when it has only what each starts with. */
   const [ownCategories, setOwnCategories] = useState<Category[] | null>(null);
   const categories = ownCategories ?? MONTHLY_CATEGORIES;
-  /** What the item being added is for. */
-  const [quickCategory, setQuickCategory] = useState<string | null>(null);
+  /** What they chose for the item being added, or undefined until they do. */
+  const [quickCategory, setQuickCategory] = useState<string | null | undefined>(undefined);
   /** The same list again changes nothing on screen. */
   const showCategories = useCallback((next: Category[] | null) => {
     setOwnCategories((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
@@ -396,7 +394,6 @@ export default function HomeKartApp() {
   } | null>(null);
   const pendingDeleteRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const holdPointRef = useRef({ x: 0, y: 0 });
   const [swipingId, setSwipingId] = useState<string | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<number>(0);
   /** Entries left in a month their date doesn't match, so the app doesn't ask again. */
@@ -404,9 +401,6 @@ export default function HomeKartApp() {
   const [movingMisplaced, setMovingMisplaced] = useState(false);
   /** Entries just added, which beat like a heart for a moment. */
   const [addedIds, setAddedIds] = useState<string[]>([]);
-  /** The entry being held down long enough to repeat it on release. */
-  const [heldId, setHeldId] = useState<string | null>(null);
-  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; id: string } | null>(null);
 
   const lastEntriesSigRef = useRef<string>('');
@@ -452,7 +446,7 @@ export default function HomeKartApp() {
     setTrendsFailed(false);
     setMonthlyBudget(saved?.budget ?? 0);
     setOwnCategories(saved?.categories ?? null);
-    setQuickCategory(null);
+    setQuickCategory(undefined);
     setDeletedBackup(null);
     setShowSettingsModal(false);
     try {
@@ -1203,7 +1197,7 @@ export default function HomeKartApp() {
       setMonthKey(getMaldivesMonthKey());
       setFormError(null);
       setQuickInput(text);
-      setQuickCategory(entry.type ?? null);
+      setQuickCategory(entry.type);
       if (!hasAddPanel) setShowQuickAdd(true);
     });
     quickInputRef.current?.focus();
@@ -1226,12 +1220,6 @@ export default function HomeKartApp() {
     } catch {
       // Ignore storage errors
     }
-  };
-
-  const cancelHold = () => {
-    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-    holdTimerRef.current = null;
-    setHeldId(null);
   };
 
   /** Saves an entry, or keeps it to send later. Resolves to an error message, or null. */
@@ -1270,7 +1258,7 @@ export default function HomeKartApp() {
     return null;
   };
 
-  const handleQuickAdd = async (e: React.FormEvent) => {
+  const handleQuickAdd = async (e: React.FormEvent, category: string | null) => {
     e.preventDefault();
     const { cleaned, entryDate } = resolveQuickDate(quickInput, monthKey);
     const parsed = parseSmartLine(cleaned);
@@ -1299,7 +1287,7 @@ export default function HomeKartApp() {
       items: capitalizeItems(parsed.items),
       amount: parsed.amount,
       entry_date: entryDate,
-      ...(quickCategory ? { type: quickCategory } : {}),
+      ...(category ? { type: category } : {}),
     };
 
     savingRef.current = true;
@@ -1310,7 +1298,7 @@ export default function HomeKartApp() {
     setFormError(message);
     if (!message) {
       setQuickInput('');
-      setQuickCategory(null);
+      setQuickCategory(undefined);
       setShowQuickAdd(false);
       showAdded(newEntry.id);
     }
@@ -1502,108 +1490,38 @@ export default function HomeKartApp() {
     }
   };
 
-  const moveEntry = async (index: number, targetIndex: number) => {
+  /** Puts one day's items in this order. */
+  const arrangeEntries = async (ids: string[]) => {
     if (isReordering) return;
-    if (targetIndex < 0 || targetIndex >= entries.length) return;
-
     setIsReordering(true);
-
-    const currentEntry = entries[index];
-    const targetEntry = entries[targetIndex];
-
-    const parsedEditAmt = parseFloat(editAmount);
-    const activeItems =
-      editingId === currentEntry.id && editItems.trim()
-        ? editItems.trim()
-        : currentEntry.items;
-    const activeAmount =
-      editingId === currentEntry.id && !isNaN(parsedEditAmt)
-        ? parsedEditAmt
-        : currentEntry.amount;
-    const activeDate =
-      editingId === currentEntry.id
-        ? editDate || null
-        : currentEntry.entry_date ?? null;
-    const targetDate = targetEntry.entry_date ?? null;
-    const activeType =
-      editingId === currentEntry.id ? (editCategory ?? undefined) : currentEntry.type;
-
-    const updated = [...entries];
-    updated[index] = {
-      ...currentEntry,
-      items: targetEntry.items,
-      amount: targetEntry.amount,
-      entry_date: targetDate,
-      type: targetEntry.type,
-    };
-    updated[targetIndex] = {
-      ...targetEntry,
-      items: activeItems,
-      amount: activeAmount,
-      entry_date: activeDate,
-      type: activeType,
-    };
-    lastEntriesSigRef.current = getEntriesSignature(updated);
-    changeEntries(updated);
-
-    if (editingId === currentEntry.id) {
-      setEditingId(targetEntry.id);
-      setEditItems(activeItems);
-      setEditAmount(String(activeAmount));
-      setEditDate(activeDate ?? '');
-    }
-
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    const next = [...ids];
+    // The others keep their places.
+    const arranged = entries.map((entry) =>
+      ids.includes(entry.id) ? (byId.get(next.shift() ?? '') ?? entry) : entry
+    );
+    lastEntriesSigRef.current = getEntriesSignature(arranged);
+    changeEntries(arranged);
     try {
-      const responses = await Promise.all([
-        apiFetch('/api/entries', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: currentEntry.id,
-            items: targetEntry.items,
-            amount: targetEntry.amount,
-            entry_date: targetDate,
-            ...typeChange(currentEntry.type, targetEntry.type),
-          }),
-        }),
-        apiFetch('/api/entries', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: targetEntry.id,
-            items: activeItems,
-            amount: activeAmount,
-            entry_date: activeDate,
-            ...typeChange(targetEntry.type, activeType),
-          }),
-        }),
-      ]);
-      if (responses.some((r) => !r.ok)) throw new Error('Reorder rejected');
+      const res = await apiFetch('/api/entries', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ env_key: envKey, order: ids }),
+      });
+      if (!res.ok) throw new Error('Reorder rejected');
     } catch (err) {
       console.error('Reorder failed', err);
-      // A half-finished swap would overwrite one entry, so put both back.
-      await Promise.allSettled(
-        [currentEntry, targetEntry].map((item) =>
-          apiFetch('/api/entries', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: item.id,
-              items: item.items,
-              amount: item.amount,
-              entry_date: item.entry_date ?? null,
-              ...(activeType || targetEntry.type || currentEntry.type
-                ? { type: item.type ?? null }
-                : {}),
-            }),
-          })
-        )
-      );
       await fetchEntries();
       setErrorBanner('Could not save the new order. Please check it.');
     } finally {
       setIsReordering(false);
     }
+  };
+  /** Moves an item one place up or down in its day. */
+  const stepEntry = (group: Entry[], from: number, step: number) => {
+    const ids = group.map(({ id }) => id);
+    ids.splice(from + step, 0, ...ids.splice(from, 1));
+    arrangeEntries(ids);
   };
 
   const deleteEntryWithUndo = async (entry: Entry, index: number) => {
@@ -2684,7 +2602,16 @@ entryGroups.map((group) => (
                     <span className="tabular-nums">{figure(group.total)}</span>
                   </h2>
                 )}
-                <div className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden pc:rounded-none pc:border-x-0 pc:border-b-0 pc:border-ui-100 pc:shadow-none">
+                <Rearrange
+                  enabled={canAdd && !editingId}
+                  canMove={!searchQuery.trim() && !isReordering && group.entries.length > 1}
+                  onOrder={arrangeEntries}
+                  onHold={(id) => {
+                    const held = group.entries.find((entry) => entry.id === id);
+                    if (held) repeatEntry(held);
+                  }}
+                  className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm overflow-hidden pc:rounded-none pc:border-x-0 pc:border-b-0 pc:border-ui-100 pc:shadow-none"
+                >
                   {group.entries.map((entry, idx) => {
                     const realIndex = entries.findIndex((e) => e.id === entry.id);
                     const isSearching = searchQuery.trim() !== '';
@@ -2692,9 +2619,12 @@ entryGroups.map((group) => (
                     const formattedShortDate = isSearching ? formatEntryDate(entry.entry_date) : null;
 
                     return (
-                      <React.Fragment key={entry.id}>
-
-                        <div id={`entry-${entry.id}`} className="relative overflow-hidden">
+                        <li
+                          key={entry.id}
+                          id={`entry-${entry.id}`}
+                          data-row={entry.id}
+                          className={`relative overflow-hidden ${dragClass}`}
+                        >
                           {swipingId === entry.id && swipeOffset < 0 && (
                             <div className={`absolute inset-y-0 right-0 flex items-center justify-end pr-4 text-white text-xs font-bold w-full pointer-events-none transition-colors ${
                               swipingId === entry.id && swipeOffset <= -75 ? 'bg-rose-700' : 'bg-rose-600'
@@ -2705,15 +2635,6 @@ entryGroups.map((group) => (
                           )}
                           <div
                             onTouchStart={(e) => {
-                              cancelHold();
-                              const onButton = (e.target as HTMLElement).closest('button');
-                              if (editingId !== entry.id && !onButton && e.touches.length === 1) {
-                                holdPointRef.current = {
-                                  x: e.touches[0].clientX,
-                                  y: e.touches[0].clientY,
-                                };
-                                holdTimerRef.current = setTimeout(() => setHeldId(entry.id), HOLD_MS);
-                              }
                               if (editingId === entry.id || isSearching || e.touches.length !== 1) return;
                               touchStartRef.current = {
                                 x: e.touches[0].clientX,
@@ -2724,14 +2645,8 @@ entryGroups.map((group) => (
                               setSwipeOffset(0);
                             }}
                             onTouchMove={(e) => {
-                              if (
-                                Math.hypot(
-                                  e.touches[0].clientX - holdPointRef.current.x,
-                                  e.touches[0].clientY - holdPointRef.current.y
-                                ) > 10
-                              ) {
-                                cancelHold();
-                              }
+                              // Picked up to put it in another place.
+                              if (e.currentTarget.closest('[data-dragging]')) touchStartRef.current = null;
                               if (!touchStartRef.current || touchStartRef.current.id !== entry.id || e.touches.length !== 1) return;
                               const dx = e.touches[0].clientX - touchStartRef.current.x;
                               const dy = e.touches[0].clientY - touchStartRef.current.y;
@@ -2748,23 +2663,11 @@ entryGroups.map((group) => (
                               }
                             }}
                             onTouchCancel={() => {
-                              cancelHold();
                               touchStartRef.current = null;
                               setSwipingId(null);
                               setSwipeOffset(0);
                             }}
                             onTouchEnd={(e) => {
-                              const held = heldId === entry.id;
-                              cancelHold();
-                              if (held) {
-                                // Opened on release, as iPhones only show the keyboard then.
-                                e.preventDefault();
-                                touchStartRef.current = null;
-                                setSwipingId(null);
-                                setSwipeOffset(0);
-                                repeatEntry(entry);
-                                return;
-                              }
                               if (touchStartRef.current && touchStartRef.current.id === entry.id) {
                                 if (swipeOffset <= -75) {
                                   deleteEntryWithUndo(entry, realIndex);
@@ -2785,7 +2688,7 @@ entryGroups.map((group) => (
                             className={`relative z-10 pl-3 pr-2.5 flex ${showsCategories ? 'items-center' : 'items-start'} gap-2 ${
                               editingId === entry.id
                                 ? `${ui.activeBgSoft} py-2.5`
-                                : `${heldId === entry.id ? 'bg-ui-100' : 'bg-ui-0'} py-1.5 select-none sm:select-auto [-webkit-touch-callout:none]`
+                                : 'bg-ui-0 py-1.5'
                             } ${addedIds.includes(entry.id) ? `heartbeat ${ui.beat}` : ''}`}
                           >
                           {editingId === entry.id ? (
@@ -2819,7 +2722,7 @@ entryGroups.map((group) => (
                                   <>
                                     <button
                                       type="button"
-                                      onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx - 1]))}
+                                      onClick={() => stepEntry(group.entries, idx, -1)}
                                       disabled={idx === 0 || isReordering}
                                       className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
                                       title="Move Up"
@@ -2828,7 +2731,7 @@ entryGroups.map((group) => (
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => moveEntry(realIndex, entries.indexOf(group.entries[idx + 1]))}
+                                      onClick={() => stepEntry(group.entries, idx, 1)}
                                       disabled={idx === group.entries.length - 1 || isReordering}
                                       className="p-1.5 bg-ui-0 border border-ui-300 disabled:opacity-30 text-ui-600 rounded-md active:scale-95"
                                       title="Move Down"
@@ -2906,11 +2809,10 @@ entryGroups.map((group) => (
                             </>
                           )}
                           </div>
-                        </div>
-                      </React.Fragment>
+                        </li>
                     );
                   })}
-                </div>
+                </Rearrange>
               </section>
             ))
           )}
@@ -3280,10 +3182,13 @@ entryGroups.map((group) => (
           data={inbox.data}
           failed={inbox.failed}
           today={getMaldivesDateKey()}
-          onOpen={(url) => {
+          onOpen={(item) => {
             setInboxTop(null);
-            openLinkRef.current(url);
+            inbox.readOne(item);
+            openLinkRef.current(item.url);
           }}
+          onRead={inbox.readOne}
+          onReadAll={inbox.readAll}
           onClose={closeInbox}
         />
       )}

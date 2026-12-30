@@ -7,6 +7,8 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 // One homekart_settings row for each message to each person, so two that arrive
 // together can't lose either.
 export const INBOX = 'inbox:';
+/** And one for each message someone marked as read, until all of them are. */
+export const INBOX_READ = 'inbox-read:';
 
 export interface StoredNote {
   kind: InboxKind;
@@ -50,12 +52,15 @@ export async function saveToInbox(
   }
 }
 
-/** Removes messages that are too old to show. */
+/** Removes messages that are too old to show, and that they were read. */
 export async function clearOldNotes(): Promise<void> {
-  const { error } = await getSupabaseAdmin()
-    .from('homekart_settings')
-    .delete()
-    .like('key', `${INBOX}%`)
-    .lt('updated_at', new Date(Date.now() - INBOX_DAYS * 86400000).toISOString());
-  if (error) throw new Error(error.message);
+  const oldest = new Date(Date.now() - INBOX_DAYS * 86400000).toISOString();
+  for (const start of [INBOX, INBOX_READ]) {
+    const { error } = await getSupabaseAdmin()
+      .from('homekart_settings')
+      .delete()
+      .like('key', `${start}%`)
+      .lt('updated_at', oldest);
+    if (error) throw new Error(error.message);
+  }
 }

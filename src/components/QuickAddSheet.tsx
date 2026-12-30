@@ -7,6 +7,7 @@ import { CategoryPills } from '@/components/CategoryPicker';
 import { AddFrame } from '@/components/SpendingParts';
 import { choicesFor, type Category } from '@/lib/categories';
 import { pricesFor, type LastPrice } from '@/lib/prices';
+import { suggestCategory } from '@/lib/suggest-category';
 import { getMaldivesDateKey, parseSmartLine } from '@/lib/supabase';
 
 /** With the year when it wasn't this year. */
@@ -46,13 +47,14 @@ interface QuickAddSheetProps {
   quickPreview: { items: string; amount: number; dateLabel: string | null } | null;
   frequentStaples: string[];
   onStapleTap: (staple: string) => void;
-  onSubmit: (e: React.FormEvent) => void;
+  /** Gets the category too, which may be the suggested one. */
+  onSubmit: (e: React.FormEvent, category: string | null) => void;
   onClose: () => void;
   /** Left out when offline, where pasting is not available. */
   onOpenPaste?: () => void;
   categories: Category[];
-  /** The id of the one chosen for what is being added. */
-  category: string | null;
+  /** The one chosen for what is being added, null for none, or undefined to suggest one. */
+  category: string | null | undefined;
   onCategory: (id: string | null) => void;
   error: string | null;
   saving: boolean;
@@ -81,9 +83,11 @@ export default function QuickAddSheet({
   error,
   saving,
 }: QuickAddSheetProps) {
-  const [found, setFound] = useState<{ envKey: string; prices: Record<string, LastPrice> } | null>(
-    null
-  );
+  const [found, setFound] = useState<{
+    envKey: string;
+    prices: Record<string, LastPrice>;
+    learned: Record<string, string>;
+  } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     (async () => {
@@ -93,7 +97,9 @@ export default function QuickAddSheet({
           signal: controller.signal,
         });
         const json = await res.json();
-        if (res.ok && json.prices) setFound({ envKey, prices: json.prices });
+        if (res.ok && json.prices) {
+          setFound({ envKey, prices: json.prices, learned: json.learned ?? {} });
+        }
       } catch {
         // Only a hint, so nothing to report.
       }
@@ -106,9 +112,19 @@ export default function QuickAddSheet({
     // Never show one list's prices on another.
     found?.envKey === envKey ? pricesFor(parseSmartLine(typed)?.items ?? typed, found.prices) : [];
 
+  /** What they chose, or until then, what fits what is typed. */
+  const chosen =
+    category === undefined
+      ? suggestCategory(
+          parseSmartLine(typed)?.items ?? typed,
+          found?.envKey === envKey ? found.learned : {},
+          categories
+        )
+      : category;
+
   return (
     <AddFrame name={ui.name} panel={panel} onClose={onClose}>
-      <form onSubmit={onSubmit} className="flex gap-1.5">
+      <form onSubmit={(e) => onSubmit(e, chosen)} className="flex gap-1.5">
         <input
           ref={quickInputRef}
           data-add-box={panel || undefined}
@@ -138,8 +154,14 @@ export default function QuickAddSheet({
         )}
       </form>
 
-      {choicesFor(categories, category).length > 0 && (
-        <CategoryPills optional categories={categories} value={category} onChange={onCategory} />
+      {choicesFor(categories, chosen).length > 0 && (
+        <CategoryPills
+          optional
+          categories={categories}
+          value={chosen}
+          // The first tap on a suggested one keeps it.
+          onChange={(next) => onCategory(category === undefined ? (next ?? chosen) : next)}
+        />
       )}
 
       {error && (
