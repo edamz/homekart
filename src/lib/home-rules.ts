@@ -1,3 +1,4 @@
+import { isIconId } from '@/lib/bill-icons';
 import { round } from '@/lib/money';
 import { billCost, isOverdue, isToPay } from '@/lib/bill-dates';
 import { findHolder, homeMoney, settle, type HomeMoney } from '@/lib/home-money';
@@ -502,7 +503,14 @@ export function billChange(
 
   const change = (bills: Bill[]): Bill[] | string => {
     if (action === 'save') {
-      const details = { name, amount, due_day, occasional };
+      const details = {
+        name,
+        amount,
+        due_day,
+        occasional,
+        // Left as it was by an app opened before there were icons.
+        ...(body.icon === undefined ? {} : { icon: isIconId(body.icon) ? body.icon : undefined }),
+      };
       const sameName = bills.some(
         (bill) => bill.id !== id && bill.name.toLowerCase() === name.toLowerCase()
       );

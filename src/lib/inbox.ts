@@ -12,7 +12,7 @@ import { canOpen, type Person } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { fetchAllRows, getMaldivesDateKey, getSupabaseAdmin } from '@/lib/supabase';
 import { readTripIds } from '@/lib/trips';
-import { INBOX } from '@/lib/inbox-store';
+import { INBOX, INBOX_READ } from '@/lib/inbox-store';
 
 const seenKey = (id: EnvKey) => `inbox-seen:${id}`;
 const DAY_MS = 86400000;
@@ -37,6 +37,38 @@ async function readSeen(id: EnvKey): Promise<string> {
 export async function markInboxSeen(id: EnvKey, until: string): Promise<void> {
   await claimValue(seenKey(id), until, (seen) => (seen ?? '') < until);
 }
+
+async function readMarks(id: EnvKey): Promise<Set<string>> {
+  const start = `${INBOX_READ}${id}:`;
+  const rows = await fetchAllRows<{ key: string }>((from, to) =>
+    getSupabaseAdmin()
+      .from('homekart_settings')
+      .select('key')
+      .like('key', `${start}%`)
+      .order('key')
+      .range(from, to)
+  );
+  return new Set(rows.map(({ key }) => key.slice(start.length)));
+}
+
+/** Marks some messages as read, a row for each so two phones can't lose either's. */
+export async function markInboxRead(id: EnvKey, marks: string[]): Promise<void> {
+  const updated_at = new Date().toISOString();
+  const { error } = await getSupabaseAdmin()
+    .from('homekart_settings')
+    .upsert(
+      [...new Set(marks)].map((mark) => ({
+        key: `${INBOX_READ}${id}:${mark}`,
+        value: '1',
+        updated_at,
+      })),
+      { onConflict: 'key' }
+    );
+  if (error) throw new Error(error.message);
+}
+
+/** Whether a message is still new. */
+type IsNew = (mark: string, at: string) => boolean;
 
 /** The messages about what this person may still open. */
 async function readNotes(
@@ -71,13 +103,13 @@ async function readNotes(
 }
 
 /** Puts what one person added to one place on one day into one line. */
-function groupNotes(notes: Array<StoredNote & { id: string }>, seen: string): InboxItem[] {
+function groupNotes(notes: Array<StoredNote & { id: string }>, isNew: IsNew): InboxItem[] {
   const groups = new Map<string, Array<StoredNote & { id: string }>>();
   for (const note of notes) {
-    const { added, at } = note;
+    const { added, at, id } = note;
     // Shared, taken back and shared again is still one message.
     const group = added
-      ? [added.who, added.where, getMaldivesDateKey(new Date(at)), at > seen].join('|')
+      ? [added.who, added.where, getMaldivesDateKey(new Date(at)), isNew(id, at)].join('|')
       : note.kind === 'shared'
         ? `shared|${note.url}`
         : note.id;
@@ -85,7 +117,8 @@ function groupNotes(notes: Array<StoredNote & { id: string }>, seen: string): In
   }
   return [...groups.values()].map((group) => {
     const [{ id, kind, title, body, url, at, added }] = group;
-    const item = { id, kind, title, body, url, at, isNew: at > seen };
+    const marks = group.map((note) => note.id);
+    const item = { id, kind, title, body, url, at, isNew: isNew(id, at), marks };
     const count = group.reduce((sum, note) => sum + (note.added?.count ?? 0), 0);
     if (!added || group.length === 1) return item;
     const total = round(group.reduce((sum, n) => sum + (n.added?.total ?? 0), 0));
@@ -98,7 +131,7 @@ function groupNotes(notes: Array<StoredNote & { id: string }>, seen: string): In
 }
 
 /** What waits for this person now, straight from the home budget. */
-async function readNeeds(me: Person, people: Person[], seen: string): Promise<InboxItem[]> {
+async function readNeeds(me: Person, people: Person[], isNew: IsNew): Promise<InboxItem[]> {
   if (!inHome(me)) return [];
   const today = getMaldivesDateKey();
   const paysBills = ['pay', 'manage'].includes(billsAccess(me));
@@ -147,13 +180,20 @@ async function readNeeds(me: Person, people: Person[], seen: string): Promise<In
     }),
   ];
   return needs
-    .map((need) => ({ ...need, isNew: need.at > seen }))
+    .map((need) => {
+      // A bill read when it was due is new again once it is overdue.
+      const mark = `${need.id}@${need.at}`;
+      return { ...need, isNew: isNew(mark, need.at), marks: [mark] };
+    })
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
 export async function readInbox(me: Person, people: Person[]): Promise<InboxData> {
   const now = new Date().toISOString();
-  const seen = await readSeen(me.id);
-  const [needs, notes] = await Promise.all([readNeeds(me, people, seen), readNotes(me, people)]);
-  return { now, needs, messages: groupNotes(notes, seen) };
+  const [seen, read] = await Promise.all([readSeen(me.id), readMarks(me.id)]);
+  const isNew: IsNew = (mark, at) => at > seen && !read.has(mark);
+  const [needs, notes] = await Promise.all([readNeeds(me, people, isNew), readNotes(me, people)]);
+  // One that arrived while this was loading is covered too.
+  const last = notes[0]?.at ?? now;
+  return { now: last > now ? last : now, needs, messages: groupNotes(notes, isNew) };
 }

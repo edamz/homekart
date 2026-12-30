@@ -1,3 +1,4 @@
+import type { CategoryIconId } from '@/lib/categories';
 import type { PartStates } from '@/lib/home-part';
 
 /**
@@ -190,6 +191,8 @@ export interface Bill {
   due_day: number | null;
   /** Comes every few months, like gas. Never overdue, and counts only once paid. */
   occasional?: boolean;
+  /** The one chosen for it. Without it, its name decides. */
+  icon?: CategoryIconId;
   /** Added for one month only, before every bill had to repeat. */
   once?: boolean;
   /** What was really paid, by whom and on which day. */

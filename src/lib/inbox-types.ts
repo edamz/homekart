@@ -9,12 +9,14 @@ export interface InboxItem {
   /** Where in the app a tap leads. */
   url: string;
   at: string;
-  /** It came after the inbox was last opened. */
+  /** Not read yet. */
   isNew: boolean;
+  /** What to send to mark it as read. Several added in a row are one line. */
+  marks: string[];
 }
 
 export interface InboxData {
-  /** When it was read. Opening the inbox marks everything up to then as seen. */
+  /** When this was loaded. Mark All Read covers everything up to then. */
   now: string;
   /** Waiting for this person, until it is done. */
   needs: InboxItem[];

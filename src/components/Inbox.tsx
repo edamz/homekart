@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   CalendarDays,
+  Check,
   List,
   ReceiptText,
   ShoppingBag,
@@ -44,16 +45,128 @@ function timeText(at: string, today: string, dayOnly: boolean): string {
       });
 }
 
+/** How far to swipe to mark a message as read. */
+const SWIPE_PX = 70;
+
+/** One message. Swiping a new one either way marks it as read, as does opening it. */
+function InboxRow({
+  item,
+  time,
+  onOpen,
+  onRead,
+}: {
+  item: InboxItem;
+  time: string;
+  onOpen: (item: InboxItem) => void;
+  onRead: (item: InboxItem) => void;
+}) {
+  const [Icon, color] = LOOKS[item.kind];
+  const [offset, setOffset] = useState(0);
+  const startRef = useRef<{ x: number; y: number; isSwipe: boolean } | null>(null);
+  const willRead = Math.abs(offset) >= SWIPE_PX;
+  const stop = () => {
+    startRef.current = null;
+    setOffset(0);
+  };
+  return (
+    <li
+      className="relative touch-pan-y overflow-hidden"
+      onTouchStart={(e) => {
+        const { clientX, clientY } = e.touches[0];
+        startRef.current =
+          item.isNew && e.touches.length === 1 ? { x: clientX, y: clientY, isSwipe: false } : null;
+      }}
+      onTouchMove={(e) => {
+        const start = startRef.current;
+        if (!start) return;
+        const dx = e.touches[0].clientX - start.x;
+        const dy = e.touches[0].clientY - start.y;
+        if (!start.isSwipe) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+          // Up or down scrolls.
+          if (Math.abs(dy) >= Math.abs(dx)) return stop();
+          start.isSwipe = true;
+        }
+        setOffset(Math.max(-120, Math.min(120, dx)));
+      }}
+      onTouchCancel={stop}
+      onTouchEnd={(e) => {
+        if (startRef.current?.isSwipe && e.cancelable) e.preventDefault();
+        if (willRead) onRead(item);
+        stop();
+      }}
+    >
+      {offset !== 0 && (
+        <span
+          aria-hidden
+          style={{ width: Math.abs(offset) }}
+          className={`absolute inset-y-0 flex items-center justify-center gap-1 overflow-hidden text-xs font-bold text-white ${
+            offset > 0 ? 'left-0' : 'right-0'
+          } ${willRead ? 'bg-blue-700' : 'bg-blue-600'}`}
+        >
+          <Check className="h-4 w-4 shrink-0" strokeWidth={3} />
+          Read
+        </span>
+      )}
+      <div
+        className="flex items-start"
+        style={{
+          transform: offset ? `translateX(${offset}px)` : undefined,
+          transition: offset ? undefined : 'transform 150ms',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => onOpen(item)}
+          className="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5 text-left"
+        >
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${color}`}>
+            <Icon className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 flex-1 break-words">
+            <span
+              className={`block text-sm leading-snug text-ui-900 ${
+                item.isNew ? 'font-bold' : 'font-medium'
+              }`}
+            >
+              {item.title}
+            </span>
+            <span className="block text-xs text-ui-500">{item.body}</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5 pt-0.5 text-[11px] text-ui-500">
+            {time}
+            {item.isNew && (
+              <span role="img" aria-label="New" className="h-2 w-2 rounded-full bg-rose-600" />
+            )}
+          </span>
+        </button>
+        {item.isNew && (
+          <button
+            type="button"
+            title="Mark as Read"
+            aria-label={`Mark as read: ${item.title}`}
+            onClick={() => onRead(item)}
+            className="mr-1.5 mt-1.5 hidden shrink-0 rounded-lg p-1.5 text-ui-500 hover:bg-ui-100 hover:text-ui-900 pc:block"
+          >
+            <Check className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
 interface GroupProps {
   title: string;
   items: InboxItem[];
   today: string;
   /** These wait for the person. */
   waiting?: boolean;
-  onOpen: (url: string) => void;
+  onOpen: (item: InboxItem) => void;
+  onRead: (item: InboxItem) => void;
 }
 
-function Group({ title, items, today, waiting = false, onOpen }: GroupProps) {
+function Group({ title, items, today, waiting = false, onOpen, onRead }: GroupProps) {
   if (items.length === 0) return null;
   return (
     <section aria-label={title}>
@@ -65,50 +178,21 @@ function Group({ title, items, today, waiting = false, onOpen }: GroupProps) {
         {title}
       </h3>
       <ul
-        className={`divide-y rounded-xl border ${
+        className={`divide-y overflow-hidden rounded-xl border ${
           waiting
             ? 'divide-amber-200 border-amber-300 bg-amber-50 dark:divide-amber-500/30 dark:border-amber-500/40 dark:bg-amber-500/10'
             : 'divide-ui-100 border-ui-200 bg-ui-0'
         }`}
       >
-        {items.map((item) => {
-          const [Icon, color] = LOOKS[item.kind];
-          return (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(item.url)}
-                className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left"
-              >
-                <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${color}`}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span className="min-w-0 flex-1 break-words">
-                  <span
-                    className={`block text-sm leading-snug text-ui-900 ${
-                      item.isNew ? 'font-bold' : 'font-medium'
-                    }`}
-                  >
-                    {item.title}
-                  </span>
-                  <span className="block text-xs text-ui-500">{item.body}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5 pt-0.5 text-[11px] text-ui-500">
-                  {timeText(item.at, today, waiting)}
-                  {item.isNew && (
-                    <span
-                      role="img"
-                      aria-label="New"
-                      className="h-2 w-2 rounded-full bg-rose-600"
-                    />
-                  )}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+        {items.map((item) => (
+          <InboxRow
+            key={item.id}
+            item={item}
+            time={timeText(item.at, today, waiting)}
+            onOpen={onOpen}
+            onRead={onRead}
+          />
+        ))}
       </ul>
     </section>
   );
@@ -121,6 +205,8 @@ export default function Inbox({
   failed,
   today,
   onOpen,
+  onRead,
+  onReadAll,
   onClose,
 }: {
   /** Where the bell ends, so it opens right under it. */
@@ -129,7 +215,9 @@ export default function Inbox({
   failed: boolean;
   /** Today's date in the Maldives. */
   today: string;
-  onOpen: (url: string) => void;
+  onOpen: (item: InboxItem) => void;
+  onRead: (item: InboxItem) => void;
+  onReadAll: () => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -141,6 +229,7 @@ export default function Inbox({
   }, [onClose]);
   const messages = data?.messages ?? [];
   const isToday = ({ at }: InboxItem) => getMaldivesDateKey(new Date(at)) === today;
+  const hasNew = [...(data?.needs ?? []), ...messages].some(({ isNew }) => isNew);
   const isEmpty = data !== null && data.needs.length === 0 && messages.length === 0;
   return (
     <div
@@ -156,7 +245,16 @@ export default function Inbox({
         className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl bg-ui-50 shadow-2xl"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-ui-50 px-4 pb-2 pt-4">
-          <h2 className="text-base font-bold text-ui-900">Inbox</h2>
+          <h2 className="flex-1 text-base font-bold text-ui-900">Inbox</h2>
+          {hasNew && (
+            <button
+              type="button"
+              onClick={onReadAll}
+              className="shrink-0 py-1 text-xs font-semibold text-ui-600 underline underline-offset-2"
+            >
+              Mark All Read
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -184,12 +282,22 @@ export default function Inbox({
               </p>
             </div>
           )}
-          <Group title="Needs You" waiting items={data?.needs ?? []} {...{ today, onOpen }} />
-          <Group title="Today" items={messages.filter(isToday)} {...{ today, onOpen }} />
+          {hasNew && (
+            <p className="px-1 text-[11px] text-ui-500 pc:hidden">
+              Swipe a message to mark it as read.
+            </p>
+          )}
+          <Group
+            title="Needs You"
+            waiting
+            items={data?.needs ?? []}
+            {...{ today, onOpen, onRead }}
+          />
+          <Group title="Today" items={messages.filter(isToday)} {...{ today, onOpen, onRead }} />
           <Group
             title="Earlier"
             items={messages.filter((item) => !isToday(item))}
-            {...{ today, onOpen }}
+            {...{ today, onOpen, onRead }}
           />
         </div>
       </div>

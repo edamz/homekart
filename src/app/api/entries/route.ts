@@ -1,6 +1,7 @@
 import { round } from '@/lib/money';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { alertIfNearBudget } from '@/lib/budget';
+import { rearrange } from '@/lib/rearrange';
 import { isCategoryId } from '@/lib/categories';
 import { removeTypes, saveTypes, withTypes } from '@/lib/category-store';
 import { capitalizeItems } from '@/lib/item-name';
@@ -10,6 +11,9 @@ import { notifyHomeEntries } from '@/lib/push';
 import { getPerson, requireApp, requireList, findEntryEnv } from '@/lib/access';
 import type { EnvKey } from '@/lib/people-types';
 import { parseEnvKey } from '@/lib/shortcut-auth';
+
+/** More than anyone buys in a day, and still a short enough address to ask for. */
+const MAX_ARRANGED = 150;
 
 interface ParsedEntryLine {
   items: string;
@@ -227,12 +231,46 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ entry: await withType(data, body.type) }, { status: 201 });
 }
 
+/** Puts a day's items in another order, which is the one they were added in. */
+async function arrange(req: NextRequest, body: { env_key?: unknown; order: unknown[] }) {
+  const envKey = parseEnvKey(body.env_key);
+  const envDenied = await requireList(req, envKey, true);
+  if (envDenied) return envDenied;
+  const ids = body.order.filter((id): id is string => typeof id === 'string');
+  if (ids.length < 2 || ids.length > MAX_ARRANGED) {
+    return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 });
+  }
+  const table = () => getSupabaseAdmin().from('homekart_entries');
+  const { data, error } = await table()
+    .select('id, created_at')
+    .eq('env_key', envKey)
+    .is('deleted_at', null)
+    .in('id', ids);
+  if (error) return databaseProblem(error, 'save the order');
+  const rows = (data ?? []).map((row) => ({ id: row.id, added: String(row.created_at) }));
+  // The app shows the first one added at the top here, and the last one in a short-term budget.
+  const times = rearrange(rows, [...ids].reverse());
+  const results = await Promise.all(
+    rows
+      .filter(({ id, added }) => Date.parse(times.get(id) ?? '') !== Date.parse(added))
+      .map(({ id }) =>
+        table()
+          .update({ created_at: times.get(id) })
+          .eq('id', id)
+          .eq('env_key', envKey)
+      )
+  );
+  const failed = results.find((result) => result.error)?.error;
+  return failed ? databaseProblem(failed, 'save the order') : NextResponse.json({ ok: true });
+}
+
 export async function PATCH(req: NextRequest) {
   const denied = await requireApp(req, true);
   if (denied) return denied;
   const supabase = getSupabaseAdmin();
 
   const body = await req.json();
+  if (Array.isArray(body.order)) return arrange(req, body);
   const id = typeof body.id === 'string' ? body.id : '';
 
   if (!id) {

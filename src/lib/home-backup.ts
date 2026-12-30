@@ -1,4 +1,5 @@
 import { figure } from '@/lib/money';
+import { isIconId } from '@/lib/bill-icons';
 import type { Person } from '@/lib/people';
 import type { Bill, Carry, HomeShare, SettleHow } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -192,6 +193,7 @@ function parseBills(value: unknown): { bills: Bill[] } | null {
       amount,
       due_day: due_day as number | null,
       ...(typeof bill.occasional === 'boolean' ? { occasional: bill.occasional } : {}),
+      ...(isIconId(bill.icon) ? { icon: bill.icon } : {}),
       ...(bill.once === true ? { once: true } : {}),
       paid: payment,
     });

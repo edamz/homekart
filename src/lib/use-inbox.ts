@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { InboxData } from '@/lib/inbox-types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { InboxData, InboxItem } from '@/lib/inbox-types';
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -7,8 +7,8 @@ type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 export function useInbox(personId: string | null, refreshCount: number, apiFetch: ApiFetch) {
   const [data, setData] = useState<(InboxData & { of: string }) | null>(null);
   const [failed, setFailed] = useState(false);
-  /** Up to when it was seen here, before the server knows. */
-  const [seen, setSeen] = useState('');
+  /** What was read here, before the server's answer has it. */
+  const [read, setRead] = useState<string[]>([]);
   const personRef = useRef(personId);
   personRef.current = personId;
 
@@ -30,7 +30,7 @@ export function useInbox(personId: string | null, refreshCount: number, apiFetch
   }, [apiFetch, personId]);
 
   useEffect(() => {
-    setSeen('');
+    setRead([]);
   }, [personId]);
 
   useEffect(() => {
@@ -50,25 +50,42 @@ export function useInbox(personId: string | null, refreshCount: number, apiFetch
     };
   }, [load, refreshCount]);
 
-  /** Loads the latest, and marks it as seen. The dots stay until it is opened again. */
-  const open = useCallback(async () => {
-    const latest = await load();
-    if (!latest) return;
-    setSeen(latest.now);
-    try {
-      await apiFetch('/api/inbox', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ until: latest.now }),
-      });
-    } catch {
-      // They only show as new once more.
-    }
-  }, [apiFetch, load]);
+  /** Marks these as read at once, and puts them back if it could not be saved. */
+  const mark = useCallback(
+    async (items: InboxItem[], body: { read: string[] } | { until: string }) => {
+      const marks = items.filter(({ isNew }) => isNew).flatMap((item) => item.marks);
+      if (marks.length === 0) return;
+      setRead((before) => [...before, ...marks]);
+      try {
+        const res = await apiFetch('/api/inbox', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error('Saving failed');
+      } catch {
+        setRead((before) => before.filter((one) => !marks.includes(one)));
+        setFailed(true);
+      }
+    },
+    [apiFetch]
+  );
 
-  const shown = data?.of === personId ? data : null;
-  const newCount = shown
-    ? [...shown.needs, ...shown.messages].filter((item) => item.isNew && item.at > seen).length
-    : 0;
-  return { data: shown, failed, newCount, open };
+  const shown = useMemo(() => {
+    if (!data || data.of !== personId) return null;
+    const known = new Set(read);
+    const withRead = (item: InboxItem) =>
+      item.isNew && item.marks.every((one) => known.has(one)) ? { ...item, isNew: false } : item;
+    return { ...data, needs: data.needs.map(withRead), messages: data.messages.map(withRead) };
+  }, [data, personId, read]);
+  const all = shown ? [...shown.needs, ...shown.messages] : [];
+  return {
+    data: shown,
+    failed,
+    newCount: all.filter(({ isNew }) => isNew).length,
+    /** Loads the latest. */
+    open: load,
+    readOne: (item: InboxItem) => mark([item], { read: item.marks }),
+    readAll: () => shown && mark(all, { until: shown.now }),
+  };
 }

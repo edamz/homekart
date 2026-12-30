@@ -1,7 +1,7 @@
 'use client';
 
 import { figure, figureOf, round } from '@/lib/money';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   ArrowLeftRight,
@@ -46,6 +46,7 @@ import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
 import { lastFirst, rearrange } from '@/lib/rearrange';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { saveFile, shareFile } from '@/lib/save-file';
+import { learnCategories, suggestCategory } from '@/lib/suggest-category';
 import { parseSmartLine } from '@/lib/supabase';
 import {
   budgetOf,
@@ -307,10 +308,21 @@ function AddSpending({
   const [text, setText] = useState(
     again ? `${again.items} ${againForeign?.amount ?? again.amount}` : ''
   );
-  const [type, setType] = useState<string | null>(() => {
+  /** The one they chose, or null to go by what is typed. */
+  const [picked, setPicked] = useState<string | null>(again?.type ?? null);
+  /** What the last one was for, or the only one there is. */
+  const [before, setBefore] = useState<string | null>(() => {
     const choices = choicesFor(trip.categories);
-    return again?.type ?? (choices.length === 1 ? choices[0].id : null);
+    return choices.length === 1 ? choices[0].id : null;
   });
+  const learned = useMemo(
+    () => learnCategories([...trip.items].sort((a, b) => a.added.localeCompare(b.added))),
+    [trip.items]
+  );
+  const type =
+    picked ??
+    suggestCategory(parseSmartLine(text)?.items ?? text, learned, trip.categories) ??
+    before;
   const [date, setDate] = useState(today);
   /** Only asked when people put cash in. */
   const asksCash = hasMoneyIn(trip);
@@ -355,6 +367,8 @@ function AddSpending({
     if (problem) return;
     idRef.current = null;
     setText('');
+    setBefore(type);
+    setPicked(null);
     setIsCash(false);
   };
 
@@ -452,7 +466,7 @@ function AddSpending({
               categories={trip.categories}
               value={type}
               onChange={(next) => {
-                setType(next);
+                setPicked(next);
                 setError(null);
               }}
             />

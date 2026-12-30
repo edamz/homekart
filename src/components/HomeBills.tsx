@@ -2,16 +2,9 @@
 
 import { figure, figureOf, round } from '@/lib/money';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  Circle,
-  CircleAlert,
-  CircleCheck,
-  CircleDashed,
-  Plus,
-  TrendingUp,
-} from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, CircleCheck, Plus, TrendingUp } from 'lucide-react';
+import { ICONS, IconBox } from '@/components/CategoryIcon';
+import IconGrid from '@/components/IconGrid';
 import { fieldClass } from '@/components/SignIn';
 import {
   billCost,
@@ -21,6 +14,8 @@ import {
   percentAboveUsual,
   usualCost,
 } from '@/lib/bill-dates';
+import { billIcon } from '@/lib/bill-icons';
+import { CATEGORY_COLORS, type CategoryIconId } from '@/lib/categories';
 import { getMaldivesDateKey } from '@/lib/supabase';
 import { useWide } from '@/lib/use-wide';
 import type { Bill, BillsAccess, PaidMonth } from '@/lib/people-types';
@@ -106,6 +101,9 @@ export default function HomeBills({
   const [amount, setAmount] = useState('');
   const [dueDay, setDueDay] = useState('');
   const [occasional, setOccasional] = useState(false);
+  /** The icon chosen in the form, or null while the name decides. */
+  const [icon, setIcon] = useState<CategoryIconId | null>(null);
+  const [showIcons, setShowIcons] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [showAllPast, setShowAllPast] = useState(false);
   /** Goes up with each change, so an older answer can't bring back old figures. */
@@ -153,6 +151,8 @@ export default function HomeBills({
     setAmount(String(bill?.amount ?? ''));
     setDueDay(String(bill?.due_day ?? ''));
     setOccasional(bill?.occasional ?? false);
+    setIcon(bill?.icon ?? null);
+    setShowIcons(false);
     setConfirmRemove(false);
     setShowAllPast(false);
     setSaveError(null);
@@ -233,6 +233,9 @@ export default function HomeBills({
     const names = COMMON_NAMES.filter(
       (common) => !bills.some((other) => other.name.toLowerCase() === common.toLowerCase())
     ).slice(0, 5);
+    const formIcon = billIcon({ name, icon: icon ?? undefined });
+    const formIconClass = `${CATEGORY_COLORS[formIcon.color].soft} ${CATEGORY_COLORS[formIcon.color].text}`;
+    const FormIcon = ICONS[formIcon.icon];
     return (
       <form
         className="space-y-2"
@@ -245,21 +248,44 @@ export default function HomeBills({
             amount,
             due_day: dueDay,
             occasional,
+            icon,
           });
         }}
       >
-        <label className="block text-xs font-semibold text-ui-600">
-          Bill Name
-          <input
-            type="text"
-            placeholder="e.g. Electricity"
-            maxLength={40}
-            autoComplete="off"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className={`mt-1 ${fieldClass}`}
+        <div className="flex items-end gap-2">
+          <button
+            type="button"
+            aria-label="Change Icon"
+            aria-expanded={showIcons}
+            onClick={() => setShowIcons(!showIcons)}
+            className={`flex h-[2.875rem] w-11 shrink-0 items-center justify-center rounded-xl ${formIconClass}`}
+          >
+            <FormIcon className="h-5 w-5" />
+          </button>
+          <label className="block min-w-0 flex-1 text-xs font-semibold text-ui-600">
+            Bill Name
+            <input
+              type="text"
+              placeholder="e.g. Electricity"
+              maxLength={40}
+              autoComplete="off"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className={`mt-1 ${fieldClass}`}
+            />
+          </label>
+        </div>
+        {showIcons && (
+          <IconGrid
+            value={formIcon.icon}
+            onClass={formIconClass}
+            columns="grid-cols-5 pc:grid-cols-9"
+            onPick={(next) => {
+              setIcon(next);
+              setShowIcons(false);
+            }}
           />
-        </label>
+        )}
         {!id && names.length > 0 && (
           <div role="group" aria-label="Common bills" className="flex flex-wrap gap-1.5">
             {names.map((common) => (
@@ -543,7 +569,8 @@ export default function HomeBills({
           onClick={() => pick(isOpen ? null : shown.id)}
           className="flex w-full items-center justify-between gap-3 py-2 text-left"
         >
-          <span className="min-w-0">
+          <BillIcon bill={shown} />
+          <span className="min-w-0 flex-1">
             <span className="block break-words text-sm font-semibold text-ui-900">
               {shown.name}
             </span>
@@ -688,17 +715,7 @@ export default function HomeBills({
                       onClick={() => pick(other.id)}
                       className={tabClass(other.id === bill?.id)}
                     >
-                      {other.paid ? (
-                        <CircleCheck
-                          className={`${iconClass} text-emerald-600 dark:text-emerald-400`}
-                        />
-                      ) : late ? (
-                        <CircleAlert className={`${iconClass} text-rose-600 dark:text-rose-400`} />
-                      ) : other.occasional ? (
-                        <CircleDashed className={`${iconClass} text-ui-400`} />
-                      ) : (
-                        <Circle className={`${iconClass} text-ui-400`} />
-                      )}
+                      <BillIcon bill={other} mark={other.paid ? 'paid' : late ? 'late' : null} />
                       <span className="min-w-0 break-words">{other.name}</span>
                     </button>
                   </React.Fragment>
@@ -737,6 +754,33 @@ export default function HomeBills({
         </div>
       )}
     </section>
+  );
+}
+
+/** A bill's icon, and on a phone's tab, whether it is paid or late. */
+function BillIcon({ bill, mark }: { bill: Bill; mark?: 'paid' | 'late' | null }) {
+  const { icon, color } = billIcon(bill);
+  const { soft, text } = CATEGORY_COLORS[color];
+  const Mark = mark === 'paid' ? CircleCheck : CircleAlert;
+  if (mark === undefined) return <IconBox Icon={ICONS[icon]} className={`${soft} ${text}`} />;
+  const Icon = ICONS[icon];
+  return (
+    <span
+      aria-hidden
+      className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${soft} ${text}`}
+    >
+      <Icon className="h-[15px] w-[15px]" />
+      {mark && (
+        <Mark
+          strokeWidth={2.5}
+          className={`absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-ui-0 ${
+            mark === 'paid'
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-rose-600 dark:text-rose-400'
+          }`}
+        />
+      )}
+    </span>
   );
 }
 
