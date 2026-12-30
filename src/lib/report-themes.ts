@@ -1,3 +1,4 @@
+import type { CategoryColor } from '@/lib/categories';
 import type { PersonColor } from '@/lib/people-types';
 
 export type ReportThemeKey = 'emerald' | 'classic' | 'midnight' | 'receipt';
@@ -128,5 +129,33 @@ export const REPORT_PILLS: Record<ReportTheme['pills'], Record<PersonColor, stri
     cyan: 'bg-cyan-900 text-cyan-200',
     orange: 'bg-orange-900 text-orange-200',
     blue: 'bg-blue-900 text-blue-200',
+  },
+};
+
+/** Behind a category's icon, the same in the phone's dark mode. */
+export const REPORT_ICONS: Record<ReportTheme['pills'], Record<CategoryColor, string>> = {
+  light: {
+    sky: 'bg-sky-100 text-sky-700',
+    violet: 'bg-violet-100 text-violet-700',
+    emerald: 'bg-emerald-100 text-emerald-700',
+    pink: 'bg-pink-100 text-pink-700',
+    amber: 'bg-amber-100 text-amber-700',
+    red: 'bg-red-100 text-red-700',
+    slate: 'bg-slate-200 text-slate-600',
+    indigo: 'bg-indigo-100 text-indigo-700',
+    orange: 'bg-orange-100 text-orange-700',
+    teal: 'bg-teal-100 text-teal-700',
+  },
+  dark: {
+    sky: 'bg-sky-900 text-sky-300',
+    violet: 'bg-violet-900 text-violet-300',
+    emerald: 'bg-emerald-900 text-emerald-300',
+    pink: 'bg-pink-900 text-pink-300',
+    amber: 'bg-amber-900 text-amber-300',
+    red: 'bg-red-900 text-red-300',
+    slate: 'bg-slate-700 text-slate-300',
+    indigo: 'bg-indigo-900 text-indigo-300',
+    orange: 'bg-orange-900 text-orange-300',
+    teal: 'bg-teal-900 text-teal-300',
   },
 };

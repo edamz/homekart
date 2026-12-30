@@ -18,15 +18,23 @@ export interface ReportEntry {
 }
 
 /** What was spent on each category, once any item has one. */
-function whereItWent(entries: ReportEntry[], categories: Category[]): ReportSection[] {
+export function whereItWent(
+  entries: Array<Pick<ReportEntry, 'type' | 'amount'>>,
+  categories: Category[]
+): ReportSection[] {
   if (!entries.some(({ type }) => type)) return [];
   const totals = byCategory(entries, categories);
   const most = Math.max(1, ...totals.map(({ amount }) => amount));
+  const all = sum(totals.map(({ amount }) => amount));
+  // Money that came back leaves nothing to take a percent of.
+  const hasPercent = totals.every(({ amount }) => amount > 0);
   return [
     {
       title: 'Where It Went',
       rows: totals.map(({ category, amount }) => ({
         label: category?.name ?? 'No Category',
+        category,
+        note: hasPercent ? `${Math.round((amount / all) * 100)}%` : undefined,
         amount,
         bar: Math.max(0, amount / most),
       })),
