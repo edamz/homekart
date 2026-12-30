@@ -2128,6 +2128,7 @@ export default function HomeKartApp() {
                   isOffline
                   today={getMaldivesDateKey()}
                   themeKey={exportTheme}
+                  onSelectTheme={handleSelectTheme}
                   ui={ui}
                   formatMonth={formatMonthLabel}
                   formatDay={formatDayHeading}
@@ -2898,6 +2899,7 @@ entryGroups.map((group) => (
           myId={me.id}
           today={getMaldivesDateKey()}
           themeKey={exportTheme}
+          onSelectTheme={handleSelectTheme}
           ui={ui}
           formatMonth={formatMonthLabel}
           formatDay={formatDayHeading}

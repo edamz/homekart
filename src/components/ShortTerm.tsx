@@ -3,19 +3,8 @@
 import { figure, figureOf, round } from '@/lib/money';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import {
-  ArrowLeftRight,
-  Banknote,
-  Check,
-  Download,
-  Pencil,
-  Plus,
-  Share,
-  Trash2,
-} from 'lucide-react';
-import { toPng } from 'html-to-image';
+import { ArrowLeftRight, Banknote, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import PendingEntries from '@/components/PendingEntries';
-import ReportCard from '@/components/ReportCard';
 import Choice from '@/components/Choice';
 import {
   AddButton,
@@ -32,6 +21,7 @@ import { CategoryPills, CategorySelect } from '@/components/CategoryPicker';
 import NamePill from '@/components/NamePill';
 import Rearrange, { dragClass } from '@/components/Rearrange';
 import SettleUp from '@/components/SettleUp';
+import TripReport from '@/components/TripReport';
 import {
   cardClass,
   fieldClass,
@@ -42,10 +32,9 @@ import {
 } from '@/components/TripForm';
 import WhereItWent from '@/components/WhereItWent';
 import { CATEGORY_COLORS, categoryOf, choicesFor, type Category } from '@/lib/categories';
-import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
+import type { ReportThemeKey } from '@/lib/report-themes';
 import { lastFirst, rearrange } from '@/lib/rearrange';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
-import { saveFile, shareFile } from '@/lib/save-file';
 import { learnCategories, suggestCategory } from '@/lib/suggest-category';
 import { parseSmartLine } from '@/lib/supabase';
 import {
@@ -64,16 +53,15 @@ import {
   formatTripDates,
   HOME_CURRENCY,
   sumTrip,
-  tripReport,
   type TripItem,
   type TripMoney,
   type TripPerson,
   type TripWithItems,
 } from '@/lib/trip-types';
 import type { SendTrip, Trips } from '@/lib/use-trips';
-import { useTouch, useWide } from '@/lib/use-wide';
+import { useWide } from '@/lib/use-wide';
 
-type ListLook = Look & { activeBgSoft: string; beat: string };
+type ListLook = Look & { activeBgSoft: string; beat: string; toggleOn: string };
 /** What was just deleted. */
 interface Deleted {
   id: string;
@@ -1035,50 +1023,10 @@ function Spending({
   );
 }
 
-/** What it went on and who paid, with a picture of it all to keep or send. */
-function Breakdown({
-  trip,
-  people,
-  themeKey,
-  ui,
-  formatMonth,
-}: {
-  trip: TripWithItems;
-  people: TripPerson[];
-  themeKey: ReportThemeKey;
-  ui: Look;
-  formatMonth: (monthKey: string) => string;
-}) {
-  const onPhone = useTouch();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
+/** What it went on, and who paid. */
+function Breakdown({ trip, people }: { trip: TripWithItems; people: TripPerson[] }) {
   const { types, people: paid } = sumTrip(trip);
   if (types.length === 0) return null;
-  const theme = REPORT_THEMES[themeKey];
-  const ImageIcon = onPhone ? Share : Download;
-
-  const saveImage = async () => {
-    if (!cardRef.current) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const image = await fetch(await toPng(cardRef.current, { pixelRatio: 3 }));
-      const name = trip.name.replace(/[^\p{L}\p{N}]+/gu, '-');
-      const file = new File([await image.blob()], `HomeKart-${name}.png`, { type: 'image/png' });
-      if (onPhone) await shareFile(file);
-      else saveFile(file);
-    } catch (err) {
-      // Closing the share sheet isn't a problem.
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        console.error('Saving the picture failed', err);
-        setError('Could not make the picture.');
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <>
       <section aria-label="Where It Went" className={`p-4 ${cardClass}`}>
@@ -1098,22 +1046,6 @@ function Breakdown({
           </ul>
         </section>
       )}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={saveImage}
-        className={`flex w-full items-center justify-center gap-1.5 ${mainButton} ${ui.btnPrimary}`}
-      >
-        <ImageIcon className="h-4 w-4" />
-        {onPhone ? 'Share Image' : 'Save Image'}
-      </button>
-      <Problem text={error} />
-      {/* The picture is made from this, out of sight. */}
-      <div aria-hidden className="pointer-events-none fixed left-[-200vw] top-0 w-[24rem]">
-        <div ref={cardRef} className={`rounded-2xl overflow-hidden ${theme.outerCanvas}`}>
-          <ReportCard report={tripReport(trip, people, formatMonth)} theme={theme} />
-        </div>
-      </div>
     </>
   );
 }
@@ -1127,6 +1059,7 @@ export default function ShortTerm({
   isOffline = false,
   today,
   themeKey,
+  onSelectTheme,
   ui,
   formatMonth,
   formatDay,
@@ -1141,6 +1074,7 @@ export default function ShortTerm({
   /** Today's date in the Maldives. */
   today: string;
   themeKey: ReportThemeKey;
+  onSelectTheme: (key: ReportThemeKey) => void;
   ui: ListLook;
   formatMonth: (monthKey: string) => string;
   formatDay: (iso: string) => string;
@@ -1150,7 +1084,17 @@ export default function ShortTerm({
   const wide = useWide();
   const { send } = trips;
   const canEdit = trips.canRecord && !isOffline;
-  const [view, setView] = useState<'spending' | 'summary'>('spending');
+  /** Once it has ended, its report comes first. */
+  const [view, setView] = useState<'spending' | 'summary' | 'report'>(
+    saved.end ? 'report' : 'spending'
+  );
+  const isEnded = Boolean(saved.end);
+  const wasEndedRef = useRef(isEnded);
+  useEffect(() => {
+    if (wasEndedRef.current === isEnded) return;
+    wasEndedRef.current = isEnded;
+    setView(isEnded ? 'report' : 'spending');
+  }, [isEnded]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   /** Changes each time one is added again, so the add box starts from it. */
@@ -1318,12 +1262,37 @@ export default function ShortTerm({
       onSend={(body) => send({ id: trip.id, ...body })}
     />
   );
-  const breakdown = (
-    <Breakdown trip={trip} people={people} themeKey={themeKey} ui={ui} formatMonth={formatMonth} />
+  const breakdown = <Breakdown trip={trip} people={people} />;
+  const report = (
+    <TripReport
+      trip={trip}
+      people={people}
+      today={today}
+      themeKey={themeKey}
+      onSelectTheme={onSelectTheme}
+      ui={ui}
+      formatMonth={formatMonth}
+    />
   );
   const editing = [...trip.items, ...trip.money].some(({ id }) => id === openId);
   const hasSummary = trip.items.length > 0 || hasMoney;
-  const shownView = hasSummary ? view : 'spending';
+  const shownView = !hasSummary ? 'spending' : wide && view === 'summary' ? 'spending' : view;
+  const choice = hasSummary && (
+    <Choice
+      label="Show"
+      options={[
+        ['spending', 'Spending'],
+        // On a PC it is beside the spending.
+        ...(wide ? [] : [['summary', 'Summary'] as ['summary', string]]),
+        ['report', 'Report'],
+      ]}
+      value={shownView}
+      onPick={(next) => {
+        setOpenId(null);
+        setView(next);
+      }}
+    />
+  );
   return (
     <main className="flex-1 space-y-3 px-3 pt-3">
       <Problem text={error} />
@@ -1331,38 +1300,32 @@ export default function ShortTerm({
       {wide ? (
         <>
           {summary}
-          <div className="grid grid-cols-[minmax(0,1fr)_18rem] items-start gap-3 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
-            <div className="flex flex-col gap-3">
-              {waiting}
-              {spending}
+          {choice && <div className="max-w-xs">{choice}</div>}
+          {shownView === 'report' ? (
+            report
+          ) : (
+            <div className="grid grid-cols-[minmax(0,1fr)_18rem] items-start gap-3 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
+              <div className="flex flex-col gap-3">
+                {waiting}
+                {spending}
+              </div>
+              <div className="space-y-3">
+                {add}
+                {settle}
+                {breakdown}
+              </div>
             </div>
-            <div className="space-y-3">
-              {add}
-              {settle}
-              {breakdown}
-            </div>
-          </div>
+          )}
         </>
       ) : (
         <div className="space-y-3">
           {summary}
-          {hasSummary && (
-            <Choice
-              label="Show"
-              options={[
-                ['spending', 'Spending'],
-                ['summary', 'Summary'],
-              ]}
-              value={shownView}
-              onPick={(next) => {
-                setOpenId(null);
-                setView(next);
-              }}
-            />
-          )}
+          {choice}
           {waiting}
           {shownView === 'spending' ? (
             spending
+          ) : shownView === 'report' ? (
+            report
           ) : (
             <>
               {settle}

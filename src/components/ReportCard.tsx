@@ -1,7 +1,10 @@
 import { figure } from '@/lib/money';
 import React from 'react';
 import { type Report, type ReportRow, type ReportSection } from '@/lib/report';
-import { REPORT_PILLS, type ReportTheme } from '@/lib/report-themes';
+import { Tag } from 'lucide-react';
+import { ICONS } from '@/components/CategoryIcon';
+import { CATEGORY_COLORS, type Category } from '@/lib/categories';
+import { REPORT_ICONS, REPORT_PILLS, type ReportTheme } from '@/lib/report-themes';
 
 function Label({ row, theme: t }: { row: ReportRow; theme: ReportTheme }) {
   return (
@@ -22,14 +25,97 @@ function Label({ row, theme: t }: { row: ReportRow; theme: ReportTheme }) {
   );
 }
 
-function Bar({ share, isOver, theme: t }: { share: number; isOver: boolean; theme: ReportTheme }) {
+function Icon({ category, theme: t }: { category: Category | null; theme: ReportTheme }) {
+  const Shape = category ? ICONS[category.icon] : Tag;
+  return (
+    <span
+      aria-hidden
+      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
+        category ? REPORT_ICONS[t.pills][category.color] : `${t.track} ${t.muted}`
+      }`}
+    >
+      <Shape className="h-3.5 w-3.5" />
+    </span>
+  );
+}
+
+function Bar({
+  share,
+  isOver,
+  category,
+  theme: t,
+}: {
+  share: number;
+  isOver: boolean;
+  /** Gives it its own colour. */
+  category?: Category | null;
+  theme: ReportTheme;
+}) {
   return (
     <span className={`mt-1 block h-1.5 rounded-full overflow-hidden ${t.track}`}>
       <span
-        className={`block h-full rounded-full ${isOver ? t.over : t.bar}`}
+        className={`block h-full rounded-full ${
+          isOver ? t.over : category ? CATEGORY_COLORS[category.color].bar : t.bar
+        }`}
         style={{ width: `${share * 100}%` }}
       />
     </span>
+  );
+}
+
+/** One line of a report, with its icon and its bar if it has them. */
+function Line({ row, theme: t }: { row: ReportRow; theme: ReportTheme }) {
+  if (row.kind) {
+    const isTotal = row.kind === 'total';
+    return (
+      <li
+        className={`flex items-baseline justify-between gap-3 font-bold tabular-nums ${
+          isTotal
+            ? `mt-2 border-t-2 pt-2 text-sm ${t.line}`
+            : `mb-0.5 mt-2 rounded-md px-2 py-1 ${t.track}`
+        }`}
+      >
+        {row.label}
+        <span>{figure(row.amount ?? 0)}</span>
+      </li>
+    );
+  }
+  const line = (
+    <>
+      <span className="flex items-baseline justify-between gap-3">
+        <Label row={row} theme={t} />
+        <span className="shrink-0 max-w-[60%] text-right tabular-nums">
+          <strong>{row.text ?? (row.amount == null ? '–' : figure(row.amount))}</strong>
+          {row.of !== undefined && (
+            <span className={`text-[11px] ${t.muted}`}> of {figure(row.of)}</span>
+          )}
+        </span>
+      </span>
+      {row.bar !== undefined && (
+        <Bar
+          share={row.bar}
+          isOver={row.outcome?.good === false}
+          category={row.category}
+          theme={t}
+        />
+      )}
+      {row.outcome && (
+        <span
+          className={`mt-0.5 block text-right text-[11px] font-semibold ${
+            row.outcome.good ? t.good : t.bad
+          }`}
+        >
+          {row.outcome.text}
+        </span>
+      )}
+    </>
+  );
+  if (row.category === undefined) return <li className="py-1">{line}</li>;
+  return (
+    <li className="flex items-center gap-2 py-1">
+      <Icon category={row.category} theme={t} />
+      <div className="min-w-0 flex-1">{line}</div>
+    </li>
   );
 }
 
@@ -160,6 +246,16 @@ export default function ReportCard({ report, theme: t }: { report: Report; theme
             ))}
           </div>
         )}
+        {report.facts && (
+          <dl className="mt-2.5 flex gap-1.5">
+            {report.facts.map(({ label, amount }) => (
+              <div key={label} className={`min-w-0 flex-1 rounded-lg px-2.5 py-1.5 ${t.track}`}>
+                <dt className={`text-[11px] ${t.muted}`}>{label}</dt>
+                <dd className="text-sm font-bold tabular-nums">{figure(amount)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {report.intro && <p className={`mt-2 ${t.muted}`}>{report.intro}</p>}
 
         {report.sections.map((section) => (
@@ -175,6 +271,13 @@ export default function ReportCard({ report, theme: t }: { report: Report; theme
               }
             >
               {section.title}
+              {section.aside && (
+                <span
+                  className={`text-[11px] ${section.aside.tone ? t[section.aside.tone] : `font-normal ${t.muted}`}`}
+                >
+                  {section.aside.text}
+                </span>
+              )}
               {section.total !== undefined && (
                 <span
                   className={`whitespace-nowrap tabular-nums ${section.tone ? t[section.tone] : ''}`}
@@ -189,31 +292,7 @@ export default function ReportCard({ report, theme: t }: { report: Report; theme
             ) : (
               <ul>
                 {section.rows.map((row, index) => (
-                  <li key={row.label + index} className="py-1">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <Label row={row} theme={t} />
-                      <span className="shrink-0 max-w-[60%] text-right tabular-nums">
-                        <strong>
-                          {row.text ?? (row.amount == null ? '–' : figure(row.amount))}
-                        </strong>
-                        {row.of !== undefined && (
-                          <span className={`text-[11px] ${t.muted}`}> of {figure(row.of)}</span>
-                        )}
-                      </span>
-                    </span>
-                    {row.bar !== undefined && (
-                      <Bar share={row.bar} isOver={row.outcome?.good === false} theme={t} />
-                    )}
-                    {row.outcome && (
-                      <span
-                        className={`mt-0.5 block text-right text-[11px] font-semibold ${
-                          row.outcome.good ? t.good : t.bad
-                        }`}
-                      >
-                        {row.outcome.text}
-                      </span>
-                    )}
-                  </li>
+                  <Line key={row.label + index} row={row} theme={t} />
                 ))}
               </ul>
             )}

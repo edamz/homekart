@@ -1,9 +1,6 @@
 import { round, sum } from '@/lib/money';
 import { byCategory, type Category } from '@/lib/categories';
 import type { EnvKey, PersonColor } from '@/lib/people-types';
-import { budgetOf, hasMoneyIn, shareMoney } from '@/lib/trip-money';
-import { settleTrip } from '@/lib/trip-settle';
-import { sideFor, type Report } from '@/lib/report';
 
 export const TRIP_SPLITS = ['none', 'person', 'family'] as const;
 export type TripSplit = (typeof TRIP_SPLITS)[number];
@@ -170,95 +167,5 @@ export function sumTrip({ items, categories }: Pick<TripWithItems, 'items' | 'ca
       a.localeCompare(b)
     ),
     people: [...totals(items, (item) => item.by)].sort(([, a], [, b]) => b - a),
-  };
-}
-
-/** The trip as a picture to keep or send. */
-export function tripReport(
-  trip: TripWithItems,
-  people: TripPerson[],
-  formatMonth: (monthKey: string) => string
-): Report {
-  const { spent, types, months, people: paid } = sumTrip(trip);
-  const most = Math.max(1, ...types.map(({ amount }) => amount));
-  const budget = budgetOf(trip) ?? 0;
-  const { total: putIn, left, people: puts } = shareMoney(trip);
-  const transfers =
-    hasMoneyIn(trip) || trip.split === 'none' || trip.members.length < 2
-      ? []
-      : settleTrip(trip, people).transfers;
-  const labelOf = (id: string) => {
-    const person = people.find((other) => other.id === id);
-    return { label: person?.name ?? 'Someone Removed', color: person?.color ?? null };
-  };
-  return {
-    title: trip.name,
-    period: trip.end
-      ? formatTripDates(trip.start, trip.end)
-      : `${formatTripDate(trip.start)} – Now`,
-    spent,
-    side: sideFor(budget, spent),
-    parts: budget > 0 ? [{ amount: spent, kind: 'bar' }] : undefined,
-    of: budget,
-    sections: [
-      {
-        title: 'Where It Went',
-        rows: types.map(({ category, amount }) => ({
-          label: category?.name ?? 'No Category',
-          amount,
-          bar: amount / most,
-        })),
-      },
-      ...(months.length > 1
-        ? [
-            {
-              title: 'By Month',
-              rows: months.map(([month, amount]) => ({ label: formatMonth(month), amount })),
-            },
-          ]
-        : []),
-      ...(trip.members.length > 1
-        ? [
-            {
-              title: 'Who Paid',
-              rows: paid.map(([id, amount]) => ({ ...labelOf(id), amount })),
-            },
-          ]
-        : []),
-      ...(putIn > 0
-        ? [
-            {
-              title: 'Money Given',
-              total: putIn,
-              rows: puts.map(({ id, amount, percent }) => ({
-                ...labelOf(id),
-                note: `${percent}%`,
-                amount,
-              })),
-            },
-          ]
-        : []),
-      ...(puts.length > 1 && left > 0
-        ? [
-            {
-              title: 'Share of the Surplus',
-              total: left,
-              tone: 'good' as const,
-              rows: puts.map(({ id, due }) => ({ ...labelOf(id), amount: due })),
-            },
-          ]
-        : []),
-      ...(transfers.length > 0
-        ? [
-            {
-              title: 'Settle Up',
-              rows: transfers.map(({ from, to, amount }) => ({
-                label: `${from.name} to ${to.name}`,
-                amount,
-              })),
-            },
-          ]
-        : []),
-    ],
   };
 }

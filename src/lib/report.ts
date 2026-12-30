@@ -1,7 +1,12 @@
 import { figure, round } from '@/lib/money';
+import type { Category } from '@/lib/categories';
 import type { PersonColor } from '@/lib/people-types';
 
 export interface ReportRow {
+  /** A day's heading, or the total under them all. */
+  kind?: 'day' | 'total';
+  /** Shows its icon in front. Null for what has none. */
+  category?: Category | null;
   label: string;
   /** Shows the label as a name on this colour. Null for someone without one. */
   color?: PersonColor | null;
@@ -29,6 +34,8 @@ export interface ReportSection {
   /** After the total, such as "left". */
   totalNote?: string;
   tone?: 'good' | 'bad';
+  /** Small, across from the title. */
+  aside?: { text: string; tone?: 'good' };
   columns?: string[];
   rows: ReportRow[];
   notes?: string[];
@@ -46,6 +53,8 @@ export interface Report {
   /** Fills the bar at the top. */
   parts?: Array<{ label?: string; amount: number; kind: 'bar' | 'bills' }>;
   of?: number;
+  /** A few figures in boxes under the bar. */
+  facts?: Array<{ label: string; amount: number }>;
   intro?: string;
   sections: ReportSection[];
 }
@@ -82,6 +91,7 @@ export function sideFor(of: number, spent: number): Report['side'] {
 }
 
 const rowText = (row: ReportRow, columns?: string[]) => {
+  if (row.kind) return `\n${row.label}: ${figure(row.amount ?? 0)}`;
   const values = row.cells
     ? row.cells
         .map(
@@ -102,10 +112,13 @@ export function reportAsText(report: Report): string {
     `HOMEKART, ${report.title}, ${report.period}`,
     `Spent: ${figure(spent)}${spentNote ? ` ${spentNote}` : ''}`,
     ...(side ? [`${side.label}: ${figure(side.amount)}`] : []),
+    ...(report.facts ?? []).map(({ label, amount }) => `${label}: ${figure(amount)}`),
     ...(report.intro ? [report.intro] : []),
-    ...report.sections.flatMap(({ title, total, totalNote, columns, rows, notes }) => [
+    ...report.sections.flatMap(({ title, total, totalNote, aside, columns, rows, notes }) => [
       '',
-      total === undefined ? title : `${title}: ${figure(total)}${totalNote ? ` ${totalNote}` : ''}`,
+      total === undefined
+        ? `${title}${aside ? ` (${aside.text})` : ''}`
+        : `${title}: ${figure(total)}${totalNote ? ` ${totalNote}` : ''}`,
       ...rows.map((row) => rowText(row, columns)),
       ...(notes ?? []),
     ]),
@@ -113,12 +126,14 @@ export function reportAsText(report: Report): string {
 }
 
 /** Quoted, and never read as a formula by a spreadsheet. */
-const quote = (value: string) =>
+export const csvText = (value: string) =>
   `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
 
 export function reportAsCsv(report: Report): string {
   const line = (section: string, name: string, detail: string, amount: number | null) =>
-    [quote(section), quote(name), quote(detail), amount ?? '', quote(report.period)].join(',');
+    [csvText(section), csvText(name), csvText(detail), amount ?? '', csvText(report.period)].join(
+      ','
+    );
   return [
     'Section,Name,Detail,Amount,Period',
     line('Total', 'Spent', report.spentNote ?? '', report.spent),

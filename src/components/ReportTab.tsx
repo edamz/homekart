@@ -1,25 +1,18 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Download, MoreHorizontal, Share, Sheet } from 'lucide-react';
-import { toPng } from 'html-to-image';
 import Choice from '@/components/Choice';
+import ReportActions from '@/components/ReportActions';
 import ReportCard from '@/components/ReportCard';
 import { MONTHLY_CATEGORIES, type Category } from '@/lib/categories';
 import { HOME_NAME } from '@/lib/budget-name';
 import { listReport, listYearReport, type ReportEntry } from '@/lib/list-report';
-import { reportAsCsv, reportAsText, type ReportOptions } from '@/lib/report';
-import ColorCircles from '@/components/ColorCircles';
+import { reportAsCsv, type ReportOptions } from '@/lib/report';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
-import { saveFile, shareFile } from '@/lib/save-file';
 import { useHomeReport } from '@/lib/use-home-report';
-import { useTouch } from '@/lib/use-wide';
 
 const OPTIONS_KEY = 'homekart_report_options';
 const DEFAULT_OPTIONS: ReportOptions = { dates: true, numbers: false, bills: true };
-
-const optionRow =
-  'w-full min-h-11 flex items-center justify-between gap-3 text-xs font-semibold text-ui-700 disabled:opacity-40';
 
 /** The home budget or one list, for a month or a year, to look at and share. */
 export default function ReportTab({
@@ -79,11 +72,6 @@ export default function ReportTab({
 }) {
   const [period, setPeriod] = useState<'month' | 'year'>('month');
   const [options, setOptions] = useState(DEFAULT_OPTIONS);
-  const [showOptions, setShowOptions] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const onPhone = useTouch();
-  const ImageIcon = onPhone ? Share : Download;
   const [yearEntries, setYearEntries] = useState<{ env: string; entries: ReportEntry[] } | null>(
     null
   );
@@ -194,55 +182,6 @@ export default function ReportTab({
     (showsHome || report.spent !== 0 || entries.length > 0);
   const fileName = `HomeKart-${showsHome ? (homeName ?? HOME_NAME) : listName}-${period === 'year' ? year : monthKey}`;
 
-  const copy = async () => {
-    if (!report) return;
-    try {
-      await navigator.clipboard.writeText(reportAsText(report));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      onError('Could not copy to clipboard.');
-    }
-  };
-  const send = async (makeFile: () => Promise<File>, direct: boolean, problem: string) => {
-    if (!report) return;
-    setBusy(true);
-    onError(null);
-    try {
-      const file = await makeFile();
-      if (direct) saveFile(file);
-      else await shareFile(file);
-    } catch (err) {
-      // Closing the share sheet isn't a problem.
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        console.error('Sharing the report failed', err);
-        onError(problem);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-  const sendImage = (direct: boolean) =>
-    send(
-      async () => {
-        if (!cardRef.current) throw new Error('No report');
-        const image = await fetch(await toPng(cardRef.current, { pixelRatio: 3 }));
-        return new File([await image.blob()], `${fileName}.png`, { type: 'image/png' });
-      },
-      direct,
-      'Could not make the picture.'
-    );
-  const sendSheet = () =>
-    send(
-      // The mark at the start tells Excel how to read names with accents.
-      async () =>
-        new File([report ? `\uFEFF${reportAsCsv(report)}` : ''], `${fileName}.csv`, {
-          type: 'text/csv',
-        }),
-      !onPhone,
-      'Could not make the spreadsheet.'
-    );
-
   const switches: Array<[keyof ReportOptions, string]> = showsHome
     ? seesBills
       ? [['bills', 'Show Bills by Name']]
@@ -280,94 +219,22 @@ export default function ReportTab({
           />
         </div>
         {!practice && (
-          <div className="flex items-center gap-1.5">
-            <ColorCircles
-              compact
-              label="Style"
-              options={(Object.keys(REPORT_THEMES) as ReportThemeKey[]).map((key) => ({
-                key,
-                name: REPORT_THEMES[key].name,
-                className: `${REPORT_THEMES[key].dot} text-white`,
-              }))}
-              value={themeKey}
-              onChange={onSelectTheme}
-            />
-            <button
-              type="button"
-              aria-label="Report Options"
-              aria-expanded={showOptions}
-              onClick={() => setShowOptions((shown) => !shown)}
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ui-300 text-ui-700 hover:bg-ui-100 ${
-                showOptions ? 'bg-ui-200' : 'bg-ui-0'
-              }`}
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </button>
-            {/* On the right, where a thumb reaches. */}
-            <button
-              type="button"
-              onClick={() => sendImage(!onPhone)}
-              disabled={busy || !canShare}
-              className={`h-11 shrink-0 px-3 rounded-xl ${ui.btnPrimary} disabled:opacity-50 text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5`}
-            >
-              <ImageIcon className="shrink-0 w-3.5 h-3.5 max-[359px]:hidden" />
-              {onPhone ? 'Share Image' : 'Save Image'}
-            </button>
-          </div>
-        )}
-        {showOptions && (
-          <section
-            aria-label="Report Options"
-            className="divide-y divide-ui-100 rounded-xl border border-ui-200 bg-ui-0 px-3 shadow-sm"
-          >
-            <button type="button" onClick={copy} disabled={!canShare} className={optionRow}>
-              {copied ? 'Copied' : 'Copy Text'}
-              <Copy className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={sendSheet}
-              disabled={busy || !canShare}
-              className={optionRow}
-            >
-              Spreadsheet
-              <Sheet className="w-4 h-4" />
-            </button>
-            {onPhone && /Android/.test(navigator.userAgent) && (
-              <button
-                type="button"
-                onClick={() => sendImage(true)}
-                disabled={busy || !canShare}
-                className={optionRow}
-              >
-                Save Image to Phone
-                <Download className="w-4 h-4" />
-              </button>
-            )}
-            {switches.map(([key, name]) => (
-              <button
-                key={key}
-                type="button"
-                role="switch"
-                aria-checked={options[key]}
-                onClick={() => setOption(key)}
-                className={optionRow}
-              >
-                {name}
-                <span
-                  className={`relative w-10 h-6 rounded-full transition ${
-                    options[key] ? ui.toggleOn : 'bg-ui-300'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-all ${
-                      options[key] ? 'left-5' : 'left-1'
-                    }`}
-                  />
-                </span>
-              </button>
-            ))}
-          </section>
+          <ReportActions
+            report={report}
+            canShare={canShare}
+            fileName={fileName}
+            cardRef={cardRef}
+            makeCsv={() => (report ? reportAsCsv(report) : '')}
+            switches={switches.map(([key, name]) => ({
+              name,
+              on: options[key],
+              onChange: () => setOption(key),
+            }))}
+            themeKey={themeKey}
+            onSelectTheme={onSelectTheme}
+            ui={ui}
+            onError={onError}
+          />
         )}
       </div>
 
