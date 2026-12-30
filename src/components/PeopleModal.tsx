@@ -5,7 +5,7 @@ import { ChevronDown, UserPlus, X } from 'lucide-react';
 import { Toggle } from '@/components/SettingsParts';
 import { digitsOnly, fieldClass, pinInput } from '@/components/SignIn';
 import { DOTS } from '@/lib/themes';
-import type { BillsAccess, PersonColor, Role } from '@/lib/people-types';
+import type { PersonColor } from '@/lib/people-types';
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -13,11 +13,9 @@ interface PersonRow {
   id: string;
   name: string;
   color: PersonColor;
-  role: Role;
-  can_record: boolean;
+  admin: boolean;
   active: boolean;
   beta_budgets: boolean;
-  bills: BillsAccess;
   waiting: boolean;
 }
 
@@ -25,19 +23,6 @@ interface StarterCode {
   name: string;
   code: string;
 }
-
-const ROLE_INFO: Record<Role, { label: string; about: string }> = {
-  admin: { label: 'Admin', about: 'Runs the home budget and bills. Adds people, sets roles and resets PINs.' },
-  manager: { label: 'Manager', about: "Runs the home budget: collects money and sets everyone's budget." },
-  member: { label: 'Member', about: 'Records spending. Their total shows in Budget, where the manager sets what they can spend.' },
-  separate: { label: 'Separate', about: 'Only their own spending, kept out of the home budget.' },
-};
-const BILLS_INFO: Record<BillsAccess, { label: string; about: string }> = {
-  none: { label: 'Off', about: "Can't open the bills." },
-  see: { label: 'See', about: 'Can look at the bills.' },
-  pay: { label: 'Pay', about: 'Can also mark bills as paid.' },
-  manage: { label: 'Manage', about: 'Can also add, change and remove bills.' },
-};
 
 export async function postPeople(
   apiFetch: ApiFetch,
@@ -61,40 +46,6 @@ const smallButton =
 const mainButton =
   'w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold';
 
-/** Four choices side by side, with a line about the chosen one. */
-function Picker<T extends string>({
-  value,
-  options,
-  label,
-  onChange,
-}: {
-  value: T;
-  options: Record<T, { label: string; about: string }>;
-  label: string;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div>
-      <div role="group" aria-label={label} className="grid grid-cols-4 gap-1 bg-ui-100 p-1 rounded-xl">
-        {(Object.keys(options) as T[]).map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={value === option}
-            onClick={() => onChange(option)}
-            className={`py-1.5 rounded-lg text-xs font-semibold ${
-              value === option ? 'bg-emerald-600 text-white' : 'text-ui-600'
-            }`}
-          >
-            {options[option].label}
-          </button>
-        ))}
-      </div>
-      <p className="mt-1 text-[11px] text-ui-500">{options[value].about}</p>
-    </div>
-  );
-}
-
 function Switch({
   on,
   label,
@@ -110,7 +61,7 @@ function Switch({
     <div className="flex items-center justify-between gap-3">
       <div>
         <span className="block text-xs font-semibold text-ui-700">{label}</span>
-        <span className="text-[11px] text-ui-500">{about}</span>
+        <span className="block text-[11px] leading-snug text-ui-500">{about}</span>
       </div>
       <Toggle label={label} on={on} onToggle={() => onChange(!on)} />
     </div>
@@ -248,7 +199,6 @@ export default function PeopleModal({
   const [resetId, setResetId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newRole, setNewRole] = useState<Role>('member');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -323,9 +273,7 @@ export default function PeopleModal({
                   ? 'Turned off'
                   : person.waiting
                     ? 'Has a starter PIN'
-                    : person.can_record
-                      ? null
-                      : 'Look only';
+                    : null;
                 return (
                   <li key={person.id}>
                     <button
@@ -346,7 +294,7 @@ export default function PeopleModal({
                         {status && <span className="block text-[11px] text-ui-500">{status}</span>}
                       </span>
                       <span className="text-xs font-semibold text-ui-600">
-                        {ROLE_INFO[person.role].label}
+                        {person.admin && 'Admin'}
                       </span>
                       <ChevronDown
                         className={`w-4 h-4 text-ui-400 transition ${open ? 'rotate-180' : ''}`}
@@ -356,8 +304,8 @@ export default function PeopleModal({
                       <div className="px-3 pb-3">
                         <Switch
                           on={person.beta_budgets}
-                          label="Extra Budgets (Beta)"
-                          about="Can make separate budgets, and short-term ones for a trip or event. When off, they still see the ones they have and any shared with them."
+                          label="Can Start Budgets"
+                          about="Monthly ones, and short-term ones for a trip or event. When off, they keep the ones they have and any shared with them."
                           onChange={(on) =>
                             change({ action: 'beta_budgets', id: person.id, on })
                           }
@@ -366,43 +314,18 @@ export default function PeopleModal({
                     )}
                     {open && !isMe && (
                       <div className="px-3 pb-3 space-y-3">
-                        <Picker
-                          options={ROLE_INFO}
-                          label={`Role for ${person.name}`}
-                          value={person.role}
-                          onChange={(role) => change({ action: 'update', id: person.id, role })}
+                        <Switch
+                          on={person.active}
+                          label="Can Sign In"
+                          about="Off signs them out. Their spending is kept."
+                          onChange={(on) => change({ action: 'update', id: person.id, active: on })}
                         />
-                        {person.role !== 'admin' && (
-                          <div>
-                            <span className="block text-xs font-semibold text-ui-700 mb-1">
-                              Bill Pay
-                            </span>
-                            <Picker
-                              options={BILLS_INFO}
-                              label={`Bill Pay for ${person.name}`}
-                              value={person.bills}
-                              onChange={(bills) =>
-                                change({ action: 'update', id: person.id, bills })
-                              }
-                            />
-                          </div>
-                        )}
-                        <div className="border-t border-ui-200 pt-3 space-y-3">
-                          <Switch
-                            on={person.active}
-                            label="Can Sign In"
-                            about="Off signs them out. Their spending is kept."
-                            onChange={(on) => change({ action: 'update', id: person.id, active: on })}
-                          />
-                          <Switch
-                            on={person.can_record}
-                            label="Can Record and Edit"
-                            about="Off makes the whole app look-only for them."
-                            onChange={(on) =>
-                              change({ action: 'update', id: person.id, can_record: on })
-                            }
-                          />
-                        </div>
+                        <Switch
+                          on={person.admin}
+                          label="App Admin"
+                          about="Adds people and resets PINs. Manages Home, and every other budget they are in."
+                          onChange={(on) => change({ action: 'update', id: person.id, admin: on })}
+                        />
                         {resetId === person.id ? (
                           <div className="rounded-xl bg-ui-100 p-3 space-y-2">
                             <p className="text-xs text-ui-700">
@@ -451,10 +374,9 @@ export default function PeopleModal({
                 className="space-y-3 rounded-xl border border-ui-200 p-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (await change({ action: 'add', name: newName, role: newRole })) {
+                  if (await change({ action: 'add', name: newName })) {
                     setAdding(false);
                     setNewName('');
-                    setNewRole('member');
                   }
                 }}
               >
@@ -470,12 +392,10 @@ export default function PeopleModal({
                     className={`mt-1 ${fieldClass}`}
                   />
                 </label>
-                <Picker
-                  options={ROLE_INFO}
-                  label="Role for new person"
-                  value={newRole}
-                  onChange={setNewRole}
-                />
+                <p className="text-[11px] text-ui-500">
+                  They start with only their own spending. To add them to a budget, open that
+                  budget&apos;s settings and tap Add People.
+                </p>
                 <button type="submit" disabled={busy || !newName.trim()} className={mainButton}>
                   Add Person
                 </button>

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { hashKey, listName, readPeople } from '@/lib/people';
+import { budgetRole, hashKey, listName, readPeople } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -23,7 +23,11 @@ export async function resolveShortcut(
   const ownerId = /^hk_([a-z0-9]+)_[0-9a-f]+$/.exec(secret ?? '')?.[1];
   if (ownerId && secret) {
     const owner = people.find((person) => person.id === ownerId);
-    if (!owner?.active || !owner.canRecord || owner.shortcutHash !== hashKey(secret)) {
+    if (
+      !owner?.active ||
+      owner.shortcutHash !== hashKey(secret) ||
+      budgetRole(owner, owner.id, people) === 'viewer'
+    ) {
       return { denied: unauthorized() };
     }
     return { envKey: owner.id, name: owner.name };

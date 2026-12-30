@@ -16,6 +16,41 @@ export const HOME_TO_BUY = 'home';
 export const ROLES = ['admin', 'manager', 'member', 'separate'] as const;
 export type Role = (typeof ROLES)[number];
 
+/** What someone may do in one budget. Look-only people change nothing in it. */
+export const BUDGET_ROLES = ['manager', 'member', 'viewer'] as const;
+export type BudgetRole = (typeof BUDGET_ROLES)[number];
+export const isBudgetRole = (value: unknown): value is BudgetRole =>
+  BUDGET_ROLES.includes(value as BudgetRole);
+
+/** The people of a budget who are more or less than a member. Whoever made it always manages it. */
+export interface BudgetRoles {
+  managers?: EnvKey[];
+  viewers?: EnvKey[];
+}
+
+/** What someone who is in a budget may do there. Admins manage every budget they are in. */
+export function roleIn(
+  budget: BudgetRoles & { owner: EnvKey },
+  person: { id: EnvKey; admin: boolean }
+): BudgetRole {
+  const { id } = person;
+  if (person.admin || budget.owner === id || budget.managers?.includes(id)) return 'manager';
+  return budget.viewers?.includes(id) ? 'viewer' : 'member';
+}
+
+/** Gives someone a role, or with null, takes away the one they had. */
+export function withRole(
+  { managers = [], viewers = [] }: BudgetRoles,
+  id: EnvKey,
+  role: BudgetRole | null
+): Required<BudgetRoles> {
+  const others = (ids: EnvKey[]) => ids.filter((other) => other !== id);
+  return {
+    managers: [...others(managers), ...(role === 'manager' ? [id] : [])],
+    viewers: [...others(viewers), ...(role === 'viewer' ? [id] : [])],
+  };
+}
+
 /** What the admin lets someone do with bills. Each one includes those before it. */
 export const BILLS_ACCESS = ['none', 'see', 'pay', 'manage'] as const;
 export type BillsAccess = (typeof BILLS_ACCESS)[number];
@@ -47,6 +82,8 @@ export interface OpenList {
   budget_of?: string;
   /** Whether the person signed in made it. */
   own?: boolean;
+  /** What they may do in it. */
+  my_role?: BudgetRole;
 }
 
 export interface Me extends OpenList {
@@ -55,6 +92,7 @@ export interface Me extends OpenList {
   /** The looks they chose for budgets of their own or shared with them, by id. */
   themes: Record<EnvKey, AppTheme>;
   role: Role;
+  /** Whether they may add to their own spending, which is the home budget for those in it. */
   can_record: boolean;
   /** Beta: may make separate and short-term budgets. */
   can_create_budgets: boolean;
@@ -173,6 +211,8 @@ export interface HomeData {
   plan_from: string | null;
   /** People in the app who are kept out of the home budget, by name. */
   separate?: string[];
+  /** What each person may do in it, for practice mode. */
+  roles?: Record<EnvKey, BudgetRole>;
   holder: EnvKey | null;
   carry: Carry | null;
   last_month: LastMonth | null;

@@ -21,7 +21,7 @@ import {
 } from '@/lib/access';
 import { billsAccess } from '@/lib/bills';
 import { readHomeInfo } from '@/lib/home-list';
-import { canOpen, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
+import { budgetRole, codeProblem, hashCode, newCode, updatePerson, type Person } from '@/lib/people';
 import { ownTitle } from '@/lib/budget-name';
 import { HOME_PUSH, type OpenList } from '@/lib/people-types';
 import { removeSubscription } from '@/lib/push';
@@ -52,7 +52,10 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
         budget_of: owner.name,
       })),
     ])
-    .filter((list) => canOpen(person, list.id, people))
+    .flatMap((list) => {
+      const my_role = budgetRole(person, list.id, people);
+      return my_role ? [{ ...list, my_role }] : [];
+    })
     .sort((a, b) => Number(b.own) - Number(a.own));
   const res = NextResponse.json({
     me: {
@@ -62,8 +65,8 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
       theme: person.theme ?? null,
       themes: person.themes ?? {},
       role: person.role,
-      can_record: person.canRecord,
-      can_create_budgets: person.betaBudgets === true && person.canRecord,
+      can_record: budgetRole(person, person.id, people) !== 'viewer',
+      can_create_budgets: person.betaBudgets === true,
       bills: billsAccess(person),
       has_pin: person.hasPin === true,
       home_list: inHome(person) && home.since !== null,

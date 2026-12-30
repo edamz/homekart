@@ -1106,7 +1106,8 @@ export default function ShortTerm({
 }) {
   const wide = useWide();
   const { send } = trips;
-  const canEdit = trips.canRecord && !isOffline;
+  const canChange = saved.my_role !== 'viewer';
+  const canEdit = canChange && !isOffline;
   /** Once it has ended, its report comes first. */
   const [view, setView] = useState<'spending' | 'summary' | 'report'>(
     saved.end ? 'report' : 'spending'
@@ -1149,7 +1150,7 @@ export default function ShortTerm({
       .filter(({ id }) => !goneIds.includes(id))
       .map((row) => ({ ...row, added: placed.get(row.id) ?? row.added }));
   const trip = { ...saved, items: here(saved.items), money: here(saved.money) };
-  const canAdd = trips.canRecord && !trip.end;
+  const canAdd = canChange && !trip.end;
 
   const putBack = (id: string) => setGoneIds((ids) => ids.filter((other) => other !== id));
   const remove = async (gone: Deleted, body: Record<string, unknown>) => {

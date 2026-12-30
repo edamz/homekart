@@ -70,7 +70,7 @@ export default function AppSettings({
   onPractice: () => void;
   onClose: () => void;
 }) {
-  const { account, failed, reload } = useAccount(me.id, apiFetch);
+  const { account, failed, reload } = useAccount(apiFetch);
   const [canPasskey, setCanPasskey] = useState(false);
   useEffect(() => {
     canUsePasskey().then(setCanPasskey);
@@ -160,7 +160,7 @@ export default function AppSettings({
 
       {me.role === 'admin' && (
         <SettingsGroup title="Admin Only">
-          <ActionRow label="People" value="Roles, PINs and Beta" onClick={onOpenPeople} />
+          <ActionRow label="People" value="Sign-Ins and PINs" onClick={onOpenPeople} />
           <ActionRow label="Practice Mode" value="Made-Up Figures" onClick={onPractice} />
         </SettingsGroup>
       )}

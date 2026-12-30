@@ -897,14 +897,13 @@ function Contributions({
                     <span className="min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold bg-ui-100 text-ui-700">
                       {name}
                     </span>
-                    <span className="shrink-0 text-xs text-ui-500">Separate</span>
+                    <span className="shrink-0 text-xs text-ui-500">Not in This Budget</span>
                   </li>
                 ))}
               </ul>
               {separate.length > 0 && (
                 <p className="mb-2 text-[11px] text-ui-500">
-                  Separate means kept out of the home budget. An admin can change it to Member in
-                  App Settings, under People.
+                  To add someone, close this and tap Add or Remove People.
                 </p>
               )}
               <div className="mt-1 flex flex-wrap gap-2">

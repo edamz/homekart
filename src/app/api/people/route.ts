@@ -22,9 +22,11 @@ import { homeBudgetStart } from '@/lib/month-store';
 import { findOwnBudget } from '@/lib/budget-link';
 import { setHomeList, setHomeName } from '@/lib/home-list';
 import {
+  budgetRole,
   canOpen,
   codeProblem,
   findBudget,
+  isAdmin,
   newCode,
   newBudgetKey,
   newShortcutKey,
@@ -32,13 +34,27 @@ import {
   starterCode,
   updatePerson,
   type Person,
+  type SeparateBudget,
 } from '@/lib/people';
-import { APP_THEMES, BILLS_ACCESS, canSeeHome, COLORS, ROLES, type BillsAccess, type Role } from '@/lib/people-types';
+import {
+  APP_THEMES,
+  BILLS_ACCESS,
+  canSeeHome,
+  COLORS,
+  isBudgetRole,
+  ROLES,
+  withRole,
+  type BillsAccess,
+  type BudgetRole,
+  type Role,
+} from '@/lib/people-types';
 import { getMaldivesMonthKey, getSupabaseAdmin } from '@/lib/supabase';
 import { isId, readTrip } from '@/lib/trips';
 
 export const dynamic = 'force-dynamic';
 
+/** The home budget, where a budget is asked for. */
+const HOME = 'home';
 const MAX_PEOPLE = 12;
 const MAX_BUDGETS = 10;
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -138,10 +154,9 @@ async function changeBudget(
   people: Person[],
   body: Record<string, unknown>
 ): Promise<NextResponse> {
-  if (!me.canRecord) return fail('You can look but not change anything.', 403);
   const budgets = me.budgets ?? [];
-  const taken = (name: string, except?: unknown) =>
-    budgets.some(
+  const isTaken = (name: string, list: SeparateBudget[], except?: unknown) =>
+    list.some(
       (budget) =>
         budget.id !== except &&
         [budget.name, ...(budget.pastNames ?? [])].some(
@@ -153,7 +168,7 @@ async function changeBudget(
     if (!me.betaBudgets) return fail('Ask an admin to turn on separate budgets for you.', 403);
     const name = cleanName(body.name);
     if (!name) return fail('Enter a name using letters and numbers.');
-    if (taken(name)) return fail('You already have a budget with that name.');
+    if (isTaken(name, budgets)) return fail('You already have a budget with that name.');
     if (budgets.length >= MAX_BUDGETS) return fail(`You can have up to ${MAX_BUDGETS} budgets.`);
 
     const amount = round(Number(body.amount ?? 0));
@@ -180,12 +195,21 @@ async function changeBudget(
     return NextResponse.json({ ok: true, id });
   }
 
-  const target = budgets.find((budget) => budget.id === body.id);
-  if (!target) return fail('That budget was not found.', 404);
+  // One that was put away can still be brought back by whoever made it.
+  const target = findBudget(String(body.id), people);
+  const isOwn = target?.owner.id === me.id;
+  if (!target || (!isOwn && budgetRole(me, target.id, people) !== 'manager')) {
+    return fail('That budget was not found.', 404);
+  }
+  if (typeof body.removed === 'boolean' && !isOwn && !isAdmin(me)) {
+    return fail('Only who made this budget can remove it.', 403);
+  }
   const name = body.name === undefined ? target.name : cleanName(body.name);
   if (!name) return fail('Enter a name using letters and numbers.');
-  if (taken(name, target.id)) return fail('You already have a budget with that name.');
-  await updatePerson(me.id, (latest) => ({
+  if (isTaken(name, target.owner.budgets ?? [], target.id)) {
+    return fail('There is already a budget with that name.');
+  }
+  await updatePerson(target.owner.id, (latest) => ({
     ...latest,
     budgets: latest.budgets?.map((budget) =>
       budget.id === target.id
@@ -203,14 +227,87 @@ async function changeBudget(
   return NextResponse.json({ ok: true });
 }
 
-/** Changes a person makes for themselves. */
+/** Whether someone may change the home budget's settings and people. */
+const runsHome = (person: Person) => canSeeHome(person.role) && person.canRecord;
+
+/** Adds someone to a budget, changes what they may do in it, or with null, removes them. */
+async function changeRole(
+  me: Person,
+  people: Person[],
+  other: Person,
+  list: string,
+  role: BudgetRole | null
+): Promise<NextResponse> {
+  if (list === HOME) {
+    if (!runsHome(me)) return fail('Only a manager of the home budget can do that.', 403);
+    if (isAdmin(other)) {
+      return fail(`${other.name} is an admin, so they always manage the home budget.`);
+    }
+    if (role === null && inHome(other)) {
+      const problem = await stillPaying(other);
+      if (problem) return fail(problem);
+    }
+    await updatePerson(other.id, (latest) => ({
+      ...latest,
+      role: role === null ? 'separate' : role === 'manager' ? 'manager' : 'member',
+      canRecord: role !== 'viewer',
+    }));
+    return NextResponse.json({ ok: true });
+  }
+
+  const budget = findBudget(list, people);
+  if (!budget || budgetRole(me, list, people) !== 'manager') {
+    return fail('Only a manager of this budget can do that.', 403);
+  }
+  if (other.id === budget.owner.id) {
+    return fail(`${other.name} made this budget, so they always manage it.`);
+  }
+  await updatePerson(budget.owner.id, (latest) => ({
+    ...latest,
+    budgets: latest.budgets?.map((one) =>
+      one.id === list
+        ? {
+            ...one,
+            ...withRole(one, other.id, role),
+            sharedWith: [
+              ...one.sharedWith.filter((id) => id !== other.id),
+              ...(role ? [other.id] : []),
+            ],
+          }
+        : one
+    ),
+  }));
+  if (role && !budget.sharedWith.includes(other.id)) {
+    await saveToInbox([other.id], {
+      kind: 'shared',
+      title: `${me.name} shared ${budget.name} with you`,
+      body: 'Tap to open it',
+      url: `/?list=${list}`,
+      about: { list },
+    });
+  }
+  return NextResponse.json({ ok: true });
+}
+
+/** Why someone can't leave the home budget yet, or null. */
+async function stillPaying(person: Person): Promise<string | null> {
+  const now = getMaldivesMonthKey();
+  const start = homeBudgetStart();
+  const month = await leavePlans(person.id, now > start ? now : start);
+  return (
+    month &&
+    `${person.name} has a contribution or budget in ${monthName(month)}. Open that month in Budget, tap their name under Contributions and remove it first.`
+  );
+}
+
+/** Changes a person makes for themselves, or in a budget they manage. */
 async function changeSelf(
   me: Person,
   people: Person[],
   body: Record<string, unknown>
 ): Promise<NextResponse | null> {
   if (body.action === 'home_name') {
-    if (!canSeeHome(me.role) || !me.canRecord) {
+    if (!runsHome(me)) {
       return fail('Only the admin or manager can name the home budget.', 403);
     }
     const typed = String(body.name ?? '').trim();
@@ -222,35 +319,47 @@ async function changeSelf(
   if (body.action === 'share') {
     const other = people.find((person) => person.id === body.id && person.id !== me.id);
     if (!other) return fail('That person was not found.', 404);
-    const list = body.list ?? me.id;
-    if (list !== me.id && !me.budgets?.some((budget) => budget.id === list)) {
-      return fail('Only the person who made a budget can share it.', 403);
+    const list = String(body.list ?? me.id);
+    // From an app opened before budgets had roles.
+    if (list !== me.id) {
+      return changeRole(me, people, other, list, body.on === true ? 'member' : null);
     }
-    const toggle = (shared: string[]) => [
-      ...shared.filter((id) => id !== other.id),
-      ...(body.on === true ? [other.id] : []),
-    ];
-    await updatePerson(me.id, (latest) =>
-      list === me.id
-        ? { ...latest, sharedWith: toggle(latest.sharedWith) }
-        : {
-            ...latest,
-            budgets: latest.budgets?.map((budget) =>
-              budget.id === list ? { ...budget, sharedWith: toggle(budget.sharedWith) } : budget
-            ),
-          }
-    );
-    const budget = me.budgets?.find((other) => other.id === list);
-    const before = budget?.sharedWith ?? me.sharedWith;
-    if (body.on === true && !before.includes(other.id)) {
+    // All of someone's spending is no longer shared, but earlier sharing can be stopped.
+    const others = me.sharedWith.filter((id) => id !== other.id);
+    await updatePerson(me.id, (latest) => ({
+      ...latest,
+      sharedWith: [...others, ...(body.on === true ? [other.id] : [])],
+    }));
+    if (body.on === true && !me.sharedWith.includes(other.id)) {
       await saveToInbox([other.id], {
         kind: 'shared',
-        title: `${me.name} shared ${budget?.name ?? 'their spending'} with you`,
+        title: `${me.name} shared their spending with you`,
         body: 'Tap to open it',
         url: `/?list=${list}`,
-        about: { list: String(list) },
+        about: { list },
       });
     }
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === 'set_role' || body.action === 'home_bills') {
+    const other = people.find((person) => person.id === body.id && person.id !== me.id);
+    if (!other) return fail('That person was not found.', 404);
+    if (body.action === 'set_role') {
+      const role = body.role === null ? null : isBudgetRole(body.role) && body.role;
+      if (role === false) return fail('Nothing to change.');
+      return changeRole(me, people, other, String(body.list), role);
+    }
+    if (!runsHome(me)) return fail('Only a manager of the home budget can do that.', 403);
+    const { bills } = body;
+    if (!isBillsAccess(bills) || !inHome(other) || isAdmin(other)) {
+      return fail('Nothing to change.');
+    }
+    await updatePerson(other.id, (latest) => ({ ...latest, bills }));
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === 'home_list') {
+    if (!runsHome(me)) return fail('Only a manager of the home budget can do that.', 403);
+    await setHomeList(body.on === true);
     return NextResponse.json({ ok: true });
   }
   if (body.action === 'theme') {
@@ -285,7 +394,7 @@ async function changeSelf(
     const budget = await findOwnBudget(me, people, body.budget);
     if (!budget) return fail('That budget was not found.', 404);
     const turnOn = body.on === true;
-    if (turnOn && !me.canRecord) return fail('You can look at this but not change it.', 403);
+    if (turnOn && !budget.canAdd) return fail('You can look at this but not change it.', 403);
     if (turnOn && budget.trip?.end) return fail('This budget has ended.');
     const id = String(body.budget);
     const made = turnOn ? newBudgetKey(me.id) : null;
@@ -296,6 +405,14 @@ async function changeSelf(
     return NextResponse.json({ ok: true, ...(made ? { key: made.key } : {}) });
   }
   return null;
+}
+
+/** Makes someone an admin, or puts them back to what they were. Admins are always in Home. */
+function changeAdmin(person: Person, on: boolean, mustStay: boolean): Partial<Person> {
+  if (on === isAdmin(person)) return {};
+  if (on) return { role: 'admin', roleBefore: person.role, canRecord: true };
+  const before = person.roleBefore ?? 'member';
+  return { role: before === 'separate' && mustStay ? 'member' : before, roleBefore: undefined };
 }
 
 /** Changes only an admin can make. */
@@ -316,15 +433,11 @@ async function changeOthers(
     const color =
       COLORS.find((option) => !people.some((person) => person.color === option)) ??
       COLORS[people.length % COLORS.length];
-    const role = isRole(body.role) ? body.role : 'member';
+    // In no budget until someone adds them to one.
+    const role = isRole(body.role) ? body.role : 'separate';
     const { person, code } = newPerson({ id: newId(), name, color, role });
     await insertPeople([person]);
     return NextResponse.json({ ok: true, codes: [{ name, code }] });
-  }
-
-  if (body.action === 'home_list') {
-    await setHomeList(body.on === true);
-    return NextResponse.json({ ok: true });
   }
 
   const target = people.find((person) => person.id === body.id);
@@ -350,22 +463,16 @@ async function changeOthers(
     return NextResponse.json({ ok: true, codes: [{ name: target.name, code }] });
   }
   if (body.action === 'update') {
-    if (body.role === 'separate' && inHome(target)) {
-      const now = getMaldivesMonthKey();
-      const start = homeBudgetStart();
-      const month = await leavePlans(target.id, now > start ? now : start);
-      if (month) {
-        return fail(
-          `${target.name} has a contribution or budget in ${monthName(month)}. Open that month in Budget, tap their name under Contributions and remove it first.`
-        );
-      }
-    }
+    const leaves = body.role === 'separate' || (body.admin === false && isAdmin(target));
+    const problem = leaves && inHome(target) ? await stillPaying(target) : null;
+    if (problem && body.role === 'separate') return fail(problem);
     await updatePerson(target.id, (latest) => ({
       ...latest,
       ...(isRole(body.role) ? { role: body.role } : {}),
       ...(typeof body.can_record === 'boolean' ? { canRecord: body.can_record } : {}),
       ...(typeof body.active === 'boolean' ? { active: body.active } : {}),
       ...(isBillsAccess(body.bills) ? { bills: body.bills } : {}),
+      ...(typeof body.admin === 'boolean' ? changeAdmin(latest, body.admin, problem !== null) : {}),
     }));
     return NextResponse.json({ ok: true });
   }
@@ -380,7 +487,8 @@ export async function GET(req: NextRequest) {
     if (people.length === 0) return NextResponse.json({ on: false });
     const me = await getPerson(req);
     if (!me) return fail('Sign in first.', 401);
-    const isAdmin = me.role === 'admin';
+    const seesAll = isAdmin(me);
+    const runs = runsHome(me);
     const month = getMaldivesMonthKey();
     const amounts = await Promise.all(
       people
@@ -397,12 +505,20 @@ export async function GET(req: NextRequest) {
           (me.budgets ?? []).map((budget) => [budget.id, budget.sharedWith])
         ),
       },
-      // Everyone in the separate budgets they can open, whoever made them.
-      in_budget: Object.fromEntries(
+      // Everyone in the separate budgets they can open, and what they may do there.
+      budget_roles: Object.fromEntries(
         people
-          .flatMap((owner) => (owner.budgets ?? []).map((budget) => ({ owner, ...budget })))
-          .filter(({ id }) => canOpen(me, id, people))
-          .map(({ id, owner, sharedWith }) => [id, [owner.id, ...sharedWith]])
+          .flatMap((owner) => (owner.budgets ?? []).map(({ id }) => id))
+          .filter((id) => canOpen(me, id, people))
+          .map((id) => [
+            id,
+            Object.fromEntries(
+              people.flatMap((person) => {
+                const role = budgetRole(person, id, people);
+                return role ? [[person.id, role]] : [];
+              })
+            ),
+          ])
       ),
       removed_budgets: (me.budgets ?? [])
         .filter((budget) => budget.removed)
@@ -411,20 +527,23 @@ export async function GET(req: NextRequest) {
       budget_keys: Object.keys(me.budgetKeys ?? {}),
       has_passkey: (me.passkeys ?? []).length > 0,
       people: people
-        .filter((person) => isAdmin || person.active)
+        .filter((person) => seesAll || person.active)
         .map((person) => ({
           id: person.id,
           name: person.name,
           color: person.color,
+          admin: isAdmin(person),
           in_home: inHome(person),
-          ...(isAdmin
+          home_role:
+            inHome(me) && inHome(person) ? budgetRole(person, person.id, people) : null,
+          ...(seesAll || (runs && inHome(person)) ? { bills: person.bills ?? 'none' } : {}),
+          ...(seesAll
             ? {
-                role: person.role,
-                can_record: person.canRecord,
                 active: person.active,
                 beta_budgets: person.betaBudgets === true,
-                bills: person.bills ?? 'none',
                 waiting: person.mustChange === true,
+                role: person.role,
+                can_record: person.canRecord,
               }
             : {}),
         })),

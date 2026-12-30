@@ -1174,7 +1174,8 @@ export default function HomeKartApp() {
   // iPhones only open the keyboard if the field is focused during the tap itself,
   // so the sheet has to be on screen before this handler returns.
   const inApp = access === 'ready' || (access === 'checking' && showingSaved);
-  const canAdd = me?.can_record !== false;
+  const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
+  const canAdd = currentList.my_role !== 'viewer';
   /** On a PC the add box stays beside the entries, instead of opening over them. */
   const hasAddPanel = wide && inApp && tab === 'log' && canAdd;
 
@@ -1650,7 +1651,6 @@ export default function HomeKartApp() {
 
   const pacing = budgetPacing(monthKey, monthlyBudget, budgetRemaining);
 
-  const currentList = lists.find((list) => list.id === envKey) ?? lists[0];
   const trips = useTrips(
     access === 'ready' ? me : null,
     homeRefresh,
@@ -1729,7 +1729,7 @@ export default function HomeKartApp() {
       }))
     : trashedEntries;
   const showBin =
-    (!shownTrip || (me !== null && trips.canRecord)) && (!autoHideBinIcon || binned.length > 0);
+    (shownTrip ?? currentList).my_role !== 'viewer' && (!autoHideBinIcon || binned.length > 0);
   // Narrower where four would leave no room for the name.
   const isTight = showBin && me !== null;
   const headerButton = `${isTight ? 'w-7 min-[360px]:w-9 pc:w-7' : 'w-9'} h-9 flex items-center justify-center rounded-lg hover:text-white active:scale-95 transition`;
@@ -2065,8 +2065,8 @@ export default function HomeKartApp() {
 
   /** Short-term budgets seen before, to add to without a connection. */
   const offlineTrips =
-    access === 'error' && trips.canRecord
-      ? (trips.data?.trips ?? []).filter((trip) => !trip.end)
+    access === 'error'
+      ? (trips.data?.trips ?? []).filter((trip) => !trip.end && trip.my_role !== 'viewer')
       : [];
   const offlineTrip = offlineTrips.find((trip) => trip.id === shortOpen);
 
@@ -2851,7 +2851,7 @@ entryGroups.map((group) => (
             loading={
               loadedFor !== `${envKey}:${monthKey}` || budgetLoadedFor !== `${envKey}:${monthKey}`
             }
-            canEdit={canAdd}
+            canEdit={currentList.my_role === 'manager'}
             ui={ui}
             onSave={saveMonthlyBudget}
           />
@@ -2912,7 +2912,7 @@ entryGroups.map((group) => (
           lists={lists}
           homeName={me?.home_name}
           refreshCount={homeRefresh}
-          canEdit={canAdd}
+          canEdit={me?.can_record !== false}
           formatMonth={formatMonthLabel}
           onOpenMonth={setMonthKey}
           onChanged={() => fetchBudget(true)}
@@ -2923,11 +2923,11 @@ entryGroups.map((group) => (
           }}
           renderBills={seesBills ? renderBills : undefined}
           onChoosePeople={
-            me?.role === 'admin'
+            me && canSeeHome(me.role) && me.can_record
               ? () => {
                   // The home budget's settings are with their own spending.
                   handleSwitchEnv(me.id);
-                  setSettingsStart('Share With');
+                  setSettingsStart(null);
                   setSettingsFor(me.id);
                 }
               : undefined

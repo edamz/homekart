@@ -25,7 +25,6 @@ export interface PendingSpending {
 /** The last budgets seen, kept on the device so they open without a connection. */
 interface SavedTrips {
   me: EnvKey;
-  can_record: boolean;
   data: TripsData;
 }
 
@@ -44,7 +43,9 @@ function read<T>(key: string, isValid: (value: any) => boolean): T | null {
   }
 }
 function readSaved(): SavedTrips | null {
-  const saved = read<SavedTrips>(SAVED_KEY, (value) => Array.isArray(value?.data?.trips));
+  const saved = read<SavedTrips & { can_record?: boolean }>(SAVED_KEY, (value) =>
+    Array.isArray(value?.data?.trips)
+  );
   if (!saved) return null;
   // One kept by an earlier version has no money put in.
   const trips = saved.data.trips.map((trip) => ({
@@ -54,6 +55,7 @@ function readSaved(): SavedTrips | null {
     returns: trip.returns ?? [],
     bin: trip.bin ?? [],
     categories: trip.categories ?? TRIP_CATEGORIES,
+    my_role: trip.my_role ?? (saved.can_record === false ? 'viewer' : 'member'),
   }));
   return { ...saved, data: { ...saved.data, trips } };
 }
@@ -70,7 +72,7 @@ export function forgetTrips() {
 
 /** The short-term budgets of the person signed in, or without a connection, who was last. */
 export function useTrips(
-  me: { id: EnvKey; can_record: boolean } | null,
+  me: { id: EnvKey } | null,
   refreshCount: number,
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>
 ) {
@@ -81,7 +83,6 @@ export function useTrips(
   const [pending, setPending] = useState<PendingSpending[]>([]);
   const sendingRef = useRef(false);
   const myId = me?.id ?? null;
-  const canRecord = me?.can_record ?? false;
 
   useEffect(() => {
     setSaved(readSaved());
@@ -98,7 +99,7 @@ export function useTrips(
         setSaved(null);
       }
       if (!res.ok) throw new Error(json.error);
-      const next = { me: myId, can_record: canRecord, data: json };
+      const next = { me: myId, data: json };
       setSaved(next);
       setError(null);
       try {
@@ -112,7 +113,7 @@ export function useTrips(
     } finally {
       setHasLoaded(true);
     }
-  }, [apiFetch, myId, canRecord]);
+  }, [apiFetch, myId]);
   useEffect(() => {
     load();
   }, [load, refreshCount]);
@@ -147,9 +148,9 @@ export function useTrips(
           sent += 1;
           continue;
         }
-        // Signed out or a server problem: keep it and try again later.
-        if (res.status !== 400 && res.status !== 404) continue;
         const json = await res.json().catch(() => null);
+        // Signed out or a server problem: keep it and try again later.
+        if (![400, 404].includes(res.status) && json?.code !== 'read_only') continue;
         const problem = json?.error || 'Could not be saved.';
         update((list) =>
           list.map((other) => (other.id === item.id ? { ...other, error: problem } : other))
@@ -224,7 +225,6 @@ export function useTrips(
   return {
     data: usable?.data ?? null,
     myId: myId ?? usable?.me ?? null,
-    canRecord: me ? canRecord : (usable?.can_record ?? false),
     error,
     hasLoaded,
     load,

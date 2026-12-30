@@ -30,6 +30,8 @@ export interface HomeMember {
   color: PersonColor;
   role: Role;
   active: boolean;
+  /** In practice mode, someone who can look but not change anything. */
+  looksOnly?: boolean;
 }
 
 export const inHome = (person: { role: Role }) => person.role !== 'separate';

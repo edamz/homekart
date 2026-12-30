@@ -369,6 +369,8 @@ function parseTrip(raw: Partial<Trip>, idNow: (id: string) => string): Trip | nu
   if (budget !== null && readAmount(budget) === null) return null;
   if (end !== null && !isDay(end)) return null;
   if (!Array.isArray(members) || !members.every((other) => isText(other, 64))) return null;
+  const idsIn = (ids: unknown) =>
+    Array.isArray(ids) ? ids.filter((other) => isText(other, 64)).map(idNow) : [];
   return {
     id,
     name,
@@ -385,6 +387,8 @@ function parseTrip(raw: Partial<Trip>, idNow: (id: string) => string): Trip | nu
     ),
     categories: readCategories(raw.categories) ?? TRIP_CATEGORIES,
     pinned: cleanStaples(raw.pinned) ?? [],
+    ...(raw.managers ? { managers: idsIn(raw.managers) } : {}),
+    ...(raw.viewers ? { viewers: idsIn(raw.viewers) } : {}),
   };
 }
 
@@ -502,7 +506,10 @@ export async function restoreTrips(
   const stored = await readTrips(null);
   // Who is in it now decides, not who was when the file was made.
   for (const { trip } of stored) trips.set(trip.id, trip);
-  const isMine = (id: string) => trips.get(id)?.members.includes(personId) === true;
+  const isMine = (id: string) => {
+    const trip = trips.get(id);
+    return trip?.members.includes(personId) === true && !trip.viewers?.includes(personId);
+  };
   const has = new Set(
     stored.flatMap(({ trip, items: kept, payments, money, returns, bin }) => [
       TRIP + trip.id,

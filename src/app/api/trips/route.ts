@@ -3,8 +3,8 @@ import { saveToInbox } from '@/lib/inbox-store';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
 import { isPreset, TRIP_CATEGORIES, usedBy, withCategory } from '@/lib/categories';
-import type { Person } from '@/lib/people';
-import { COLORS } from '@/lib/people-types';
+import { isAdmin, type Person } from '@/lib/people';
+import { COLORS, isBudgetRole, roleIn, withRole } from '@/lib/people-types';
 import { notifyTripAdded } from '@/lib/push';
 import { rearrange } from '@/lib/rearrange';
 import { cleanStaples } from '@/lib/staples';
@@ -52,7 +52,7 @@ const noAccess = () =>
     { status: 403 }
   );
 
-const canManage = (trip: Trip, me: Person) => trip.owner === me.id || me.role === 'admin';
+const roleOf = (trip: Trip, me: Person) => roleIn(trip, { id: me.id, admin: isAdmin(me) });
 
 /** The short-term budgets this person is part of, with everything spent on them. */
 export async function GET(req: NextRequest) {
@@ -83,11 +83,17 @@ export async function GET(req: NextRequest) {
           money,
           returns,
           bin,
-          can_manage: canManage(trip, me),
+          my_role: roleOf(trip, me),
         }))
         .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name)),
       people: people
-        .map(({ id, name, color, active }) => ({ id, name, color, allowed: active }))
+        .map(({ id, name, color, active, role }) => ({
+          id,
+          name,
+          color,
+          allowed: active,
+          admin: isAdmin({ role }),
+        }))
         .filter((person) => person.allowed || named.has(person.id)),
     });
   } catch (err) {
@@ -197,7 +203,6 @@ export async function POST(req: NextRequest) {
   try {
     const me = await getPerson(req);
     if (!me) return noAccess();
-    if (!me.canRecord) return fail('You can look at this but not change it.', 403);
     if (!isId(body.id)) return fail('Nothing to change.');
     const people = await getPeople(req);
 
@@ -232,6 +237,13 @@ export async function POST(req: NextRequest) {
 
     const trip = await readTrip(body.id);
     if (!trip?.members.includes(me.id)) return fail('That budget was not found.', 404);
+    const myRole = roleOf(trip, me);
+    if (myRole === 'viewer') {
+      return NextResponse.json(
+        { error: 'You can look at this budget but not change it.', code: 'read_only' },
+        { status: 403 }
+      );
+    }
     const gone = () => fail('That was removed on another phone.', 404);
     // Someone taken out of it since can still have paid, or be paid back.
     const known = (id: unknown): id is string =>
@@ -399,8 +411,11 @@ export async function POST(req: NextRequest) {
       return done();
     }
 
-    if (!canManage(trip, me)) return fail('Only who started it can do that.', 403);
+    if (myRole !== 'manager') return fail('Only a manager of this budget can do that.', 403);
     if (body.action === 'remove') {
+      if (trip.owner !== me.id && !isAdmin(me)) {
+        return fail('Only who started it can delete it.', 403);
+      }
       await removeTrip(trip.id);
       return done();
     }
@@ -408,6 +423,7 @@ export async function POST(req: NextRequest) {
     if (body.action === 'change') {
       const details = readDetails(body, trip.owner, people, trip.members);
       if (typeof details === 'string') return fail(details);
+      if (!details.members.includes(me.id)) return fail('You can’t remove yourself.');
       if (trip.end && details.start > trip.end) return fail('It can’t start after it ended.');
       // Left as it was by an app opened before there was any.
       const asked = body.put_in === undefined ? trip.put_in : readPutIn(body.put_in);
@@ -415,7 +431,17 @@ export async function POST(req: NextRequest) {
       const put_in = Object.fromEntries(
         Object.entries(asked).filter(([id]) => known(id) || id in trip.put_in)
       );
-      next = { ...trip, ...details, put_in };
+      // Someone added again later starts as a member.
+      const isIn = (id: string) => details.members.includes(id);
+      const managers = trip.managers?.filter(isIn);
+      const viewers = trip.viewers?.filter(isIn);
+      next = { ...trip, ...details, put_in, managers, viewers };
+    } else if (body.action === 'set_role') {
+      const person = String(body.person);
+      const { role } = body;
+      if (!isBudgetRole(role) || !trip.members.includes(person)) return fail('Nothing to change.');
+      if (person === me.id || person === trip.owner) return fail('Their role can’t be changed.');
+      next = { ...trip, ...withRole(trip, person, role) };
     } else if (body.action === 'end') {
       if (!isDay(body.end)) return fail('Choose the day it ended.');
       if (body.end < trip.start) return fail('It can’t end before it started.');
