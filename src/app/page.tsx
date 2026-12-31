@@ -2088,6 +2088,7 @@ export default function HomeKartApp() {
       onClose={() => setShowQuickAdd(false)}
       onOpenPaste={onOpenPaste}
       categories={categories}
+      spending={access === 'ready' ? entries : null}
       category={quickCategory}
       onCategory={setQuickCategory}
     />

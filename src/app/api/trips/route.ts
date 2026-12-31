@@ -3,6 +3,7 @@ import { saveToInbox } from '@/lib/inbox-store';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { capitalizeItems } from '@/lib/item-name';
 import { isPreset, TRIP_CATEGORIES, usedBy, withCategory } from '@/lib/categories';
+import { alertTripLimits, resetLimitAlerts } from '@/lib/limit-alerts';
 import { isAdmin, type Person } from '@/lib/people';
 import { COLORS, isBudgetRole, roleIn, withRole } from '@/lib/people-types';
 import { notifyTripAdded } from '@/lib/push';
@@ -265,6 +266,7 @@ export async function POST(req: NextRequest) {
           added,
         });
         after(() => notifyTripAdded(trip, me.id, spending, req.nextUrl.origin));
+        after(() => alertTripLimits(trip, req.nextUrl.origin));
         return done();
       }
       const next = {
@@ -274,7 +276,9 @@ export async function POST(req: NextRequest) {
         // An app opened before there was a choice says nothing about it.
         cash: body.cash === undefined ? item.cash : spending.cash,
       };
-      return (await replaceItem(trip.id, next)) ? done() : gone();
+      if (!(await replaceItem(trip.id, next))) return gone();
+      after(() => alertTripLimits(trip, req.nextUrl.origin));
+      return done();
     }
     if (body.action === 'remove_item') {
       if (!isId(body.item_id)) return fail('Nothing to change.');
@@ -468,6 +472,7 @@ export async function POST(req: NextRequest) {
       return fail('Nothing to change.');
     }
     if (!(await replaceTrip(next))) return gone();
+    if (next.categories !== trip.categories) after(() => resetLimitAlerts(next));
     await tellAdded(next, me, trip.members);
     return done();
   } catch (err) {

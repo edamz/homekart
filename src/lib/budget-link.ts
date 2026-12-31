@@ -1,5 +1,5 @@
 import { figure } from '@/lib/money';
-import { alertIfNearBudget } from '@/lib/budget';
+import { alertSpending, alertTripLimits } from '@/lib/limit-alerts';
 import { ownTitle } from '@/lib/budget-name';
 import { categoryOf, namedCategory, splitCategory, type Category } from '@/lib/categories';
 import { readBudgetCategories, saveTypes } from '@/lib/category-store';
@@ -129,6 +129,7 @@ export async function addByLink(
       by: person.id,
       added,
     });
+    later(() => alertTripLimits(trip, origin));
     later(() => notifyTripAdded(trip, person.id, { items, amount, date }, origin));
     return { text: `${said} (${categoryOf(categories, type).name})`, status: 200 };
   }
@@ -146,7 +147,7 @@ export async function addByLink(
       console.error('Saving the category failed', err)
     );
   }
-  later(() => alertIfNearBudget(id, origin));
+  later(() => alertSpending(id, origin));
   later(() =>
     notifyHomeEntries({
       by: person.id,

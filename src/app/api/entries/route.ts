@@ -1,6 +1,6 @@
 import { round } from '@/lib/money';
 import { after, NextRequest, NextResponse } from 'next/server';
-import { alertIfNearBudget } from '@/lib/budget';
+import { alertSpending } from '@/lib/limit-alerts';
 import { rearrange } from '@/lib/rearrange';
 import { isCategoryId } from '@/lib/categories';
 import { removeTypes, saveTypes, withTypes } from '@/lib/category-store';
@@ -24,7 +24,7 @@ interface ParsedEntryLine {
 /** Runs once the reply is sent, so saving stays quick. */
 function checkBudgetAfter(req: NextRequest, envKey: EnvKey) {
   const { origin } = req.nextUrl;
-  after(() => alertIfNearBudget(envKey, origin));
+  after(() => alertSpending(envKey, origin));
 }
 
 /** Tells the others in the home budget, once the reply is sent. */

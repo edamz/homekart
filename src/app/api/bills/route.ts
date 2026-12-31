@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
 import { billsAccess, budgetBillsAccess, changeBills, readBills } from '@/lib/bills';
-import { alertIfNearBudget } from '@/lib/budget';
+import { alertSpending } from '@/lib/limit-alerts';
 import { billChange } from '@/lib/home-rules';
 import type { Bill, BillsAccess, EnvKey } from '@/lib/people-types';
 import { notifyBillPaid, notifyHomeEntries } from '@/lib/push';
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
       if (budget !== null && item) {
         await saveRecorder(budget, [item], me.id, await getPeople(req));
         const entries = [{ items: paid.name, amount: paid.amount }];
-        after(() => alertIfNearBudget(budget, origin));
+        after(() => alertSpending(budget, origin));
         after(() =>
           notifyHomeEntries({ by: me.id, envKey: budget, monthKey: month, entries, origin })
         );

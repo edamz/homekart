@@ -12,3 +12,10 @@ export function budgetPacing(monthKey: string, budget: number, remaining: number
   const perDay = remaining > 0 ? Math.round(remaining / daysLeft) : 0;
   return remaining > 0 ? `~${figure(perDay)}/day (${daysLeft}d left)` : 'Over budget';
 }
+
+/** 0 below 80% of a budget or limit, 1 from 80%, 2 over it. */
+export function spendLevel(total: number, budget: number): 0 | 1 | 2 {
+  if (!(budget > 0)) return 0;
+  if (total > budget) return 2;
+  return total >= budget * 0.8 ? 1 : 0;
+}

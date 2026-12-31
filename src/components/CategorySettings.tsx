@@ -14,7 +14,7 @@ import {
   Toggle,
   useRowSave,
 } from '@/components/SettingsParts';
-import { fieldClass } from '@/components/TripForm';
+import { fieldClass, labelClass } from '@/components/TripForm';
 import {
   CATEGORY_COLORS,
   isPreset,
@@ -22,6 +22,7 @@ import {
   type Category,
   type CategoryColor,
 } from '@/lib/categories';
+import { figure } from '@/lib/money';
 
 /** Resolves to what went wrong, if anything did. */
 export type SaveCategory = (category: Category) => Promise<string | null>;
@@ -31,6 +32,8 @@ interface Props {
   categories: Category[];
   /** Spending can go without one. Otherwise one always stays on. */
   optional: boolean;
+  /** Limits are for each month. Otherwise they are for the whole budget. */
+  monthly: boolean;
   onSave: SaveCategory;
   onRemove: RemoveCategory;
 }
@@ -47,7 +50,7 @@ export default function CategorySettings(props: Props) {
   );
 }
 
-function Categories({ categories, optional, onSave, onRemove }: Props) {
+function Categories({ categories, optional, monthly, onSave, onRemove }: Props) {
   const { busy, error, run } = useRowSave();
   /** The one being changed, or a new one. */
   const [editing, setEditing] = useState<Category | null>(null);
@@ -58,6 +61,7 @@ function Categories({ categories, optional, onSave, onRemove }: Props) {
     return (
       <CategoryForm
         category={editing}
+        monthly={monthly}
         isNew={!categories.some(({ id }) => id === editing.id)}
         onSave={onSave}
         onRemove={onRemove}
@@ -78,12 +82,21 @@ function Categories({ categories, optional, onSave, onRemove }: Props) {
             <span className={category.on ? '' : 'opacity-50'}>
               <CategoryIcon category={category} />
             </span>
-            <span
-              className={`min-w-0 flex-1 truncate text-sm font-semibold ${
-                category.on ? 'text-ui-900' : 'text-ui-500'
-              }`}
-            >
-              {category.name}
+            <span className="min-w-0 flex-1">
+              <span
+                className={`block truncate text-sm font-semibold ${
+                  category.on ? 'text-ui-900' : 'text-ui-500'
+                }`}
+              >
+                {category.name}
+              </span>
+              {category.on && (
+                <span className="block text-[11px] tabular-nums text-ui-500">
+                  {category.limit
+                    ? `${figure(category.limit)} ${monthly ? 'a month' : 'limit'}`
+                    : 'No limit'}
+                </span>
+              )}
             </span>
             <button
               type="button"
@@ -128,12 +141,14 @@ function Categories({ categories, optional, onSave, onRemove }: Props) {
 
 function CategoryForm({
   category,
+  monthly,
   isNew,
   onSave,
   onRemove,
   onClose,
 }: {
   category: Category;
+  monthly: boolean;
   isNew: boolean;
   onSave: SaveCategory;
   onRemove: RemoveCategory;
@@ -141,6 +156,7 @@ function CategoryForm({
 }) {
   const { busy, error, run } = useRowSave();
   const [name, setName] = useState(category.name);
+  const [limit, setLimit] = useState(category.limit ? String(category.limit) : '');
   const [icon, setIcon] = useState(category.icon);
   const [color, setColor] = useState(category.color);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -159,7 +175,7 @@ function CategoryForm({
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        finish(() => onSave({ ...category, name, icon, color }));
+        finish(() => onSave({ ...category, name, icon, color, limit: Number(limit) || null }));
       }}
     >
       <div className="flex items-center gap-2">
@@ -178,6 +194,22 @@ function CategoryForm({
         />
         <SaveButton busy={busy} disabled={!name.trim()} />
       </div>
+      <label className={labelClass}>
+        {monthly ? 'Limit a Month (Optional)' : 'Limit for This Budget (Optional)'}
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="any"
+          placeholder="No limit"
+          value={limit}
+          onChange={(e) => setLimit(e.target.value)}
+          className={`mt-1 ${fieldClass} focus:border-emerald-600`}
+        />
+      </label>
+      <p className={noteClass}>
+        Warns at 80% and again when it goes over. You can still add spending.
+      </p>
       <IconGrid value={icon} onClass={`${soft} ${text}`} onPick={setIcon} />
       <div role="group" aria-label="Color" className="flex justify-between">
         {(Object.keys(CATEGORY_COLORS) as CategoryColor[]).map((option) => (

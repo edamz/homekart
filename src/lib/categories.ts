@@ -94,6 +94,13 @@ export const CATEGORY_COLORS = {
     soft: 'bg-teal-100 dark:bg-teal-900/60',
   },
 } as const;
+/** How a category within, near and over its limit is written. */
+export const LEVEL_TEXT = [
+  'text-ui-600',
+  'text-amber-700 dark:text-amber-300',
+  'text-rose-700 dark:text-rose-300',
+] as const;
+export const LEVEL_BAR = ['bg-emerald-600', 'bg-amber-600', 'bg-rose-600'] as const;
 export type CategoryColor = keyof typeof CATEGORY_COLORS;
 
 export interface Category {
@@ -103,7 +110,12 @@ export interface Category {
   color: CategoryColor;
   /** Whether it can be chosen when adding. What has it already keeps it. */
   on: boolean;
+  /** The most to spend on it: in a month, or in all of a short-term budget. */
+  limit?: number | null;
 }
+
+/** Its limit while it is in use, or 0. */
+export const limitOf = ({ on, limit }: Category) => (on && limit) || 0;
 
 const make = (
   id: string,
@@ -149,10 +161,17 @@ export const MAX_CATEGORY_NAME = 20;
 export const isCategoryId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z0-9-]{1,40}$/.test(value);
 
+const MAX_LIMIT = 99_999_999;
+/** An amount above 0, or null. */
+function readLimit(raw: unknown): number | null {
+  const limit = raw === null || raw === '' ? 0 : round(Number(raw));
+  return limit > 0 && limit <= MAX_LIMIT ? limit : null;
+}
+
 /** A category as it is stored or sent, or null when it is unusable. */
 export function readCategory(raw: unknown): Category | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { id, name, icon, color, on } = raw as Record<string, unknown>;
+  const { id, name, icon, color, on, limit: rawLimit } = raw as Record<string, unknown>;
   const clean = String(name ?? '')
     .trim()
     .replace(/\s+/g, ' ')
@@ -161,7 +180,15 @@ export function readCategory(raw: unknown): Category | null {
   const knownIcon = CATEGORY_ICONS.find((option) => option === icon);
   if (!isCategoryId(id) || !clean || !knownIcon) return null;
   if (typeof color !== 'string' || !Object.hasOwn(CATEGORY_COLORS, color)) return null;
-  return { id, name: clean, icon: knownIcon, color: color as CategoryColor, on: on === true };
+  const limit = rawLimit === undefined ? null : readLimit(rawLimit);
+  return {
+    id,
+    name: clean,
+    icon: knownIcon,
+    color: color as CategoryColor,
+    on: on === true,
+    ...(limit ? { limit } : {}),
+  };
 }
 
 /** A budget's categories as they are stored, or null when there are none to use. */
@@ -178,12 +205,19 @@ export function readCategories(raw: unknown): Category[] | null {
 export function withCategory(list: Category[], raw: unknown): Category[] | string {
   const category = readCategory(raw);
   if (!category) return 'Enter a name and choose an icon.';
+  const { limit } = raw as Record<string, unknown>;
+  const isNone = limit === undefined || limit === null || limit === '' || Number(limit) === 0;
+  if (!isNone && !category.limit) return 'Enter the limit as a number.';
   const same = (name: string) => name.toLowerCase() === category.name.toLowerCase();
   if (list.some(({ id, name }) => id !== category.id && same(name))) {
     return `There is already a category called ${category.name}.`;
   }
   if (list.some(({ id }) => id === category.id)) {
-    return list.map((other) => (other.id === category.id ? category : other));
+    return list.map((other) => {
+      if (other.id !== category.id) return other;
+      // An app opened before there were limits says nothing about it.
+      return limit === undefined && other.limit ? { ...category, limit: other.limit } : category;
+    });
   }
   if (list.length >= MAX_CATEGORIES) return `A budget can have ${MAX_CATEGORIES} categories.`;
   // Misc stays last.

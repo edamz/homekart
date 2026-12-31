@@ -525,6 +525,7 @@ export function ListSettings({
         <CategorySettings
           categories={categories}
           optional
+          monthly
           onSave={onSaveCategory}
           onRemove={onRemoveCategory}
         />
@@ -768,6 +769,7 @@ export function TripSettings({
           <CategorySettings
             categories={trip.categories}
             optional={false}
+            monthly={false}
             onSave={(category) => onSend({ action: 'save_category', id: trip.id, category })}
             onRemove={(category_id) =>
               onSend({ action: 'remove_category', id: trip.id, category_id })
