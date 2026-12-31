@@ -3,7 +3,7 @@
 import { figure } from '@/lib/money';
 import React, { useEffect, useState } from 'react';
 import { Plus, ClipboardPaste } from 'lucide-react';
-import { CategoryPills } from '@/components/CategoryPicker';
+import { CategoryPills, LimitHint } from '@/components/CategoryPicker';
 import { AddFrame } from '@/components/SpendingParts';
 import { choicesFor, type Category } from '@/lib/categories';
 import { pricesFor, type LastPrice } from '@/lib/prices';
@@ -53,6 +53,8 @@ interface QuickAddSheetProps {
   /** Left out when offline, where pasting is not available. */
   onOpenPaste?: () => void;
   categories: Category[];
+  /** What was spent in this month, or null when that isn't known. */
+  spending: Array<{ type?: string; amount: number }> | null;
   /** The one chosen for what is being added, null for none, or undefined to suggest one. */
   category: string | null | undefined;
   onCategory: (id: string | null) => void;
@@ -78,6 +80,7 @@ export default function QuickAddSheet({
   onClose,
   onOpenPaste,
   categories,
+  spending,
   category,
   onCategory,
   error,
@@ -161,6 +164,15 @@ export default function QuickAddSheet({
           value={chosen}
           // The first tap on a suggested one keeps it.
           onChange={(next) => onCategory(category === undefined ? (next ?? chosen) : next)}
+        />
+      )}
+
+      {spending && (
+        <LimitHint
+          categories={categories}
+          value={chosen}
+          items={spending}
+          amount={parseSmartLine(typed)?.amount ?? 0}
         />
       )}
 

@@ -17,7 +17,7 @@ import {
 } from '@/components/SpendingParts';
 import MoneyIn, { AddMoney, MoneyForm, putters, Tiles } from '@/components/MoneyIn';
 import CategoryIcon, { IconBox } from '@/components/CategoryIcon';
-import { CategoryPills, CategorySelect } from '@/components/CategoryPicker';
+import { CategoryPills, CategorySelect, LimitHint } from '@/components/CategoryPicker';
 import NamePill from '@/components/NamePill';
 import Rearrange, { dragClass } from '@/components/Rearrange';
 import SettleUp from '@/components/SettleUp';
@@ -31,7 +31,7 @@ import {
   type Look,
 } from '@/components/TripForm';
 import WhereItWent from '@/components/WhereItWent';
-import { CATEGORY_COLORS, categoryOf, choicesFor, type Category } from '@/lib/categories';
+import { CATEGORY_COLORS, categoryOf, choicesFor, limitOf, type Category } from '@/lib/categories';
 import type { ReportThemeKey } from '@/lib/report-themes';
 import { lastFirst, rearrange } from '@/lib/rearrange';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
@@ -322,6 +322,8 @@ function AddSpending({
   const [busy, setBusy] = useState(false);
   const { currency, rate } = isForeign ? trip : { currency: null, rate: null };
   const typed = currency ? parseSmartLine(text) : null;
+  const typedAmount = parseSmartLine(text)?.amount ?? 0;
+  const adding = currency && rate ? convert(typedAmount, rate) : typedAmount;
   /** Kept until it is saved, so sending it again can't add it twice. */
   const idRef = useRef<string | null>(null);
 
@@ -480,6 +482,12 @@ function AddSpending({
                 setPicked(next);
                 setError(null);
               }}
+            />
+            <LimitHint
+              categories={trip.categories}
+              value={type}
+              items={trip.items}
+              amount={adding}
             />
             {asksCash && (
               <div role="group" aria-label="Paid With" className="space-y-1.5">
@@ -1049,7 +1057,7 @@ function Spending({
 /** What it went on, and who paid. */
 function Breakdown({ trip, people }: { trip: TripWithItems; people: TripPerson[] }) {
   const { types, people: paid } = sumTrip(trip);
-  if (types.length === 0) return null;
+  if (types.length === 0 && !trip.categories.some(limitOf)) return null;
   return (
     <>
       <section aria-label="Where It Went" className={`p-4 ${cardClass}`}>

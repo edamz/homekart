@@ -5,7 +5,7 @@ import React from 'react';
 import MonthBars from '@/components/MonthBars';
 import { BigFigure, Change, Headline, Legend, TrendCard } from '@/components/TrendParts';
 import WhereItWent from '@/components/WhereItWent';
-import type { Category } from '@/lib/categories';
+import { limitOf, type Category } from '@/lib/categories';
 import { average, type ListTrends as Data } from '@/lib/trends';
 
 /** One list, month beside month. */
@@ -122,7 +122,7 @@ export default function ListTrends({
             </p>
           </TrendCard>
         )}
-        {spending.some(({ type }) => type) && (
+        {(spending.some(({ type }) => type) || categories.some(limitOf)) && (
           <TrendCard title="Where It Went" note={name(month)}>
             <WhereItWent
               key={month}

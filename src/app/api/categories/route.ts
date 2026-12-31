@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp, requireList } from '@/lib/access';
 import { isPreset, usedBy, withCategory } from '@/lib/categories';
 import { categoriesNow, countUses, saveBudgetCategories } from '@/lib/category-store';
+import { resetLimitAlerts } from '@/lib/limit-alerts';
 import { budgetRole } from '@/lib/people';
 import { parseEnvKey } from '@/lib/shortcut-auth';
 
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
     }
     if (typeof next === 'string') return fail(next);
     await saveBudgetCategories(envKey, next);
+    after(() => resetLimitAlerts(envKey));
     return NextResponse.json({ categories: next });
   } catch (err) {
     console.error('Saving a category failed', err);

@@ -269,6 +269,9 @@ export async function restoreDeleted(tripId: string, id: string): Promise<boolea
   return true;
 }
 
+/** What people were told of the category limits of a budget. */
+export const limitKey = (budget: string) => `${budget}:limit_alert`;
+
 export async function removeTrip(id: string): Promise<void> {
   await remove('eq', TRIP + id);
   await remove('like', `${ITEM}${id}:%`);
@@ -276,6 +279,7 @@ export async function removeTrip(id: string): Promise<void> {
   await remove('like', `${MONEY}${id}:%`);
   await remove('like', `${RETURN}${id}:%`);
   await emptyBin(id);
+  await remove('eq', limitKey(id));
   // Devices that were to hear about it.
   await remove('like', `push:${id}:%`);
 }

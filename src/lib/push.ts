@@ -379,6 +379,15 @@ async function tellBudget({
   ]);
 }
 
+/** Sends to everyone in a short-term budget who turned its notifications on. */
+export async function notifyTrip(trip: Trip, message: PushMessage, origin: string): Promise<void> {
+  const [rows, people] = await Promise.all([readRows(trip.id), readPeople()]);
+  await sendToRows(rows, message, origin, (stored) => {
+    const person = personOn(stored, people);
+    return person !== null && trip.members.includes(person.id);
+  });
+}
+
 /** Tells the others in a short-term budget what someone spent. Never throws. */
 export async function notifyTripAdded(
   trip: Trip,

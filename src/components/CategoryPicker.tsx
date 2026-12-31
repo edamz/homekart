@@ -1,7 +1,10 @@
 import React from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { ICONS } from '@/components/CategoryIcon';
 import { fieldClass, labelClass } from '@/components/TripForm';
-import { CATEGORY_COLORS, choicesFor, type Category } from '@/lib/categories';
+import { CATEGORY_COLORS, choicesFor, LEVEL_TEXT, limitOf, type Category } from '@/lib/categories';
+import { figure, round, sum } from '@/lib/money';
+import { spendLevel } from '@/lib/pacing';
 
 /** Buttons to choose what it was for when adding. */
 export function CategoryPills({
@@ -37,6 +40,44 @@ export function CategoryPills({
         );
       })}
     </div>
+  );
+}
+
+/** What is left of the chosen category's limit, or would be with what is typed. */
+export function LimitHint({
+  categories,
+  value,
+  items,
+  amount,
+}: {
+  categories: Category[];
+  value: string | null;
+  /** What was spent so far. */
+  items: Array<{ type?: string | null; amount: number }>;
+  /** What is being added, once there is an amount. */
+  amount: number;
+}) {
+  const category = categories.find(({ id }) => id === value);
+  const limit = category && limitOf(category);
+  if (!limit) return null;
+  const spent = sum([
+    ...items.filter(({ type }) => type === value).map((item) => item.amount),
+    amount,
+  ]);
+  const level = spendLevel(spent, limit);
+  const gap = figure(Math.abs(round(limit - spent)));
+  const text =
+    level === 2
+      ? `${amount > 0 ? 'This puts ' : ''}${category.name} ${amount > 0 ? '' : 'is '}${gap} over its limit of ${figure(limit)}`
+      : `${amount > 0 ? 'Leaves ' : ''}${gap} of ${figure(limit)} ${amount > 0 ? '' : 'left '}for ${category.name}`;
+  return (
+    <p
+      role="status"
+      className={`flex items-center gap-1.5 text-xs font-semibold tabular-nums ${LEVEL_TEXT[level]}`}
+    >
+      {level > 0 && <TriangleAlert className="h-3.5 w-3.5 shrink-0" />}
+      {text}
+    </p>
   );
 }
 

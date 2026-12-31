@@ -1,7 +1,7 @@
 import { figure } from '@/lib/money';
 import { capitalizeItems } from '@/lib/item-name';
 import { after, NextResponse } from 'next/server';
-import { alertIfNearBudget } from '@/lib/budget';
+import { alertSpending } from '@/lib/limit-alerts';
 import { addByLink, isBudgetKey, readLinkEntry } from '@/lib/budget-link';
 import { notifyEnv, notifyHomeEntries } from '@/lib/push';
 import { databaseProblem } from '@/lib/problems';
@@ -71,7 +71,7 @@ async function saveEntry(
       origin
     );
   }
-  after(() => alertIfNearBudget(envKey, origin));
+  after(() => alertSpending(envKey, origin));
   after(() =>
     notifyHomeEntries({
       by: envKey,

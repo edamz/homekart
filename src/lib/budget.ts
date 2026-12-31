@@ -1,6 +1,7 @@
 import { figure, round } from '@/lib/money';
 import { readBudget } from '@/lib/home-plan';
 import { saveToInbox } from '@/lib/inbox-store';
+import { spendLevel } from '@/lib/pacing';
 import { findBudget, peopleOf, readPeople } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { notifyEnv } from '@/lib/push';
@@ -67,13 +68,6 @@ export async function claimValue(
   return (updated ?? []).length > 0;
 }
 
-/** 0 below 80%, 1 from 80%, 2 over budget. */
-function budgetLevel(total: number, budget: number): number {
-  if (!(budget > 0)) return 0;
-  if (total > budget) return 2;
-  return total >= budget * 0.8 ? 1 : 0;
-}
-
 /** Tells a list's owner once per month at 80% and once when over. Never throws. */
 export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise<void> {
   try {
@@ -85,7 +79,7 @@ export async function alertIfNearBudget(envKey: EnvKey, origin: string): Promise
     const { amount: budget } = await readBudget(envKey, monthKey, monthKey, people);
     if (!(budget > 0)) return;
     const { total } = await getMonthTotal(envKey, monthKey);
-    const level = budgetLevel(total, budget);
+    const level = spendLevel(total, budget);
     if (level === 0) return;
 
     const isNew = await claimValue(alertKey(envKey), `${monthKey}:${level}`, (current) => {
@@ -123,7 +117,7 @@ export async function resetBudgetAlert(envKey: EnvKey): Promise<void> {
     const monthKey = getMaldivesMonthKey();
     const { total } = await getMonthTotal(envKey, monthKey);
     const { amount } = await readBudget(envKey, monthKey, monthKey, await readPeople());
-    const level = budgetLevel(total, amount);
+    const level = spendLevel(total, amount);
     await claimValue(alertKey(envKey), `${monthKey}:${level}`, () => true);
   } catch (err) {
     console.error('Budget alert reset failed', err);
