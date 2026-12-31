@@ -31,6 +31,7 @@ import {
   Wallet,
   type LucideIcon,
   ReceiptText,
+  Plus,
 } from 'lucide-react';
 import { capitalizeItems } from '@/lib/item-name';
 import type { ListTrends as ListTrendsData } from '@/lib/trends';
@@ -304,8 +305,8 @@ export default function HomeKartApp() {
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<Tab>('log');
   const [savedHomeTab, setSavedHomeTab] = useState<string | null>(null);
-  /** Whether there was only their own spending to open, the last time. */
-  const [savedNoBudgets, setSavedNoBudgets] = useState(false);
+  /** Set when there was only their own spending to open the last time: 'new' if they may make one. */
+  const [savedNoBudgets, setSavedNoBudgets] = useState<string | null>(null);
   const [homeRefresh, setHomeRefresh] = useState(0);
   const [homeView, setHomeView] = useState<HomeView>('budget');
   const [homeListNotice, setHomeListNotice] = useState(false);
@@ -555,7 +556,7 @@ export default function HomeKartApp() {
       const savedLists = JSON.parse(localStorage.getItem(LISTS_KEY) ?? 'null');
       if (Array.isArray(savedLists) && savedLists.length > 0) setLists(savedLists);
       setSavedHomeTab(localStorage.getItem(HOME_TAB_KEY));
-      setSavedNoBudgets(localStorage.getItem(NO_BUDGETS_KEY) !== null);
+      setSavedNoBudgets(localStorage.getItem(NO_BUDGETS_KEY));
       const look = localStorage.getItem(THEME_KEY);
       setSavedLook([...COLORS, ...APP_THEMES].find((option) => option === look) ?? null);
       const savedEnv = localStorage.getItem('homekart_env_key');
@@ -1885,17 +1886,20 @@ export default function HomeKartApp() {
   const noBudgets =
     me !== null
       ? me.role === 'separate' && lists.length === 1 && shortTerm.length === 0
-      : hasPicker && savedNoBudgets;
+      : hasPicker && savedNoBudgets !== null;
+  /** Making their first one takes the place of the name. */
+  const offersNew = noBudgets && (me ? me.can_create_budgets : savedNoBudgets === 'new');
   useEffect(() => {
     if (access !== 'ready') return;
-    setSavedNoBudgets(noBudgets);
+    const saved = noBudgets ? (offersNew ? 'new' : '1') : null;
+    setSavedNoBudgets(saved);
     try {
-      if (noBudgets) localStorage.setItem(NO_BUDGETS_KEY, '1');
+      if (saved) localStorage.setItem(NO_BUDGETS_KEY, saved);
       else localStorage.removeItem(NO_BUDGETS_KEY);
     } catch {
       // Ignore storage errors
     }
-  }, [access, noBudgets]);
+  }, [access, noBudgets, offersNew]);
 
   const handleSwitchEnv = async (next: EnvKey) => {
     if (next === envKey) return;
@@ -2236,7 +2240,17 @@ export default function HomeKartApp() {
             }`}
           >
             <h1 className={`shrink-0 text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
-            {noBudgets ? null : lists.length > 1 || hasPicker ? (
+            {offersNew ? (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={(e) => setListsTop(e.currentTarget.getBoundingClientRect().bottom)}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed px-2.5 py-1.5 text-xs font-bold leading-none transition ${ui.pill}`}
+              >
+                <Plus className="h-3 w-3 shrink-0" />
+                New Budget
+              </button>
+            ) : noBudgets ? null : lists.length > 1 || hasPicker ? (
               <button
                 type="button"
                 aria-haspopup={hasPicker ? 'dialog' : undefined}
@@ -3280,7 +3294,7 @@ entryGroups.map((group) => (
           envKey={envKey}
           apiFetch={apiFetch}
           openShort={shownTrip?.id ?? null}
-          startNew={noBudgets && me.can_create_budgets}
+          startNew={offersNew}
           today={getMaldivesDateKey()}
           onOpenSettings={(id) => {
             setListsTop(null);
