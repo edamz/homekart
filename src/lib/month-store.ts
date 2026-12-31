@@ -19,6 +19,15 @@ export async function readMonths<T>(prefix: string): Promise<StoredMonth<T>[]> {
     .sort((a, b) => a.month.localeCompare(b.month));
 }
 
+/** Forgets what is stored for one month. */
+export async function clearMonth(prefix: string, month: string): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from('homekart_settings')
+    .delete()
+    .eq('key', prefix + month);
+  if (error) throw new Error(error.message);
+}
+
 /**
  * Changes one month without undoing a change made on another phone at the same
  * moment. `start` gives the value for a month with no row yet. `change` returns
