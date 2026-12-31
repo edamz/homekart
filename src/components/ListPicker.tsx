@@ -30,6 +30,8 @@ interface ListPickerProps {
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   /** The short-term budget that is open, or null. */
   openShort: string | null;
+  /** Go straight to making one. */
+  startNew: boolean;
   /** Today's date in the Maldives. */
   today: string;
   onOpen: (id: EnvKey) => void;
@@ -68,6 +70,7 @@ export default function ListPicker({
   envKey,
   apiFetch,
   openShort,
+  startNew,
   today,
   onOpen,
   onOpenShort,
@@ -75,7 +78,7 @@ export default function ListPicker({
   onChanged,
   onClose,
 }: ListPickerProps) {
-  const [form, setForm] = useState<'new' | null>(null);
+  const [form, setForm] = useState<'new' | null>(startNew ? 'new' : null);
   const [type, setType] = useState<'monthly' | 'short'>('monthly');
   const [showEnded, setShowEnded] = useState(false);
   const allTrips = trips.data?.trips ?? [];
