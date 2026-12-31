@@ -261,6 +261,8 @@ async function changeRole(
       ...latest,
       role: role === null ? 'separate' : role === 'manager' ? 'manager' : 'member',
       canRecord: role !== 'viewer',
+      // Someone added again starts afresh.
+      ...(role === null ? { bills: undefined } : {}),
     }));
     return NextResponse.json({ ok: true });
   }
@@ -500,6 +502,7 @@ async function changeOthers(
       ...(typeof body.can_record === 'boolean' ? { canRecord: body.can_record } : {}),
       ...(typeof body.active === 'boolean' ? { active: body.active } : {}),
       ...(isBillsAccess(body.bills) ? { bills: body.bills } : {}),
+      ...(body.role === 'separate' ? { bills: undefined } : {}),
       ...(typeof body.admin === 'boolean' ? changeAdmin(latest, body.admin, problem !== null) : {}),
     }));
     return NextResponse.json({ ok: true });

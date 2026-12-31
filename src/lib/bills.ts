@@ -1,5 +1,11 @@
 import { chunksOf } from '@/lib/entry-marks';
-import { billsFor, resolveBills, type BillsMonth, type StoredMonth } from '@/lib/home-rules';
+import {
+  billsFor,
+  inHome,
+  resolveBills,
+  type BillsMonth,
+  type StoredMonth,
+} from '@/lib/home-rules';
 import { changeMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
 import { budgetRole, findBudget, type Person } from '@/lib/people';
 import type { Bill, BillsAccess, EnvKey } from '@/lib/people-types';
@@ -13,8 +19,9 @@ const prefixOf = (budget: EnvKey | null) =>
   budget === null ? HOME_BILLS : `${BUDGET_BILLS}${budget}:`;
 const CHUNK = 100;
 
-/** What someone may do with the bills of the home budget. Admins always manage them. */
+/** What someone in the home budget may do with its bills. Admins always manage them. */
 export function billsAccess(person: Person): BillsAccess {
+  if (!inHome(person)) return 'none';
   const access = person.role === 'admin' ? 'manage' : (person.bills ?? 'none');
   return !person.canRecord && access !== 'none' ? 'see' : access;
 }
