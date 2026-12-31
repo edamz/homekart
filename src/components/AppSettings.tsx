@@ -45,6 +45,8 @@ export default function AppSettings({
   apiFetch,
   onChangeCode,
   onSignOut,
+  onOpenSpending,
+  onOpenBudgets,
   onOpenPart,
   onOpenPeople,
   onPractice,
@@ -65,6 +67,9 @@ export default function AppSettings({
   apiFetch: ApiFetch;
   onChangeCode: () => void;
   onSignOut: () => void;
+  /** For someone with no budgets, whose header has no name that leads there. */
+  onOpenSpending: (() => void) | null;
+  onOpenBudgets: () => void;
   onOpenPart: () => void;
   onOpenPeople: () => void;
   onPractice: () => void;
@@ -100,6 +105,20 @@ export default function AppSettings({
         )}
         <ActionRow label="Sign Out" onClick={onSignOut} />
       </SettingsGroup>
+
+      {onOpenSpending && (
+        <SettingsGroup title="My Spending">
+          <ActionRow label="My Spending Settings" onClick={onOpenSpending} />
+          {me.can_create_budgets ? (
+            <ActionRow label="New Budget" value="Beta" onClick={onOpenBudgets} />
+          ) : (
+            account !== null &&
+            account.removedBudgets.length > 0 && (
+              <ActionRow label="Bring Back a Budget" onClick={onOpenBudgets} />
+            )
+          )}
+        </SettingsGroup>
+      )}
 
       <SettingsGroup title="Look">
         <ThemeRow

@@ -125,6 +125,7 @@ const HOUSEHOLD_LISTS: OpenList[] = [
 const LISTS_KEY = 'homekart_open_lists';
 /** The name of the tab beside Entries, so it has its place before the sign-in is checked. */
 const HOME_TAB_KEY = 'homekart_open_lists_tab';
+const NO_BUDGETS_KEY = 'homekart_no_budgets';
 /** The colours of the list that was last open, so they don't change while opening. */
 const THEME_KEY = 'homekart_open_lists_theme';
 const HOME_TAB_ICONS: Record<string, LucideIcon> = {
@@ -303,6 +304,8 @@ export default function HomeKartApp() {
   const [monthKey, setMonthKey] = useState<string>(getMaldivesMonthKey);
   const [tab, setTab] = useState<Tab>('log');
   const [savedHomeTab, setSavedHomeTab] = useState<string | null>(null);
+  /** Whether there was only their own spending to open, the last time. */
+  const [savedNoBudgets, setSavedNoBudgets] = useState(false);
   const [homeRefresh, setHomeRefresh] = useState(0);
   const [homeView, setHomeView] = useState<HomeView>('budget');
   const [homeListNotice, setHomeListNotice] = useState(false);
@@ -374,6 +377,7 @@ export default function HomeKartApp() {
   const [savingBudget, setSavingBudget] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const settingsOpenRef = useRef(false);
+  const topRowRef = useRef<HTMLDivElement>(null);
 
   const [showTrashModal, setShowTrashModal] = useState(false);
   const [trashedEntries, setTrashedEntries] = useState<Entry[]>([]);
@@ -551,6 +555,7 @@ export default function HomeKartApp() {
       const savedLists = JSON.parse(localStorage.getItem(LISTS_KEY) ?? 'null');
       if (Array.isArray(savedLists) && savedLists.length > 0) setLists(savedLists);
       setSavedHomeTab(localStorage.getItem(HOME_TAB_KEY));
+      setSavedNoBudgets(localStorage.getItem(NO_BUDGETS_KEY) !== null);
       const look = localStorage.getItem(THEME_KEY);
       setSavedLook([...COLORS, ...APP_THEMES].find((option) => option === look) ?? null);
       const savedEnv = localStorage.getItem('homekart_env_key');
@@ -1876,6 +1881,21 @@ export default function HomeKartApp() {
   // The menu also leads to the settings of what is open.
   // It keeps its shape while the sign-in is checked, so nothing moves.
   const hasPicker = me !== null || (access === 'checking' && savedLook !== null);
+  /** Only their own spending to open, so there is no budget to name or choose. */
+  const noBudgets =
+    me !== null
+      ? me.role === 'separate' && lists.length === 1 && shortTerm.length === 0
+      : hasPicker && savedNoBudgets;
+  useEffect(() => {
+    if (access !== 'ready') return;
+    setSavedNoBudgets(noBudgets);
+    try {
+      if (noBudgets) localStorage.setItem(NO_BUDGETS_KEY, '1');
+      else localStorage.removeItem(NO_BUDGETS_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [access, noBudgets]);
 
   const handleSwitchEnv = async (next: EnvKey) => {
     if (next === envKey) return;
@@ -2208,14 +2228,14 @@ export default function HomeKartApp() {
       <header
         className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 pc:h-screen pc:overflow-y-auto pc:pt-5 pc:pb-20`}
       >
-        <div className="flex items-center justify-between gap-2">
+        <div ref={topRowRef} className="flex items-center justify-between gap-2">
           <div
             className={`flex min-w-0 items-center ${
               isTight ? 'gap-1.5 min-[360px]:gap-2.5' : 'gap-2.5'
             }`}
           >
             <h1 className={`shrink-0 text-[15px] font-extrabold tracking-wider ${ui.brand}`}>HOMEKART</h1>
-            {lists.length > 1 || hasPicker ? (
+            {noBudgets ? null : lists.length > 1 || hasPicker ? (
               <button
                 type="button"
                 aria-haspopup={hasPicker ? 'dialog' : undefined}
@@ -3116,6 +3136,18 @@ entryGroups.map((group) => (
             setShowChangeCode(true);
           }}
           onSignOut={signOut}
+          onOpenSpending={
+            noBudgets
+              ? () => {
+                  setShowSettingsModal(false);
+                  setSettingsFor(me.id);
+                }
+              : null
+          }
+          onOpenBudgets={() => {
+            setShowSettingsModal(false);
+            setListsTop(topRowRef.current?.getBoundingClientRect().bottom ?? 0);
+          }}
           onOpenPart={() => {
             setShowSettingsModal(false);
             myPart.ask(myPart.latest?.month ?? null);
@@ -3247,6 +3279,7 @@ entryGroups.map((group) => (
           envKey={envKey}
           apiFetch={apiFetch}
           openShort={shownTrip?.id ?? null}
+          startNew={noBudgets && me.can_create_budgets}
           today={getMaldivesDateKey()}
           onOpenSettings={(id) => {
             setListsTop(null);
