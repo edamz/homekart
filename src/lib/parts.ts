@@ -10,7 +10,7 @@ import {
 import { findHolder } from '@/lib/home-money';
 import { readPlan } from '@/lib/home-plan';
 import { inHome, type HomePlan } from '@/lib/home-rules';
-import { changeMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
+import { changeMonth, clearMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { notifyPerson } from '@/lib/push';
@@ -119,6 +119,20 @@ export async function sendParts(
         )
     );
   };
+}
+
+/** Forgets what everyone was sent and answered in a month. */
+export const clearParts = (month: string) => clearMonth(PARTS_PREFIX, month);
+
+/** Forgets one person's, so someone added again starts afresh. */
+export async function forgetPart(month: string, id: EnvKey): Promise<void> {
+  if (!(await readSent()).some((sent) => sent.month === month && sent.value[id])) return;
+  await changeMonth<SentParts>(
+    PARTS_PREFIX,
+    month,
+    async () => ({}),
+    ({ [id]: _, ...others }) => others
+  );
 }
 
 /** Someone's own parts of this month and later ones, as they were sent. */

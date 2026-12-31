@@ -419,11 +419,14 @@ export function DangerRow({
   label,
   confirm,
   note,
+  children,
   onConfirm,
 }: {
   label: string;
   confirm: string;
   note: string;
+  /** Something to choose first. */
+  children?: React.ReactNode;
   onConfirm: () => Promise<string | null>;
 }) {
   const { open, setOpen } = useContext(OpenRow);
@@ -442,6 +445,7 @@ export function DangerRow({
       {isOpen && (
         <div className="space-y-2 px-3 pb-3">
           <p className={noteClass}>{note}</p>
+          {children}
           <button
             type="button"
             disabled={busy}

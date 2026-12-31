@@ -1,5 +1,5 @@
 import { inHome, monthFor, resolvePlan, type HomePlan } from '@/lib/home-rules';
-import { changeMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
+import { changeMonth, clearMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
 import type { Person } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -105,6 +105,9 @@ export async function leavePlans(id: EnvKey, from: string): Promise<string | nul
   }
   return null;
 }
+
+/** Puts a month back to how it was before anyone set it: like the one before, or empty. */
+export const clearPlan = (month: string) => clearMonth(PLAN_PREFIX, month);
 
 export function changePlan(
   month: string,

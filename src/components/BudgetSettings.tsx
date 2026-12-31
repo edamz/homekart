@@ -20,6 +20,7 @@ import {
   SettingsGroup,
   SettingsWindow,
   SwitchRow,
+  Toggle,
   useRowSave,
   type PushSetting,
   type Save,
@@ -180,16 +181,85 @@ function BillPaySwitch({ on, onChange }: { on: boolean; onChange: Save<boolean> 
   );
 }
 
+interface HomeBudget {
+  amount: number | null;
+  /** Someone set this month, instead of it being like the one before. */
+  isSet: boolean;
+  paidBills: number;
+}
+
+/** Clears a month of the home budget, such as after trying it out. */
+function ResetMonth({
+  monthKey,
+  paidBills,
+  apiFetch,
+  onReset,
+}: {
+  monthKey: string;
+  paidBills: number;
+  apiFetch: ApiFetch;
+  onReset: () => Promise<void>;
+}) {
+  const [withBills, setWithBills] = useState(false);
+  const month = new Date(`${monthKey}-01T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  return (
+    <DangerRow
+      label={`Reset ${month}`}
+      confirm={`Reset ${month}`}
+      note={`Clears the budget amount, contributions, grocery money, settling, and everything marked as sent or received in ${month}, for everyone. Spending, bills and people stay. This can’t be undone.`}
+      onConfirm={async () => {
+        try {
+          const res = await apiFetch('/api/home', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'reset', month: monthKey, bills: withBills }),
+          });
+          const json = await res.json().catch(() => null);
+          if (!res.ok) return json?.error || 'Could not reset it. Try again.';
+          await onReset();
+          return null;
+        } catch {
+          return 'Could not reset it. Check your connection.';
+        }
+      }}
+    >
+      {paidBills > 0 && (
+        <div className="flex items-center justify-between gap-3">
+          <span>
+            <span className="block text-sm font-semibold text-ui-900">
+              Also Mark Bills as Not Paid
+            </span>
+            <span className={`block ${noteClass}`}>{figure(paidBills)} is marked as paid.</span>
+          </span>
+          <Toggle
+            label="Also Mark Bills as Not Paid"
+            on={withBills}
+            onToggle={() => setWithBills(!withBills)}
+          />
+        </div>
+      )}
+    </DangerRow>
+  );
+}
+
 /** What the home budget is set to in a month. Undefined until that is known. */
 function useHomeBudget(wanted: boolean, monthKey: string, apiFetch: ApiFetch) {
-  const [amount, setAmount] = useState<number | null | undefined>(undefined);
+  const [budget, setBudget] = useState<HomeBudget | undefined>(undefined);
   useEffect(() => {
     if (!wanted) return;
     let closed = false;
     apiFetch(`/api/home?month=${encodeURIComponent(monthKey)}`, { cache: 'no-store' })
       .then(async (res) => {
         const json = await res.json();
-        if (res.ok && !closed) setAmount(json.estimate ?? null);
+        if (!res.ok || closed) return;
+        setBudget({
+          amount: json.estimate ?? null,
+          isSet: json.starts === null && json.plan_from === monthKey,
+          paidBills: json.starts === null ? json.bills.paid : 0,
+        });
       })
       // Without it, the row that opens the budget is simply left out.
       .catch(() => undefined);
@@ -197,7 +267,7 @@ function useHomeBudget(wanted: boolean, monthKey: string, apiFetch: ApiFetch) {
       closed = true;
     };
   }, [wanted, monthKey, apiFetch]);
-  return amount;
+  return budget;
 }
 
 /** Settings for one list: a person's own, or a monthly budget. */
@@ -271,11 +341,7 @@ export function ListSettings({
     role: isHome ? person.home_role : (roles[person.id] ?? null),
     isOwner: isSeparate && person.name === list.budget_of,
   }));
-  const homeBudget = useHomeBudget(
-    isHome && budget === null && canSeeHome(me.role),
-    monthKey,
-    apiFetch
-  );
+  const homeBudget = useHomeBudget(isHome && canSeeHome(me.role), monthKey, apiFetch);
   const saveRole =
     (budgetId: string): SaveRole =>
     async (id, role) => {
@@ -332,10 +398,10 @@ export function ListSettings({
               onSave={(text) => onSaveBudget(Math.max(0, Number(text) || 0))}
             />
           )}
-          {homeBudget !== undefined && (
+          {homeBudget && budget === null && (
             <ActionRow
               label="Monthly Budget"
-              value={homeBudget ? figure(homeBudget) : 'Not Set'}
+              value={homeBudget.amount ? figure(homeBudget.amount) : 'Not Set'}
               onClick={onOpenHomeBudget}
             />
           )}
@@ -497,6 +563,20 @@ export function ListSettings({
           />
         </SettingRow>
       </SettingsGroup>
+
+      {namesHome && homeBudget && (homeBudget.isSet || homeBudget.paidBills > 0) && (
+        <SettingsGroup title="Finish">
+          <ResetMonth
+            monthKey={monthKey}
+            paidBills={homeBudget.paidBills}
+            apiFetch={apiFetch}
+            onReset={async () => {
+              await onChanged();
+              onOpenHomeBudget();
+            }}
+          />
+        </SettingsGroup>
+      )}
 
       {isSeparate && (isMine || me.role === 'admin') && (
         <SettingsGroup title="Finish">

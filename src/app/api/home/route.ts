@@ -1,12 +1,12 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { getPeople, getPerson, requireApp } from '@/lib/access';
-import { readBills } from '@/lib/bills';
+import { changeBills, readBills } from '@/lib/bills';
 import { resetBudgetAlert } from '@/lib/budget';
 import { readLastMonth } from '@/lib/home-month';
-import { changePlan, readPlan } from '@/lib/home-plan';
+import { changePlan, clearPlan, readPlan } from '@/lib/home-plan';
 import { homeChange, homeData, inHome, settleHow } from '@/lib/home-rules';
 import { homeBudgetStart } from '@/lib/month-store';
-import { readPartStates, sendParts } from '@/lib/parts';
+import { clearParts, forgetPart, readPartStates, sendParts } from '@/lib/parts';
 import { budgetRole } from '@/lib/people';
 import { canSeeHome } from '@/lib/people-types';
 import {
@@ -113,6 +113,19 @@ export async function POST(req: NextRequest) {
       after(result);
       return NextResponse.json({ ok: true });
     }
+    if (body.action === 'reset') {
+      // First, so a message about money sent can't outlive the budget it was for.
+      await clearParts(body.month);
+      await clearPlan(body.month);
+      if (body.bills === true) {
+        const problem = await changeBills(body.month, (bills) =>
+          bills.map((bill) => ({ ...bill, paid: null }))
+        );
+        if (problem) return fail(problem);
+      }
+      after(() => Promise.all(people.filter(inHome).map(({ id }) => resetBudgetAlert(id))));
+      return NextResponse.json({ ok: true });
+    }
     const last = settleHow(body)
       ? await readLastMonth(body.month, getMaldivesMonthKey(), people)
       : null;
@@ -120,6 +133,7 @@ export async function POST(req: NextRequest) {
     if ('error' in checked) return fail(checked.error, checked.status);
     const problem = await changePlan(body.month, people, checked.change);
     if (problem) return fail(problem);
+    if (body.action === 'remove_share') await forgetPart(body.month, String(body.id));
     if (body.action === 'give' || body.action === 'member') {
       after(() => resetBudgetAlert(body.id));
     }
