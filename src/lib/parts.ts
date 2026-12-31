@@ -124,25 +124,28 @@ export async function sendParts(
 /** Someone's own parts of this month and later ones, as they were sent. */
 export async function readMyParts(me: Person, today: string, people: Person[]): Promise<MyPart[]> {
   const current = today.slice(0, 7);
-  const holder = findHolder(people.filter(inHome))?.name ?? 'Home';
   const sent = (await readSent()).filter(
     ({ month, value }) => month >= current && month >= homeBudgetStart() && value[me.id]
   );
-  return Promise.all(
+  const found = await Promise.all(
     sent.map(async ({ month, value }) => {
       const mine = value[me.id];
       const plan = await readPlan(month, people);
+      const { holder, parts } = partsNow(plan, people);
+      // Their contribution was removed after it was sent to them.
+      if (!parts.some(({ person }) => person.id === me.id)) return null;
       const received = plan.shares.find((share) => share.id === me.id)?.paid === true;
       const moved = plan.carry?.moves.find((move) => move.id === me.id)?.done === true;
       return {
         ...mine,
         month,
-        holder,
+        holder: holder?.name ?? 'Home',
         owed: partOwed(mine.part, received, moved),
         started: received || moved,
       };
     })
   );
+  return found.filter((part) => part !== null);
 }
 
 /** What others say they sent, while whoever holds the money hasn't marked it received. */
@@ -162,9 +165,10 @@ export async function readPartsToReceive(
   const found = await Promise.all(
     sent.map(async ({ month, value }) => {
       const plan = await readPlan(month, people);
-      return people.flatMap(({ id, name }) => {
+      return partsNow(plan, people).parts.flatMap(({ person: { id, name }, part }) => {
         const answer = value[id]?.answer;
-        if (answer?.kind !== 'sent') return [];
+        // As in Contributions, a changed or removed one has nothing to confirm.
+        if (answer?.kind !== 'sent' || !samePart(value[id].part, part)) return [];
         const received = plan.shares.find((share) => share.id === id)?.paid === true;
         const moved = plan.carry?.moves.find((move) => move.id === id)?.done === true;
         const amount = partOwed(value[id].part, received, moved);
