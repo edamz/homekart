@@ -212,7 +212,9 @@ export default function ListPicker({
         className="bg-ui-0 w-full max-w-md max-h-full rounded-2xl p-4 shadow-2xl space-y-3 overflow-y-auto"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ui-900">Open a Budget</h2>
+          <h2 className="text-base font-bold text-ui-900">
+            {startNew ? 'New Budget' : 'Open a Budget'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -223,7 +225,8 @@ export default function ListPicker({
           </button>
         </div>
 
-        {rows(lists.filter((list) => list.own && !list.budget_of))}
+        {/* Nothing else to open yet. */}
+        {!startNew && rows(lists.filter((list) => list.own && !list.budget_of))}
         {separate.length > 0 && (
           <section aria-label="Separate Budgets">
             <h3 className={headingClass}>Separate</h3>

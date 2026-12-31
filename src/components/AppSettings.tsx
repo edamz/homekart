@@ -109,13 +109,8 @@ export default function AppSettings({
       {onOpenSpending && (
         <SettingsGroup title="My Spending">
           <ActionRow label="My Spending Settings" onClick={onOpenSpending} />
-          {me.can_create_budgets ? (
-            <ActionRow label="New Budget" value="Beta" onClick={onOpenBudgets} />
-          ) : (
-            account !== null &&
-            account.removedBudgets.length > 0 && (
-              <ActionRow label="Bring Back a Budget" onClick={onOpenBudgets} />
-            )
+          {!me.can_create_budgets && account !== null && account.removedBudgets.length > 0 && (
+            <ActionRow label="Bring Back a Budget" onClick={onOpenBudgets} />
           )}
         </SettingsGroup>
       )}
