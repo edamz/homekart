@@ -1,4 +1,5 @@
-import { round, sum } from '@/lib/money';
+import { usualCost } from '@/lib/bill-dates';
+import { sum } from '@/lib/money';
 import {
   billsFor,
   inHome,
@@ -10,15 +11,6 @@ import {
 } from '@/lib/home-rules';
 import type { Bill, EnvKey } from '@/lib/people-types';
 import { monthsUpTo, type HomeTrends, type TrendBill } from '@/lib/trends';
-
-const PAST_BILLS = 6;
-
-function middle(amounts: number[]): number | null {
-  if (amounts.length === 0) return null;
-  const sorted = [...amounts].sort((a, b) => a - b);
-  const half = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[half] : round((sorted[half - 1] + sorted[half]) / 2);
-}
 
 /** The open month, the ones it is compared with, and the rest of its year. */
 export function trendMonths(month: string, currentMonth: string, start: string): string[] {
@@ -92,16 +84,16 @@ export function homeTrends({
 function trendBills(stored: StoredMonth<BillsMonth>[], month: string, start: string): TrendBill[] {
   const { bills, past } = billsFor(stored, month, start);
   return bills.map(({ id, name, amount, occasional, paid }) => {
-    // Payments from trying it out don't count.
-    const before = (past[id] ?? []).filter((payment) => payment.month >= start);
+    const before = past[id] ?? [];
     return {
       id,
       name,
       occasional: occasional === true,
       amount,
-      usual: middle(before.slice(-PAST_BILLS).map((payment) => payment.amount)),
+      usual: usualCost(before),
       paid: paid?.amount ?? null,
       last: before.at(-1) ?? null,
+      payments: paid ? [...before, { month, amount: paid.amount }] : before,
     };
   });
 }
