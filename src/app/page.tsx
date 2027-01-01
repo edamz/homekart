@@ -57,7 +57,7 @@ import ListTrends from '@/components/ListTrends';
 import SeparateBudget from '@/components/SeparateBudget';
 import ShortTerm from '@/components/ShortTerm';
 import PeopleModal from '@/components/PeopleModal';
-import { ChooseCodeForm, postAuth, SignInForm } from '@/components/SignIn';
+import { ChooseCodeForm, postAuth, rememberPerson, SignInForm } from '@/components/SignIn';
 import { budgetPacing } from '@/lib/pacing';
 import {
   canSeeHome,
@@ -480,6 +480,8 @@ export default function HomeKartApp() {
           const open: OpenList[] = json.lists;
           setMe(json.me);
           setLists(open);
+          // The number pad can't take a longer code.
+          rememberPerson(json.me.has_pin && !json.must_change ? json.me.name : null);
           try {
             localStorage.setItem(LISTS_KEY, JSON.stringify(open));
           } catch {
@@ -2105,6 +2107,11 @@ export default function HomeKartApp() {
       : [];
   const offlineTrip = offlineTrips.find((trip) => trip.id === shortOpen);
 
+  if (access === 'signin') return <SignInForm onDone={() => checkAccess(envKey)} />;
+  if (access === 'choose_code' && me) {
+    return <ChooseCodeForm name={me.name} onDone={() => checkAccess(envKey)} />;
+  }
+
   if (!inApp) {
     return (
       <div className="min-h-screen max-w-lg pc:max-w-none mx-auto flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300 text-sm">
@@ -2187,10 +2194,6 @@ export default function HomeKartApp() {
               return message;
             }}
           />
-        )}
-        {access === 'signin' && <SignInForm onDone={() => checkAccess(envKey)} />}
-        {access === 'choose_code' && me && (
-          <ChooseCodeForm name={me.name} onDone={() => checkAccess(envKey)} />
         )}
         {access === 'pin' && (
           <UnlockDialog

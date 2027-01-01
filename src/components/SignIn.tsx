@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Fingerprint, Lock } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Delete, Fingerprint, Home, Plane, Receipt, ScanFace, ShoppingBasket } from 'lucide-react';
 import { canUsePasskey, signInWithPasskey } from '@/lib/passkey';
 
 /** Sends a sign-in or a new PIN. Resolves to an error message, or null when it worked. */
@@ -42,7 +42,7 @@ function useSubmit(action: () => Promise<string | null>) {
   return { error, busy, onSubmit };
 }
 
-const cardClass = 'bg-ui-0 w-full max-w-xs rounded-2xl p-4 shadow-2xl space-y-3 text-ui-900';
+const cardClass = 'bg-ui-0 w-full max-w-xs rounded-2xl p-4 shadow-xl space-y-3 text-ui-900';
 const buttonClass =
   'w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold shadow';
 
@@ -55,100 +55,429 @@ function ErrorText({ error }: { error: string | null }) {
   );
 }
 
-/** Asked once on each phone. */
+/** Who last used the app on this device, so they only need their PIN. */
+const LAST_PERSON_KEY = 'homekart_last_person';
+
+export function rememberPerson(name: string | null) {
+  try {
+    if (name) localStorage.setItem(LAST_PERSON_KEY, name);
+    else localStorage.removeItem(LAST_PERSON_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function lastPerson(): string | null {
+  try {
+    return localStorage.getItem(LAST_PERSON_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** What this device calls its own lock. */
+function deviceLock(): { label: string; Icon: typeof Fingerprint } {
+  const agent = navigator.userAgent;
+  if (/iPhone/.test(agent)) {
+    // The ones with a Home button are the shorter ones.
+    return screen.height / screen.width > 2
+      ? { label: 'Use Face ID', Icon: ScanFace }
+      : { label: 'Use Touch ID', Icon: Fingerprint };
+  }
+  if (/iPad|Macintosh/.test(agent)) {
+    return navigator.maxTouchPoints > 1
+      ? { label: 'Use Face ID or Touch ID', Icon: ScanFace }
+      : { label: 'Use Touch ID', Icon: Fingerprint };
+  }
+  if (/Windows/.test(agent)) return { label: 'Use Windows Hello', Icon: ScanFace };
+  return { label: 'Use Fingerprint or Screen Lock', Icon: Fingerprint };
+}
+
+const corners = [
+  { Icon: Home, place: '-left-9 -top-6 h-32 w-32 -rotate-[10deg] pc:h-52 pc:w-52' },
+  { Icon: ShoppingBasket, place: '-right-6 -top-2 h-24 w-24 rotate-12 pc:h-44 pc:w-44' },
+  { Icon: Receipt, place: '-left-8 bottom-7 h-[7.5rem] w-[7.5rem] -rotate-12 pc:h-48 pc:w-48' },
+  { Icon: Plane, place: '-right-5 bottom-6 h-28 w-28 rotate-[8deg] pc:h-48 pc:w-48' },
+];
+
+/** The page behind everything asked before the app opens. */
+function SignInPage({
+  title,
+  hint,
+  error = null,
+  footer,
+  children,
+}: {
+  /** The app's own name when there is none. */
+  title?: string;
+  hint: string;
+  /** Takes the place of the hint. */
+  error?: string | null;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <main className="signin-page relative flex min-h-[100dvh] flex-col items-center overflow-hidden px-5 pb-4 pt-[clamp(1.25rem,6dvh,4rem)] text-slate-900 dark:text-white">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 text-emerald-600/20 dark:text-emerald-400/25"
+      >
+        {corners.map(({ Icon, place }, i) => (
+          <Icon
+            key={place}
+            strokeWidth={1.1}
+            className={`absolute ${place} ${i > 1 ? '[@media(max-height:640px)]:hidden' : ''}`}
+          />
+        ))}
+      </div>
+      <div className="relative flex w-full max-w-xs flex-1 flex-col">
+        <div className="text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icon.svg"
+            alt=""
+            className={`mx-auto mb-2.5 ${title ? 'h-[3.375rem] w-[3.375rem]' : 'h-[4.375rem] w-[4.375rem]'}`}
+          />
+          <h1
+            className={
+              title
+                ? 'break-words text-xl font-extrabold'
+                : 'text-xl font-extrabold tracking-widest text-emerald-700 dark:text-white'
+            }
+          >
+            {title ?? 'HOMEKART'}
+          </h1>
+          <div className="mt-1 flex min-h-[2.25rem] items-start justify-center text-[13px] leading-[1.125rem]">
+            {error ? (
+              <p role="alert" className="font-semibold text-rose-700 dark:text-rose-200">
+                {error}
+              </p>
+            ) : (
+              <p className="text-slate-600 dark:text-slate-200">{hint}</p>
+            )}
+          </div>
+        </div>
+        {children}
+        {footer && (
+          <div className="mt-auto flex flex-wrap items-center justify-center gap-x-4 pt-3 text-[13px]">
+            {footer}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+const linkClass = 'py-2 font-bold text-emerald-700 dark:text-emerald-300';
+const plainLinkClass = 'py-2 text-slate-600 dark:text-slate-300';
+
+/** One field shown as a box for each digit. */
+function PinBoxes({
+  label,
+  value,
+  onChange,
+  autoComplete,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+}) {
+  return (
+    <label className="block text-xs font-semibold text-ui-600">
+      {label}
+      <span className="group relative mt-1 flex gap-2">
+        <input
+          {...pinInput}
+          {...plainInput}
+          autoComplete={autoComplete}
+          value={value}
+          onChange={(e) => onChange(digitsOnly(e.target.value))}
+          // Digits are only added and removed at the end.
+          onSelect={(e) => {
+            const field = e.currentTarget;
+            const end = field.value.length;
+            const { selectionStart: from, selectionEnd: to } = field;
+            // All of it can still be selected, to replace it.
+            if (from === to && to !== end) field.setSelectionRange(end, end);
+          }}
+          className="absolute inset-0 h-full w-full cursor-text opacity-0"
+        />
+        {[0, 1, 2, 3].map((i) => (
+          <span
+            key={i}
+            aria-hidden
+            className={`flex h-[3.25rem] flex-1 items-center justify-center rounded-xl border-[1.5px] border-ui-300 ${
+              i === Math.min(value.length, 3)
+                ? 'group-focus-within:border-emerald-600 group-focus-within:ring-2 group-focus-within:ring-emerald-600/25'
+                : ''
+            }`}
+          >
+            {i < value.length && <span className="h-2.5 w-2.5 rounded-full bg-ui-900" />}
+          </span>
+        ))}
+      </span>
+    </label>
+  );
+}
+
+const keyClass =
+  'flex h-[clamp(2.75rem,9.5dvh,4.125rem)] w-[clamp(2.75rem,9.5dvh,4.125rem)] touch-manipulation select-none items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50';
+
+/** Numbers to tap, for someone this device knows. */
+function NumberPad({
+  code,
+  busy,
+  onChange,
+  lock,
+}: {
+  code: string;
+  busy: boolean;
+  onChange: (code: string) => void;
+  lock: React.ReactNode;
+}) {
+  const press = (key: string) => {
+    if (busy) return;
+    if (key === 'Backspace') onChange(code.slice(0, -1));
+    else if (code.length < 4) onChange(code + key);
+  };
+  const pressRef = useRef(press);
+  useEffect(() => {
+    pressRef.current = press;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^\d$/.test(e.key) || e.key === 'Backspace') pressRef.current(e.key);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <>
+      <div
+        role="status"
+        aria-label={`${code.length} of 4 digits entered`}
+        className={`mt-1 flex justify-center gap-4 ${busy ? 'animate-pulse' : ''}`}
+      >
+        {[0, 1, 2, 3].map((i) => (
+          <span
+            key={i}
+            className={`h-3.5 w-3.5 rounded-full border-2 border-emerald-700 dark:border-emerald-300 ${
+              i < code.length ? 'bg-emerald-700 dark:bg-emerald-300' : ''
+            }`}
+          />
+        ))}
+      </div>
+      <div
+        role="group"
+        aria-label="Your PIN"
+        className="mx-auto mt-[clamp(1rem,4dvh,2.25rem)] grid grid-cols-3 justify-items-center gap-x-6 gap-y-3"
+      >
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'lock', '0', 'Backspace'].map((key) =>
+          key === 'lock' ? (
+            <div key={key}>{lock}</div>
+          ) : key === 'Backspace' ? (
+            <button
+              key={key}
+              type="button"
+              aria-label="Delete Last Digit"
+              disabled={busy || code === ''}
+              onClick={() => press(key)}
+              className={`${keyClass} text-emerald-700 dark:text-emerald-300`}
+            >
+              <Delete className="h-7 w-7" />
+            </button>
+          ) : (
+            <button
+              key={key}
+              type="button"
+              disabled={busy}
+              onClick={() => press(key)}
+              className={`${keyClass} bg-white text-[1.625rem] font-medium text-slate-900 shadow-md shadow-emerald-950/10 active:bg-emerald-100 dark:bg-white/15 dark:text-white dark:shadow-none dark:active:bg-white/30`}
+            >
+              {key}
+            </button>
+          )
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Asked once on each phone, and again after signing out. */
 export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
-  const [name, setName] = useState('');
+  const [known, setKnown] = useState(lastPerson);
+  const [name, setName] = useState(known ?? '');
   const [code, setCode] = useState('');
   const [forgot, setForgot] = useState(false);
   const [hasPasskey, setHasPasskey] = useState(false);
-  const [passkeyBusy, setPasskeyBusy] = useState(false);
-  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lock] = useState(deviceLock);
 
   useEffect(() => {
     canUsePasskey().then(setHasPasskey);
   }, []);
 
-  const signInWithPhone = async () => {
-    setPasskeyBusy(true);
-    setPasskeyError(null);
-    const message = await signInWithPasskey();
-    if (message) setPasskeyError(message);
-    else await onDone();
-    setPasskeyBusy(false);
+  const attempt = async (action: () => Promise<string | null>) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const message = await action();
+    if (message) {
+      setError(message);
+      setCode('');
+    } else await onDone();
+    setBusy(false);
+  };
+  const signIn = (pin: string) => attempt(() => postAuth({ name, code: pin }));
+  const signInWithPhone = () => attempt(signInWithPasskey);
+
+  const changePin = (pin: string) => {
+    if (busy) return;
+    setCode(pin);
+    if (pin.length === 4 && name.trim()) signIn(pin);
+  };
+  const show = (longer: boolean) => {
+    setForgot(longer);
+    setCode('');
+    setError(null);
+  };
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (name.trim() && code.trim()) signIn(code);
   };
 
-  const { error, busy, onSubmit } = useSubmit(async () => {
-    setPasskeyError(null);
-    const message = await postAuth({ name, code });
-    if (message) setCode('');
-    else await onDone();
-    return message;
-  });
-  return (
-    <form onSubmit={onSubmit} className={cardClass}>
-      <div>
-        <h2 className="text-base font-bold flex items-center gap-1.5">
-          <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
-          Sign In
-        </h2>
-        <p className="mt-0.5 text-xs text-ui-500">This phone will stay signed in.</p>
-      </div>
-      <label className="block text-xs font-semibold text-ui-600">
-        Your Name
-        <input
-          type="text"
-          autoComplete="username"
-          {...plainInput}
-          autoCapitalize="words"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={`mt-1 ${fieldClass}`}
-        />
-      </label>
-      <label className="block text-xs font-semibold text-ui-600">
-        {forgot ? 'Longer Code' : 'Your PIN'}
-        <input
-          {...(forgot ? { type: 'password' } : pinInput)}
-          key={forgot ? 'recovery' : 'pin'}
-          autoComplete={forgot ? 'off' : 'current-password'}
-          {...plainInput}
-          value={code}
-          onChange={(e) => setCode(forgot ? e.target.value : digitsOnly(e.target.value))}
-          className={`mt-1 ${fieldClass}`}
-        />
-      </label>
-      {forgot && (
-        <p className="text-[11px] text-ui-500">
-          For a code from before 4-digit PINs, or the admin&apos;s recovery code. If you forgot your
-          PIN, ask the admin for a new one.
-        </p>
-      )}
-      <ErrorText error={passkeyError ?? error} />
-      <button type="submit" disabled={busy || !name.trim() || !code.trim()} className={buttonClass}>
-        {busy ? 'Checking...' : 'Sign In'}
-      </button>
-      {hasPasskey && (
-        <button
-          type="button"
-          disabled={busy || passkeyBusy}
-          onClick={signInWithPhone}
-          className="w-full py-2.5 rounded-xl border border-ui-300 disabled:opacity-50 text-ui-700 text-sm font-semibold flex items-center justify-center gap-1.5"
-        >
-          <Fingerprint className="w-4 h-4" />
-          Use Fingerprint or Face ID
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={() => {
-          setForgot(!forgot);
-          setCode('');
-        }}
-        className="w-full text-xs font-semibold text-ui-500 underline underline-offset-2"
+  if (known !== null && !forgot) {
+    return (
+      <SignInPage
+        title={`Welcome back, ${known}`}
+        hint="Enter your PIN"
+        error={error}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                rememberPerson(null);
+                setKnown(null);
+                setName('');
+                show(false);
+              }}
+              className={linkClass}
+            >
+              Not {known}?
+            </button>
+            <button type="button" onClick={() => show(true)} className={plainLinkClass}>
+              Forgot your PIN?
+            </button>
+          </>
+        }
       >
-        {forgot ? 'Back to PIN' : 'Forgot PIN or have a longer code?'}
-      </button>
-    </form>
+        <NumberPad
+          code={code}
+          busy={busy}
+          onChange={changePin}
+          lock={
+            hasPasskey && (
+              <button
+                type="button"
+                aria-label={lock.label}
+                title={lock.label}
+                disabled={busy}
+                onClick={signInWithPhone}
+                className={`${keyClass} text-emerald-700 dark:text-emerald-300`}
+              >
+                <lock.Icon className="h-8 w-8" />
+              </button>
+            )
+          }
+        />
+      </SignInPage>
+    );
+  }
+
+  return (
+    <SignInPage
+      title={forgot ? 'Forgot Your PIN?' : undefined}
+      hint={forgot ? 'Ask the admin for a new one.' : 'Your home budget, together'}
+      footer={
+        <button type="button" onClick={() => show(!forgot)} className={linkClass}>
+          {forgot ? 'Back to PIN' : 'Forgot your PIN?'}
+        </button>
+      }
+    >
+      <form onSubmit={onSubmit} className={`${cardClass} mx-auto`}>
+        {forgot ? (
+          <p className="text-xs text-ui-600">
+            If you have a longer code, or the admin&apos;s recovery code, sign in with it here.
+          </p>
+        ) : (
+          hasPasskey && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={signInWithPhone}
+                className={`${buttonClass} flex items-center justify-center gap-2`}
+              >
+                <lock.Icon className="h-[1.125rem] w-[1.125rem]" />
+                {lock.label}
+              </button>
+              <div className="flex items-center gap-2.5 text-xs text-ui-500">
+                <span className="h-px flex-1 bg-ui-200" />
+                or use your PIN
+                <span className="h-px flex-1 bg-ui-200" />
+              </div>
+            </>
+          )
+        )}
+        <label className="block text-xs font-semibold text-ui-600">
+          Your Name
+          <input
+            type="text"
+            autoComplete="username"
+            {...plainInput}
+            autoCapitalize="words"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={`mt-1 ${fieldClass}`}
+          />
+        </label>
+        {forgot ? (
+          <label className="block text-xs font-semibold text-ui-600">
+            Longer Code
+            <input
+              type="password"
+              autoComplete="off"
+              {...plainInput}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className={`mt-1 ${fieldClass}`}
+            />
+          </label>
+        ) : (
+          <PinBoxes
+            label="Your PIN"
+            value={code}
+            onChange={changePin}
+            autoComplete="current-password"
+          />
+        )}
+        <ErrorText error={error} />
+        {/* A PIN signs in by itself, unless it was filled in before the name. */}
+        {(forgot || busy || code.length === 4) && (
+          <button
+            type="submit"
+            disabled={busy || !name.trim() || !code.trim()}
+            className={buttonClass}
+          >
+            {busy ? 'Checking...' : 'Sign In'}
+          </button>
+        )}
+      </form>
+    </SignInPage>
   );
 }
 
@@ -179,54 +508,51 @@ export function ChooseCodeForm({
     if (!message) await onDone();
     return message;
   });
-  return (
-    <form onSubmit={onSubmit} className={cardClass}>
-      <div>
-        <h2 className="text-base font-bold">{askCurrent ? 'Change Your PIN' : `Hi ${name}`}</h2>
-        <p className="mt-0.5 text-xs text-ui-500">
-          {askCurrent
-            ? 'Your other devices will need to sign in again.'
-            : 'Choose your own 4-digit PIN.'}
-        </p>
-      </div>
-      <input type="text" autoComplete="username" value={name} readOnly hidden />
+  const form = (
+    <form onSubmit={onSubmit} className={`${cardClass} ${askCurrent ? '' : 'mx-auto'}`}>
       {askCurrent && (
+        <div>
+          <h2 className="text-base font-bold">Change Your PIN</h2>
+          <p className="mt-0.5 text-xs text-ui-500">
+            Your other devices will need to sign in again.
+          </p>
+        </div>
+      )}
+      <input type="text" autoComplete="username" value={name} readOnly hidden />
+      {askCurrent && hasPin && (
+        <PinBoxes
+          label="Current PIN"
+          value={current}
+          onChange={setCurrent}
+          autoComplete="current-password"
+        />
+      )}
+      {askCurrent && !hasPin && (
         <label className="block text-xs font-semibold text-ui-600">
-          {hasPin ? 'Current PIN' : 'Current Code'}
+          Current Code
           <input
-            {...(hasPin ? pinInput : { type: 'password' })}
+            type="password"
             autoComplete="current-password"
             {...plainInput}
             value={current}
-            onChange={(e) => setCurrent(hasPin ? digitsOnly(e.target.value) : e.target.value)}
+            onChange={(e) => setCurrent(e.target.value)}
             className={`mt-1 ${fieldClass}`}
           />
         </label>
       )}
-      <label className="block text-xs font-semibold text-ui-600">
-        New PIN
-        <input
-          {...pinInput}
-          autoComplete="new-password"
-          {...plainInput}
-          value={code}
-          onChange={(e) => setCode(digitsOnly(e.target.value))}
-          className={`mt-1 ${fieldClass}`}
-        />
-      </label>
-      <label className="block text-xs font-semibold text-ui-600">
-        New PIN Again
-        <input
-          {...pinInput}
-          autoComplete="new-password"
-          {...plainInput}
-          value={again}
-          onChange={(e) => setAgain(digitsOnly(e.target.value))}
-          className={`mt-1 ${fieldClass}`}
-        />
-      </label>
+      <PinBoxes label="New PIN" value={code} onChange={setCode} autoComplete="new-password" />
+      <PinBoxes
+        label="New PIN Again"
+        value={again}
+        onChange={setAgain}
+        autoComplete="new-password"
+      />
       <ErrorText error={error} />
-      <button type="submit" disabled={busy || !code.trim() || !again.trim()} className={buttonClass}>
+      <button
+        type="submit"
+        disabled={busy || !code.trim() || !again.trim()}
+        className={buttonClass}
+      >
         {busy ? 'Saving...' : 'Save PIN'}
       </button>
       {onCancel && (
@@ -239,5 +565,12 @@ export function ChooseCodeForm({
         </button>
       )}
     </form>
+  );
+  return askCurrent ? (
+    form
+  ) : (
+    <SignInPage title={`Hi ${name}`} hint="Choose your own 4-digit PIN.">
+      {form}
+    </SignInPage>
   );
 }
