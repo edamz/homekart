@@ -4,11 +4,11 @@ import { allNames, type Person } from '@/lib/people';
 // Months are stored with the names people had then. These give the names they have now.
 
 export function planWithNames(plan: HomePlan, people: Person[]): HomePlan {
-  const names = new Map(people.map((person) => [person.id, person.name]));
-  const named = <T extends { id: string; name: string }>(of: T): T => ({
-    ...of,
-    name: names.get(of.id) ?? of.name,
-  });
+  // A share can have a name of its own, like "Kudey's family", which is kept.
+  const named = <T extends { id: string; name: string }>(of: T): T => {
+    const person = people.find((other) => other.id === of.id);
+    return person && allNames(person).includes(of.name) ? { ...of, name: person.name } : of;
+  };
   const { carry } = plan;
   return {
     ...plan,
