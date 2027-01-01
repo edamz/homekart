@@ -1,13 +1,18 @@
 import { inHome, monthFor, resolvePlan, type HomePlan } from '@/lib/home-rules';
 import { changeMonth, clearMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
-import type { Person } from '@/lib/people';
+import { planWithNames } from '@/lib/names-now';
+import { readPeople, type Person } from '@/lib/people';
 import type { EnvKey } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 const PLAN_PREFIX = 'home:plan:';
 
-const readPlans = async () =>
-  (await readMonths<HomePlan>(PLAN_PREFIX)).filter((plan) => plan.month >= homeBudgetStart());
+async function readPlans() {
+  const [plans, people] = await Promise.all([readMonths<HomePlan>(PLAN_PREFIX), readPeople()]);
+  return plans
+    .filter((plan) => plan.month >= homeBudgetStart())
+    .map(({ month, value }) => ({ month, value: planWithNames(value, people) }));
+}
 
 async function readOwnBudgets(ids: EnvKey[]): Promise<Record<EnvKey, number>> {
   const { data, error } = await getSupabaseAdmin()
@@ -121,6 +126,6 @@ export function changePlan(
       const { from: _, ...plan } = await readPlan(month, people);
       return plan;
     },
-    change
+    async (plan) => change(planWithNames(plan, await readPeople()))
   );
 }

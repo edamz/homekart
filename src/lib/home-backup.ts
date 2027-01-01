@@ -1,6 +1,8 @@
 import { figure } from '@/lib/money';
 import { BUDGET_BILLS, budgetBillsAccess } from '@/lib/bills';
 import { isIconId } from '@/lib/bill-icons';
+import { billsWithNames, planWithNames } from '@/lib/names-now';
+import { idsByName } from '@/lib/people';
 import type { Person } from '@/lib/people';
 import type { Bill, Carry, EnvKey, HomeShare, SettleHow } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -130,7 +132,12 @@ function describe(key: string, value: unknown, names: Record<string, string>): s
 export async function homeBackupRows(people: Person[], scope: BackupScope): Promise<unknown[][]> {
   const names = namesById(people);
   return (await readRows(names, scope)).map(({ key, value, updated_at }) => {
-    const data: unknown = JSON.parse(value);
+    const stored = JSON.parse(value);
+    const data: unknown = key.startsWith(PLAN)
+      ? planWithNames(stored, people)
+      : key.startsWith(BILLS) || key.startsWith(BUDGET_BILLS)
+        ? billsWithNames(stored, people)
+        : stored;
     const month = MONTH_KEY.test(key) || BUDGET_BILLS_KEY.test(key) ? key.slice(-7) : '';
     return [
       HOME_BACKUP_LIST,
@@ -239,12 +246,12 @@ function parseBills(value: unknown): { bills: Bill[] } | null {
 }
 
 /** Reads one row of a backup file, or null if it is damaged. */
-function parseRow(cell: string, idsByName: Map<string, string>, known: Set<string>): Row | null {
+function parseRow(cell: string, idsInFile: Map<string, string>, known: Set<string>): Row | null {
   try {
     const { key, value, names } = JSON.parse(cell);
     if (typeof key !== 'string') return null;
     const idNow = (id: string) =>
-      known.has(id) ? id : (idsByName.get(String(names?.[id] ?? '')) ?? id);
+      known.has(id) ? id : (idsInFile.get(String(names?.[id] ?? '')) ?? id);
     const budgetOf = BUDGET_KEY.exec(key)?.[1];
     if (budgetOf) {
       // Nobody has that list any more, so there is nothing to restore it to.
@@ -279,11 +286,14 @@ export async function restoreHome(
   confirm: boolean
 ): Promise<{ in_file: number; missing: number; unreadable: number }> {
   const names = namesById(people);
-  const idsByName = new Map(Object.entries(names).map(([id, name]) => [name, id]));
+  const idsInFile =
+    people.length > 0
+      ? idsByName(people)
+      : new Map(Object.entries(names).map(([id, name]) => [name, id]));
   const known = new Set(Object.keys(names));
   // A file can hold more than this person may put back, which is then left alone.
   const rows = cells.flatMap((row) => {
-    const parsed = parseRow(row[7] ?? '', idsByName, known);
+    const parsed = parseRow(row[7] ?? '', idsInFile, known);
     const billsOf = BUDGET_BILLS_KEY.exec(parsed?.key ?? '')?.[1];
     if (billsOf) return scope.budgets.includes(billsOf) ? [parsed] : [];
     return scope.home && !(row[7] ?? '').includes(BUDGET_BILLS) ? [parsed] : [];

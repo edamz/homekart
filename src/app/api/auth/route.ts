@@ -86,7 +86,10 @@ async function describeSession(req: NextRequest, people: Person[]): Promise<Next
 
 async function signIn(people: Person[], rawName: string, code: string): Promise<NextResponse> {
   const name = rawName.trim().toLowerCase();
-  const person = people.find((other) => other.active && other.name.toLowerCase() === name);
+  const active = people.filter((other) => other.active);
+  const person =
+    active.find((other) => other.name.toLowerCase() === name) ??
+    active.find((other) => other.pastNames?.some((past) => past.toLowerCase() === name));
   const recovery = (process.env.HOMEKART_RECOVERY_CODE ?? '').trim();
   const isRecovery =
     person?.role === 'admin' && recovery.length >= MIN_RECOVERY_LENGTH && safeEqual(code, recovery);

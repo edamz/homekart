@@ -23,6 +23,7 @@ import { homeBudgetStart } from '@/lib/month-store';
 import { findOwnBudget } from '@/lib/budget-link';
 import { setHomeList, setHomeName } from '@/lib/home-list';
 import {
+  allNames,
   budgetRole,
   canOpen,
   codeProblem,
@@ -31,6 +32,7 @@ import {
   newCode,
   newBudgetKey,
   newShortcutKey,
+  pastNamesAfter,
   PERSON_PREFIX,
   starterCode,
   updatePerson,
@@ -218,9 +220,7 @@ async function changeBudget(
         ? {
             ...budget,
             name,
-            pastNames: [...new Set([...(budget.pastNames ?? []), budget.name])].filter(
-              (other) => other !== name
-            ),
+            pastNames: pastNamesAfter(budget, name),
             ...(typeof body.removed === 'boolean' ? { removed: body.removed } : {}),
             ...(typeof body.bill_pay === 'boolean' ? { billsOff: !body.bill_pay } : {}),
             ...(typeof body.everyones === 'boolean' ? { everyonesOff: !body.everyones } : {}),
@@ -445,6 +445,16 @@ function changeAdmin(person: Person, on: boolean, mustStay: boolean): Partial<Pe
   return { role: before === 'separate' && mustStay ? 'member' : before, roleBefore: undefined };
 }
 
+/** Why someone can't have this name, or null. */
+function nameTaken(name: string, people: Person[], except?: EnvKey): string | null {
+  const others = people.filter((person) => person.id !== except);
+  const same = (other: string) => other.toLowerCase() === name.toLowerCase();
+  if (others.some((person) => same(person.name))) return 'Someone already has that name.';
+  // They can still sign in with it, and older backups mean them.
+  const before = others.find((person) => allNames(person).some(same));
+  return before ? `${before.name} had that name before. Choose another.` : null;
+}
+
 /** Changes only an admin can make. */
 async function changeOthers(
   me: Person,
@@ -456,9 +466,8 @@ async function changeOthers(
   if (body.action === 'add') {
     const name = cleanName(body.name);
     if (!name) return fail('Enter a name using letters and numbers.');
-    if (people.some((person) => person.name.toLowerCase() === name.toLowerCase())) {
-      return fail('Someone already has that name.');
-    }
+    const taken = nameTaken(name, people);
+    if (taken) return fail(taken);
     if (people.length >= MAX_PEOPLE) return fail('That is as many people as HomeKart can hold.');
     const color =
       COLORS.find((option) => !people.some((person) => person.color === option)) ??
@@ -472,9 +481,24 @@ async function changeOthers(
 
   const target = people.find((person) => person.id === body.id);
   if (!target) return fail('That person was not found.', 404);
-  // The one thing an admin may change for themselves.
+  // An admin may change this and the details for themselves too.
   if (body.action === 'beta_budgets') {
     await updatePerson(target.id, (latest) => ({ ...latest, betaBudgets: body.on === true }));
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === 'details') {
+    const name = cleanName(body.name);
+    if (!name) return fail('Enter a name using letters and numbers.');
+    const taken = nameTaken(name, people, target.id);
+    if (taken) return fail(taken);
+    const color = COLORS.find((option) => option === body.color);
+    if (!color) return fail('Choose one of the colors.');
+    await updatePerson(target.id, (latest) => ({
+      ...latest,
+      name,
+      pastNames: pastNamesAfter(latest, name),
+      color,
+    }));
     return NextResponse.json({ ok: true });
   }
   // So there is always an admin who can get in.

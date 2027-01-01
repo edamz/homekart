@@ -37,6 +37,8 @@ export interface SeparateBudget extends BudgetRoles {
 export interface Person {
   id: EnvKey;
   name: string;
+  /** Names they had before. They can still sign in with them, and older backups use them. */
+  pastNames?: string[];
   color: PersonColor;
   /** The colours they chose for the app. Without one it is their own colour. */
   theme?: AppTheme;
@@ -226,6 +228,35 @@ export function listName(envKey: EnvKey, people: Person[]): string {
  */
 export function backupNames(envKey: EnvKey, people: Person[]): string[] {
   const budget = findBudget(envKey, people);
-  if (!budget) return [listName(envKey, people)];
-  return [budget.name, ...(budget.pastNames ?? [])].map((name) => `${budget.owner.name} / ${name}`);
+  if (budget) {
+    return allNames(budget.owner).flatMap((owner) =>
+      allNames(budget).map((name) => `${owner} / ${name}`)
+    );
+  }
+  const person = people.find((other) => other.id === envKey);
+  return person ? allNames(person) : [listName(envKey, people)];
+}
+
+/** What someone or a budget is called, then what they were called before. */
+export const allNames = ({ name, pastNames = [] }: { name: string; pastNames?: string[] }) => [
+  name,
+  ...pastNames,
+];
+
+/** For a new name: what it was called before, with the name it had until now. */
+export const pastNamesAfter = (named: { name: string; pastNames?: string[] }, next: string) =>
+  [...new Set(allNames(named))].filter((other) => other !== next);
+
+/** Who or which budget a backup file means, by any name it has had. */
+export function idsByName(people: Person[]): Map<string, EnvKey> {
+  const ids = people.flatMap((person) => [
+    person.id,
+    ...(person.budgets ?? []).map((budget) => budget.id),
+  ]);
+  const called = ids.map((id) => ({ id, names: backupNames(id, people) }));
+  return new Map([
+    ...called.flatMap(({ id, names }) => names.map((name) => [name, id] as const)),
+    // A name in use now wins over one from before.
+    ...called.map(({ id, names }) => [names[0], id] as const),
+  ]);
 }
