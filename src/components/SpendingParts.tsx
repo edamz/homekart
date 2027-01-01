@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { figure } from '@/lib/money';
 import React, { useEffect, useRef } from 'react';
 import { Plus, Repeat, RotateCcw, Search, X } from 'lucide-react';
@@ -155,13 +156,13 @@ export function AddFrame({
   if (panel) return <AddPanel>{content}</AddPanel>;
   return (
     <div
-      className={`fixed inset-0 z-50 bg-slate-900/60 items-end sm:items-center justify-center ${
+      className={`above-keyboard fixed inset-0 z-50 bg-slate-900/60 items-end sm:items-center justify-center ${
         open ? 'flex' : 'hidden'
       }`}
       onClick={onClose}
     >
       <div
-        className="bg-ui-0 w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 pb-6 sm:pb-4 shadow-2xl space-y-3"
+        className="max-h-full overflow-y-auto bg-ui-0 w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 pb-6 sm:pb-4 shadow-2xl space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 bg-ui-300 rounded-full mx-auto sm:hidden" />
@@ -256,12 +257,10 @@ export function EditForm({
         )}
         <label className={labelClass}>
           {amountLabel}
-          <input
-            type="number"
-            inputMode="decimal"
-            step="any"
+          <AmountInput
+            negative
             value={amount}
-            onChange={(e) => onAmount(e.target.value)}
+            onValue={onAmount}
             className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
           />
         </label>

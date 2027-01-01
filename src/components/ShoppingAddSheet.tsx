@@ -113,10 +113,13 @@ export default function ShoppingAddSheet({
   if (pasting) {
     return (
       <div
-        className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3"
+        className="above-keyboard fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3"
         onKeyDown={closeOnEscape}
       >
-        <form onSubmit={submit} className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl">
+        <form
+          onSubmit={submit}
+          className="max-h-full overflow-y-auto bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl"
+        >
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-base font-bold text-ui-900">Paste into {title}</h2>
             <button
@@ -257,12 +260,12 @@ export default function ShoppingAddSheet({
   if (column) return <div className="space-y-2.5">{content}</div>;
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"
+      className="above-keyboard fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"
       onClick={onClose}
       onKeyDown={closeOnEscape}
     >
       <div
-        className="bg-ui-0 w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 pb-6 sm:pb-4 shadow-2xl space-y-3"
+        className="max-h-full overflow-y-auto bg-ui-0 w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 pb-6 sm:pb-4 shadow-2xl space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 bg-ui-300 rounded-full mx-auto sm:hidden" />

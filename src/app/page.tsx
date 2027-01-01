@@ -52,6 +52,9 @@ import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
 import ByThisDay from '@/components/ByThisDay';
+import PassingNote from '@/components/PassingNote';
+import { useKeyboardRoom } from '@/lib/use-keyboard-room';
+import { usePassingNote } from '@/lib/use-passing-note';
 import { AddButton, EditForm, FoundBar, rowBinClass, SearchBox, UndoBar } from '@/components/SpendingParts';
 import ToBuyCard from '@/components/ToBuyCard';
 import HomeBills from '@/components/HomeBills';
@@ -314,7 +317,9 @@ export default function HomeKartApp() {
   const [savedHomeTab, setSavedHomeTab] = useState<string | null>(null);
   /** Set when there was only their own spending to open the last time: 'new' if they may make one. */
   const [savedNoBudgets, setSavedNoBudgets] = useState<string | null>(null);
+  useKeyboardRoom();
   const [homeRefresh, setHomeRefresh] = useState(0);
+  const [addNote, showAddNote] = usePassingNote();
   const [homeView, setHomeView] = useState<HomeView>('budget');
   const [homeListNotice, setHomeListNotice] = useState(false);
 
@@ -1267,6 +1272,7 @@ export default function HomeKartApp() {
       );
     }
     fetchTrends(monthKey);
+    setHomeRefresh((count) => count + 1);
     return null;
   };
 
@@ -1313,6 +1319,7 @@ export default function HomeKartApp() {
       setQuickCategory(undefined);
       setShowQuickAdd(false);
       showAdded(newEntry.id);
+      if (tab === 'home') showAddNote(`Added ${newEntry.items} ${figure(newEntry.amount)}`);
     }
   };
 
@@ -1857,6 +1864,8 @@ export default function HomeKartApp() {
   const homeTabName = showHomeTab ? (seesHome || inSeparate ? 'Budget' : onlyBills ? 'Bill Pay' : 'Everyone') : null;
   /** Until the sign-in is checked, the tab this phone had last time keeps its place. */
   const homeTabShown = access === 'checking' && me === null ? savedHomeTab : homeTabName;
+  /** The budget has its own place to add, beside the month. */
+  const addsOnBudget = onHome && shownView === 'budget' && canAdd;
   const homeOpening = access === 'checking' && tab === 'home' && !showHomeTab;
   /** What everyone uses most comes first, then the budget. */
   const mainTabs: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
@@ -2091,6 +2100,18 @@ export default function HomeKartApp() {
     setShowQuickAdd(false);
     setShowPasteModal(true);
   };
+
+  const warning = duplicateWarning && (
+            <div className="mb-2 flex items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 text-xs px-3 py-2 rounded-lg">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+                <span className="truncate">{duplicateWarning}</span>
+              </span>
+              <button type="button" onClick={() => setDuplicateWarning(null)} className="text-amber-600 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 shrink-0">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+  );
 
   const quickAddSheet = (onOpenPaste?: () => void, panel = false) => (
     <QuickAddSheet
@@ -2389,6 +2410,16 @@ export default function HomeKartApp() {
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>
+          {addsOnBudget && (
+            <button
+              type="button"
+              onClick={openQuickAdd}
+              className={`flex h-9 shrink-0 items-center gap-1 rounded-full pl-2.5 pr-3.5 text-sm font-bold transition active:scale-95 pc:mt-3 ${ui.btnPrimary}`}
+            >
+              <Plus className="h-4 w-4" strokeWidth={3} />
+              Add
+            </button>
+          )}
           {/* Home has its own totals, for everyone. */}
           <div className={`text-right shrink-0 pc:mt-3 pc:text-left ${onHome || homeOpening ? 'hidden' : ''}`}>
             <span className="sr-only">Monthly Total</span>
@@ -2527,7 +2558,7 @@ export default function HomeKartApp() {
         </div>
       )}
 
-      {(tab === 'log' || tab === 'shop') && (
+      {(tab === 'log' || tab === 'shop' || addsOnBudget) && (
         <PendingEntries entries={visiblePending} onDiscard={discardPending} />
       )}
 
@@ -2553,17 +2584,7 @@ export default function HomeKartApp() {
               </button>
             </div>
           )}
-          {duplicateWarning && (
-            <div className="mb-2 flex items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-300 text-xs px-3 py-2 rounded-lg">
-              <span className="flex items-center gap-1.5 min-w-0">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
-                <span className="truncate">{duplicateWarning}</span>
-              </span>
-              <button type="button" onClick={() => setDuplicateWarning(null)} className="text-amber-600 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 shrink-0">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+          {warning}
 
           {misplaced.length > 0 && !editingId && (
             <div className="mb-2 bg-amber-50 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/30 text-amber-900 dark:text-amber-300 text-xs px-3 py-2 rounded-lg">
@@ -2905,6 +2926,7 @@ entryGroups.map((group) => (
           <p className="py-8 text-center text-sm text-ui-500">Loading...</p>
         </main>
       )}
+      {addsOnBudget && warning && <div className="mx-3 mt-3 -mb-2">{warning}</div>}
       {onHome && homeViews.length > 1 && (
         <div
           role="group"
@@ -3092,6 +3114,7 @@ entryGroups.map((group) => (
 
       {tab === 'log' && canAdd && !hasAddPanel && !editingId && <AddButton ui={ui} onClick={openQuickAdd} />}
 
+      <PassingNote text={addNote} />
       {showQuickAdd && !hasAddPanel && quickAddSheet(openPaste)}
 
       {myPart.shown && (
@@ -3357,7 +3380,7 @@ entryGroups.map((group) => (
       )}
 
       {showChangeCode && me && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+        <div className="above-keyboard fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
           <ChooseCodeForm
             name={me.name}
             hasPin={me.has_pin}

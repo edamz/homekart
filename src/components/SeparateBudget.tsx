@@ -1,3 +1,4 @@
+import AmountInput from '@/components/AmountInput';
 import { figure } from '@/lib/money';
 import React, { useState } from 'react';
 
@@ -117,15 +118,11 @@ export default function SeparateBudget({
           <form onSubmit={save} className="mt-3">
             <label className="block text-xs font-semibold text-ui-600">
               Monthly Budget
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="any"
+              <AmountInput
                 autoFocus
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder="e.g. 1500"
+                onValue={setValue}
+                placeholder="e.g. 1,500"
                 className={`mt-1 w-full border border-ui-300 bg-ui-0 rounded-xl p-2.5 text-base font-normal text-ui-900 focus:outline-none ${ui.focusBorder}`}
               />
             </label>

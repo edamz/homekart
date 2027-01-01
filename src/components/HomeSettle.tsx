@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { figure, round } from '@/lib/money';
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
@@ -182,15 +183,11 @@ export default function HomeSettle({
                   )}
                 </span>
                 <span className="w-32 shrink-0">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="any"
+                  <AmountInput
                     placeholder="0"
                     aria-label={`${nameOf(id)} adds`}
                     value={values[id] ?? ''}
-                    onChange={(e) => setValues({ ...values, [id]: e.target.value })}
+                    onValue={(text) => setValues({ ...values, [id]: text })}
                     className={`text-right tabular-nums ${fieldClass}`}
                   />
                 </span>

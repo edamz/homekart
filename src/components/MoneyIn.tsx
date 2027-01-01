@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { figure, figureOf, round } from '@/lib/money';
 import React, { useRef, useState } from 'react';
 import { Check } from 'lucide-react';
@@ -161,15 +162,11 @@ export function AddMoney({
     <form onSubmit={add} aria-label="Add Money" className="space-y-2.5">
       <label className={labelClass}>
         {trip.currency ? `Amount in ${HOME_CURRENCY}` : 'Amount'}
-        <input
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
+        <AmountInput
           autoFocus
           value={amount}
-          onChange={(e) => change(() => setAmount(e.target.value))}
-          placeholder="e.g. 5000"
+          onValue={(text) => change(() => setAmount(text))}
+          placeholder="e.g. 5,000"
           className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
         />
       </label>

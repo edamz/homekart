@@ -1,13 +1,16 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { figure, round } from '@/lib/money';
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Plus, Send, X } from 'lucide-react';
+import { Check, ChevronDown, Plus, Send, X } from 'lucide-react';
 import { fieldClass } from '@/components/SignIn';
+import PassingNote from '@/components/PassingNote';
 import HomeSettle from '@/components/HomeSettle';
 import { saidSent, type PartStates } from '@/lib/home-part';
 import type { HomeMoney } from '@/lib/home-money';
 import { budgetPacing } from '@/lib/pacing';
+import { usePassingNote } from '@/lib/use-passing-note';
 import type { Carry, EnvKey, HomeShare, LastMonth, PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
 import { formatTripDate } from '@/lib/trip-types';
@@ -32,6 +35,9 @@ const labelClass = 'block text-xs font-semibold text-ui-600';
 export const PC_COLUMNS = 'grid items-start gap-3 xl:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]';
 
 export type ChangePlan = (body: Record<string, unknown>) => Promise<boolean>;
+
+/** What saves something typed, which is worth saying. */
+const SAVES = new Set(['estimate', 'member', 'share']);
 
 type DraftKey = 'estimate' | 'contribution';
 type SaveDraft = () => Promise<boolean>;
@@ -88,8 +94,15 @@ export interface HomeCollectionProps {
 }
 
 /** The month's budget: how much of it is spent, who contributes, and what is there for bills. */
-export default function HomeCollection(props: HomeCollectionProps) {
-  const { estimate, money, carriedFrom, canEdit, busy, onChange, wide, bills, children } = props;
+export default function HomeCollection(given: HomeCollectionProps) {
+  const [note, showNote] = usePassingNote();
+  const onChange: ChangePlan = async (body) => {
+    const saved = await given.onChange(body);
+    if (saved && SAVES.has(String(body.action))) showNote('Budget Saved');
+    return saved;
+  };
+  const props = { ...given, onChange };
+  const { estimate, money, carriedFrom, canEdit, busy, wide, bills, children } = props;
   /** What is typed in each open form and not saved yet. */
   const drafts = useRef<Partial<Record<DraftKey, SaveDraft>>>({});
   const [unsaved, setUnsaved] = useState<Partial<Record<DraftKey, boolean>>>({});
@@ -110,28 +123,25 @@ export default function HomeCollection(props: HomeCollectionProps) {
     if (!hasDrafts) await onChange({ action: 'estimate', amount: estimate ?? 0 });
   };
 
-  const save = (
-    <>
-      {canEdit && (
-        <button
-          type="button"
-          disabled={busy || isSaved || isEmpty}
-          onClick={saveAll}
-          className={`w-full h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.99] ${
-            isEmpty
-              ? 'bg-ui-200 text-ui-500'
-              : isSaved
-                ? doneClass
-                : 'bg-accent text-accent-ink shadow-sm disabled:opacity-50'
-          }`}
-        >
-          {isSaved && !isEmpty && <Check className="w-4 h-4" />}
-          {isSaved && !isEmpty ? 'Budget Saved' : 'Save Budget'}
-        </button>
-      )}
-      {canEdit && !isEmpty && <SendParts {...props} isSaved={isSaved} />}
-    </>
+  /** Only there while there is something to save. */
+  const save = canEdit && !isSaved && !isEmpty && (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={saveAll}
+      className={`w-full h-11 rounded-xl text-sm font-bold bg-accent text-accent-ink shadow-sm transition active:scale-[0.99] disabled:opacity-50`}
+    >
+      Save Budget
+    </button>
   );
+  const sent = Object.values(props.parts ?? {});
+  const hasParts = canEdit && !isEmpty && sent.length > 0;
+  /** Everyone was told, so there is nothing to do here. */
+  const isTold = isSaved && sent.every(({ state }) => state === 'sent');
+  const sendParts = hasParts && <SendParts {...props} isSaved={isSaved} />;
+  const toSend = !isTold && sendParts;
+  /** Said until all the money is in. */
+  const told = isTold && !isAllReceived(props) && sendParts;
   const settle = <HomeSettle {...props} />;
 
   if (wide) {
@@ -143,6 +153,8 @@ export default function HomeCollection(props: HomeCollectionProps) {
           <div className="space-y-3">
             <Contributions {...props} {...draftProps}>
               {save}
+              {toSend}
+              {told}
             </Contributions>
             {children}
           </div>
@@ -152,6 +164,7 @@ export default function HomeCollection(props: HomeCollectionProps) {
             <Pot {...props} />
           </div>
         </div>
+        <PassingNote text={note} />
       </>
     );
   }
@@ -162,10 +175,27 @@ export default function HomeCollection(props: HomeCollectionProps) {
       {settle}
       <Contributions {...props} {...draftProps} />
       {save}
+      {toSend}
+      {bills}
+      {told}
       <Pot {...props} />
       {children}
-      {bills}
+      <PassingNote text={note} />
     </>
+  );
+}
+
+/** Whether everyone who sends money has, and it covers the budget. */
+function isAllReceived({ estimate, shares, gives, money, holder }: HomeCollectionProps): boolean {
+  const senders = shares.filter(
+    (share) =>
+      share.id !== holder?.id &&
+      round(share.amount - (gives[share.id] ?? 0) + (share.extra ?? 0)) > 0
+  );
+  return (
+    senders.length > 0 &&
+    senders.every((share) => share.paid) &&
+    (estimate === null || money.contributed >= estimate)
   );
 }
 
@@ -223,15 +253,11 @@ function AmountField({
   return (
     <label className={`min-w-0 ${labelClass}`}>
       {label}
-      <input
-        type="number"
-        inputMode="decimal"
-        min="0"
-        step="any"
+      <AmountInput
         placeholder="0"
         autoFocus={autoFocus}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onValue={onChange}
         className={`mt-1 ${fieldClass}`}
       />
     </label>
@@ -468,24 +494,27 @@ function Budget({
 }
 
 /** What each person contributes, keeps for groceries and sends on. */
-function Contributions({
-  people,
-  separate,
-  estimate,
-  shares,
-  gives,
-  money,
-  holder,
-  lastMonth,
-  formatMonth,
-  canEdit,
-  busy,
-  onChange,
-  onDraft,
-  parts,
-  wide,
-  children,
-}: HomeCollectionProps & DraftProps) {
+function Contributions(props: HomeCollectionProps & DraftProps) {
+  const {
+    people,
+    separate,
+    estimate,
+    shares,
+    gives,
+    money,
+    holder,
+    lastMonth,
+    formatMonth,
+    canEdit,
+    busy,
+    onChange,
+    onDraft,
+    parts,
+    wide,
+    children,
+  } = props;
+  /** Opened to look at or change, once there is nothing left to do in it. */
+  const [isOpened, setIsOpened] = useState(false);
   /** Who is being changed or added, by id, 'pick' to choose who, or 'new' for someone not in the app. */
   const [form, setForm] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -551,6 +580,9 @@ function Contributions({
   const allSent = senders.length > 0 && senders.every(hasSent);
   /** Sent, for whoever holds the money to say it arrived. */
   const toConfirm = canEdit ? senders.filter((row) => hasSent(row) && !row.paid).length : 0;
+
+  const isFoldable = isAllReceived(props);
+  const isOpen = !isFoldable || isOpened || form !== null;
 
   const openForm = (row: { id: string; name: string; amount?: number; keep?: number } | null) => {
     setConfirmRemove(false);
@@ -656,298 +688,331 @@ function Contributions({
 
   return (
     <section aria-label="Contributions" className={cardClass}>
-      <div className="px-4 py-3 flex items-baseline justify-between gap-2 border-b border-ui-100">
-        <h2 className="text-sm font-bold text-ui-700">Contributions</h2>
-        {(money.contributed > 0 || estimate !== null) && (
-          <span
-            className={`text-xs text-right tabular-nums ${
-              gap > 0
-                ? 'font-semibold text-rose-700 dark:text-rose-300'
-                : toConfirm > 0
-                  ? 'font-semibold text-amber-800 dark:text-amber-300'
-                  : 'text-ui-600'
+      {isFoldable ? (
+        <h2>
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            onClick={() => {
+              setForm(null);
+              setIsOpened(!isOpen);
+            }}
+            className={`w-full min-h-12 px-4 flex items-center justify-between gap-2 text-sm font-bold ${
+              isOpen ? 'border-b border-ui-100' : ''
             }`}
           >
-            {gap > 0
-              ? `${figure(gap)} not covered yet`
-              : toConfirm > 0
-                ? `${toConfirm} to confirm`
-                : gap < 0
-                  ? `${figure(Math.abs(gap))} more than estimated`
-                  : money.sent <= 0
-                    ? `${figure(money.contributed)} covered`
-                    : money.sent < money.toSend
-                      ? `${figure(money.sent)} of ${figure(money.toSend)} received`
-                      : `All ${figure(money.sent)} received`}
-          </span>
-        )}
-      </div>
-      {wide && rows.some((row) => row.amount > 0 || row.keep > 0 || row.extra !== 0) && (
-        <div aria-hidden className="px-4 pt-2 text-[11px] text-ui-500">
-          <div className={TABLE}>
-            <span />
-            <span>{allSent ? 'Contributed' : 'Contributes'}</span>
-            <span>{allSent ? 'Kept' : 'Keeps'}</span>
-            <span>{allSent ? 'Sent' : 'Sends'}</span>
-          </div>
-        </div>
-      )}
-      <ul className="px-4 divide-y divide-ui-100">
-        {rows.map((row) => {
-          const sends = round(row.amount - row.keep + row.extra);
-          const isSet = row.amount > 0 || row.keep > 0 || row.extra !== 0;
-          const isHolder = row.id === holder?.id;
-          const answer = parts?.[row.id]?.answer;
-          const sent = !isHolder && sends > 0 && hasSent(row);
-          const pill = (
+            <span className="text-ui-700">Contributions</span>
+            <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 tabular-nums">
+              <Check className="w-4 h-4 shrink-0" strokeWidth={3} />
+              All Received {figure(money.sent)}
+              <ChevronDown
+                className={`w-4 h-4 shrink-0 text-ui-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+              />
+            </span>
+          </button>
+        </h2>
+      ) : (
+        <div className="px-4 py-3 flex items-baseline justify-between gap-2 border-b border-ui-100">
+          <h2 className="text-sm font-bold text-ui-700">Contributions</h2>
+          {(money.contributed > 0 || estimate !== null) && (
             <span
-              className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
-                row.color ? NAME_PILLS[row.color] : 'bg-ui-100 text-ui-700'
+              className={`text-xs text-right tabular-nums ${
+                gap > 0
+                  ? 'font-semibold text-rose-700 dark:text-rose-300'
+                  : toConfirm > 0
+                    ? 'font-semibold text-amber-800 dark:text-amber-300'
+                    : 'text-ui-600'
               }`}
             >
-              {row.name}
+              {gap > 0
+                ? `${figure(gap)} not covered yet`
+                : toConfirm > 0
+                  ? `${toConfirm} to confirm`
+                  : gap < 0
+                    ? `${figure(Math.abs(gap))} more than estimated`
+                    : money.sent <= 0
+                      ? `${figure(money.contributed)} covered`
+                      : money.sent < money.toSend
+                        ? `${figure(money.sent)} of ${figure(money.toSend)} received`
+                        : `All ${figure(money.sent)} received`}
             </span>
-          );
-          const figures = [
-            { label: sent ? 'Contributed' : 'Contributes', value: row.amount },
-            { label: sent ? 'Kept for Groceries' : 'Keeps for Groceries', value: row.keep },
-            // Until anyone contributes there is nothing to split.
-            ...(money.contributed > 0 || money.extra !== 0
-              ? [
-                  {
-                    label:
-                      sends < 0
-                        ? 'Gets from the Rest'
-                        : isHolder
-                          ? 'Bills and Other'
-                          : `${sent ? 'Sent' : 'Sends'} to ${to}`,
-                    value: Math.abs(sends),
-                  },
-                ]
-              : []),
-          ];
-          const details = (
-            <>
-              {wide && isSet ? (
-                <span className={`h-8 ${TABLE}`}>
-                  <span className="flex">{pill}</span>
-                  {figures.map(({ label, value }, index) => (
-                    <span key={label} className="text-sm font-bold text-ui-900 tabular-nums">
-                      <span className="sr-only">{label} </span>
-                      {figure(value)}
-                      {index === 2 && (sends < 0 || isHolder || (sent && !allSent)) && (
-                        <span className="block text-[11px] font-normal leading-none text-ui-500">
-                          {sends < 0 ? 'gets' : isHolder ? 'for bills' : 'sent'}
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </span>
-              ) : (
-                <span className="h-8 pr-36 pc:pr-52 flex items-center">{pill}</span>
-              )}
-              {isSet && !wide && (
-                <span className="mt-1 grid grid-cols-[1fr_1.4fr_1.2fr] gap-2">
-                  {figures.map(({ label, value }) => (
-                    <span key={label} className="min-w-0">
-                      <span className="block text-[11px] text-ui-500">{label}</span>
-                      <span className="block text-sm font-bold text-ui-900 tabular-nums">
-                        {figure(value)}
-                      </span>
-                    </span>
-                  ))}
-                </span>
-              )}
-              {answer?.kind === 'sent' && !row.paid && (
-                <span className="mt-1 block text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                  {row.name} sent {figure(answer.total)} on {formatTripDate(answer.on, false)}
-                  {!saidSent(parts, row.id)
-                    ? ', before this was changed'
-                    : answer.total !== sends && ', with the month before settled'}
-                </span>
-              )}
-              {row.extra !== 0 && (
-                <span className="mt-0.5 block text-[11px] text-ui-500 tabular-nums">
-                  {row.extra > 0
-                    ? `With ${figure(row.extra)} extra to make up the month before`
-                    : `After ${figure(Math.abs(row.extra))} forwarded from the month before`}
-                </span>
-              )}
-            </>
-          );
-          return (
-            <li key={row.id} className="py-2.5">
-              <div className="relative">
-                {canEdit ? (
-                  <button
-                    type="button"
-                    aria-label={`Change ${row.name}'s contribution`}
-                    aria-expanded={form === row.id}
-                    disabled={busy}
-                    onClick={() => (form === row.id ? setForm(null) : openForm(row))}
-                    className="block w-full min-h-8 text-left"
-                  >
-                    {details}
-                  </button>
-                ) : (
-                  <div className="min-h-8">{details}</div>
-                )}
-                <span className="pointer-events-none absolute right-0 top-0 flex items-center gap-2 [&>button]:pointer-events-auto">
-                  {!isSet ? (
-                    <span className={`text-xs text-ui-500 ${canEdit ? 'leading-8' : ''}`}>
-                      Not This Month
-                    </span>
-                  ) : (
-                    sends > 0 &&
-                    !isHolder &&
-                    (canEdit ? (
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={row.paid}
-                        aria-label={`Received from ${row.name}`}
-                        title={row.paid ? 'Undo' : undefined}
-                        disabled={busy}
-                        onClick={() => onChange({ action: 'paid', id: row.id, paid: !row.paid })}
-                        className={`${pillButton} ${row.paid ? doneClass : sent ? confirmClass : waitingClass}`}
-                      >
-                        {row.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                        {row.paid ? 'Received' : sent ? 'Confirm Received' : 'Mark Received'}
-                      </button>
-                    ) : (
-                      <span
-                        className={`text-xs font-semibold ${
-                          row.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
-                        }`}
-                      >
-                        {row.paid ? 'Received' : 'Not Received Yet'}
-                      </span>
-                    ))
-                  )}
-                  {!isSet && canEdit && (
-                    <button
-                      type="button"
-                      aria-label={`Set ${row.name}'s contribution`}
-                      disabled={busy}
-                      onClick={() => openForm(row)}
-                      className={`${pillButton} bg-ui-100 text-ui-600 hover:text-ui-800`}
-                    >
-                      Set
-                    </button>
-                  )}
-                  {!isSet && canEdit && (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${row.name}`}
-                      disabled={busy}
-                      onClick={() => save({ action: 'remove_share', id: row.id })}
-                      className="-mr-2 h-8 w-8 flex items-center justify-center rounded-full text-ui-500 hover:text-ui-800 disabled:opacity-50"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </span>
-              </div>
-              {form === row.id && editForm(row.id)}
-            </li>
-          );
-        })}
-      </ul>
-      {canEdit && (
-        <div className="px-4 pb-3">
-          {form === 'pick' ? (
-            <div className="pt-1 pb-1" role="group" aria-label="Add Contributors">
-              <p className="text-xs font-semibold text-ui-700">People in the App</p>
-              <ul className="mt-1 divide-y divide-ui-100">
-                {choices.map(({ person, state }) => {
-                  const pill = (
-                    <span
-                      className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${NAME_PILLS[person.color]}`}
-                    >
-                      {person.name}
-                    </span>
-                  );
-                  return (
-                    <li key={person.id}>
-                      {state === 'add' ? (
-                        <button
-                          type="button"
-                          aria-label={`Add ${person.name}`}
-                          onClick={() => openForm(person)}
-                          className="w-full min-h-11 flex items-center justify-between gap-2"
-                        >
-                          {pill}
-                          <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                            <Plus className="w-3.5 h-3.5" />
-                            Add
-                          </span>
-                        </button>
-                      ) : (
-                        <span className="min-h-11 flex items-center justify-between gap-2">
-                          {pill}
-                          <span className="shrink-0 text-xs text-ui-500">{state}</span>
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-                {separate.map((name) => (
-                  <li key={name} className="min-h-11 flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold bg-ui-100 text-ui-700">
-                      {name}
-                    </span>
-                    <span className="shrink-0 text-xs text-ui-500">Not in This Budget</span>
-                  </li>
-                ))}
-              </ul>
-              {separate.length > 0 && (
-                <p className="mb-2 text-[11px] text-ui-500">
-                  To add someone, close this and tap Add or Remove People.
-                </p>
-              )}
-              <div className="mt-1 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => openForm(null)}
-                  className={`${smallButton} whitespace-nowrap`}
-                >
-                  Not in the App
-                </button>
-                <button type="button" onClick={() => setForm(null)} className={smallButton}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : form === 'new' ? (
-            <>
-              <p className="pb-1 text-xs font-semibold text-ui-700">Contributor Not in the App</p>
-              {editForm(null)}
-            </>
-          ) : adding ? (
-            <>
-              <p className="pb-1 text-xs font-semibold text-ui-700">Add {adding.name}</p>
-              {editForm(adding.id)}
-            </>
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setForm('pick')}
-                className="py-1 text-xs font-semibold text-accent-text flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add Contributors
-              </button>
-              {money.contributed > 0 && (
-                <span className="text-[11px] text-ui-500">Tap a name to change it</span>
-              )}
-            </div>
           )}
         </div>
       )}
+      {isOpen && (
+        <>
+          {wide && rows.some((row) => row.amount > 0 || row.keep > 0 || row.extra !== 0) && (
+            <div aria-hidden className="px-4 pt-2 text-[11px] text-ui-500">
+              <div className={TABLE}>
+                <span />
+                <span>{allSent ? 'Contributed' : 'Contributes'}</span>
+                <span>{allSent ? 'Kept' : 'Keeps'}</span>
+                <span>{allSent ? 'Sent' : 'Sends'}</span>
+              </div>
+            </div>
+          )}
+          <ul className="px-4 divide-y divide-ui-100">
+            {rows.map((row) => {
+              const sends = round(row.amount - row.keep + row.extra);
+              const isSet = row.amount > 0 || row.keep > 0 || row.extra !== 0;
+              const isHolder = row.id === holder?.id;
+              const answer = parts?.[row.id]?.answer;
+              const sent = !isHolder && sends > 0 && hasSent(row);
+              const pill = (
+                <span
+                  className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
+                    row.color ? NAME_PILLS[row.color] : 'bg-ui-100 text-ui-700'
+                  }`}
+                >
+                  {row.name}
+                </span>
+              );
+              const figures = [
+                { label: sent ? 'Contributed' : 'Contributes', value: row.amount },
+                { label: sent ? 'Kept for Groceries' : 'Keeps for Groceries', value: row.keep },
+                // Until anyone contributes there is nothing to split.
+                ...(money.contributed > 0 || money.extra !== 0
+                  ? [
+                      {
+                        label:
+                          sends < 0
+                            ? 'Gets from the Rest'
+                            : isHolder
+                              ? 'Bills and Other'
+                              : `${sent ? 'Sent' : 'Sends'} to ${to}`,
+                        value: Math.abs(sends),
+                      },
+                    ]
+                  : []),
+              ];
+              const details = (
+                <>
+                  {wide && isSet ? (
+                    <span className={`h-8 ${TABLE}`}>
+                      <span className="flex">{pill}</span>
+                      {figures.map(({ label, value }, index) => (
+                        <span key={label} className="text-sm font-bold text-ui-900 tabular-nums">
+                          <span className="sr-only">{label} </span>
+                          {figure(value)}
+                          {index === 2 && (sends < 0 || isHolder || (sent && !allSent)) && (
+                            <span className="block text-[11px] font-normal leading-none text-ui-500">
+                              {sends < 0 ? 'gets' : isHolder ? 'for bills' : 'sent'}
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="h-8 pr-36 pc:pr-52 flex items-center">{pill}</span>
+                  )}
+                  {isSet && !wide && (
+                    <span className="mt-1 grid grid-cols-[1fr_1.4fr_1.2fr] gap-2">
+                      {figures.map(({ label, value }) => (
+                        <span key={label} className="min-w-0">
+                          <span className="block text-[11px] text-ui-500">{label}</span>
+                          <span className="block text-sm font-bold text-ui-900 tabular-nums">
+                            {figure(value)}
+                          </span>
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                  {answer?.kind === 'sent' && !row.paid && (
+                    <span className="mt-1 block text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      {row.name} sent {figure(answer.total)} on {formatTripDate(answer.on, false)}
+                      {!saidSent(parts, row.id)
+                        ? ', before this was changed'
+                        : answer.total !== sends && ', with the month before settled'}
+                    </span>
+                  )}
+                  {row.extra !== 0 && (
+                    <span className="mt-0.5 block text-[11px] text-ui-500 tabular-nums">
+                      {row.extra > 0
+                        ? `With ${figure(row.extra)} extra to make up the month before`
+                        : `After ${figure(Math.abs(row.extra))} forwarded from the month before`}
+                    </span>
+                  )}
+                </>
+              );
+              return (
+                <li key={row.id} className="py-2.5">
+                  <div className="relative">
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        aria-label={`Change ${row.name}'s contribution`}
+                        aria-expanded={form === row.id}
+                        disabled={busy}
+                        onClick={() => (form === row.id ? setForm(null) : openForm(row))}
+                        className="block w-full min-h-8 text-left"
+                      >
+                        {details}
+                      </button>
+                    ) : (
+                      <div className="min-h-8">{details}</div>
+                    )}
+                    <span className="pointer-events-none absolute right-0 top-0 flex items-center gap-2 [&>button]:pointer-events-auto">
+                      {!isSet ? (
+                        <span className={`text-xs text-ui-500 ${canEdit ? 'leading-8' : ''}`}>
+                          Not This Month
+                        </span>
+                      ) : (
+                        sends > 0 &&
+                        !isHolder &&
+                        (canEdit ? (
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={row.paid}
+                            aria-label={`Received from ${row.name}`}
+                            title={row.paid ? 'Undo' : undefined}
+                            disabled={busy}
+                            onClick={() =>
+                              onChange({ action: 'paid', id: row.id, paid: !row.paid })
+                            }
+                            className={`${pillButton} ${row.paid ? doneClass : sent ? confirmClass : waitingClass}`}
+                          >
+                            {row.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                            {row.paid ? 'Received' : sent ? 'Confirm Received' : 'Mark Received'}
+                          </button>
+                        ) : (
+                          <span
+                            className={`text-xs font-semibold ${
+                              row.paid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ui-500'
+                            }`}
+                          >
+                            {row.paid ? 'Received' : 'Not Received Yet'}
+                          </span>
+                        ))
+                      )}
+                      {!isSet && canEdit && (
+                        <button
+                          type="button"
+                          aria-label={`Set ${row.name}'s contribution`}
+                          disabled={busy}
+                          onClick={() => openForm(row)}
+                          className={`${pillButton} bg-ui-100 text-ui-600 hover:text-ui-800`}
+                        >
+                          Set
+                        </button>
+                      )}
+                      {!isSet && canEdit && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${row.name}`}
+                          disabled={busy}
+                          onClick={() => save({ action: 'remove_share', id: row.id })}
+                          className="-mr-2 h-8 w-8 flex items-center justify-center rounded-full text-ui-500 hover:text-ui-800 disabled:opacity-50"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                  {form === row.id && editForm(row.id)}
+                </li>
+              );
+            })}
+          </ul>
+          {canEdit && (
+            <div className="px-4 pb-3">
+              {form === 'pick' ? (
+                <div className="pt-1 pb-1" role="group" aria-label="Add Contributors">
+                  <p className="text-xs font-semibold text-ui-700">People in the App</p>
+                  <ul className="mt-1 divide-y divide-ui-100">
+                    {choices.map(({ person, state }) => {
+                      const pill = (
+                        <span
+                          className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${NAME_PILLS[person.color]}`}
+                        >
+                          {person.name}
+                        </span>
+                      );
+                      return (
+                        <li key={person.id}>
+                          {state === 'add' ? (
+                            <button
+                              type="button"
+                              aria-label={`Add ${person.name}`}
+                              onClick={() => openForm(person)}
+                              className="w-full min-h-11 flex items-center justify-between gap-2"
+                            >
+                              {pill}
+                              <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                <Plus className="w-3.5 h-3.5" />
+                                Add
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="min-h-11 flex items-center justify-between gap-2">
+                              {pill}
+                              <span className="shrink-0 text-xs text-ui-500">{state}</span>
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {separate.map((name) => (
+                      <li key={name} className="min-h-11 flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold bg-ui-100 text-ui-700">
+                          {name}
+                        </span>
+                        <span className="shrink-0 text-xs text-ui-500">Not in This Budget</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {separate.length > 0 && (
+                    <p className="mb-2 text-[11px] text-ui-500">
+                      To add someone, close this and tap Add or Remove People.
+                    </p>
+                  )}
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openForm(null)}
+                      className={`${smallButton} whitespace-nowrap`}
+                    >
+                      Not in the App
+                    </button>
+                    <button type="button" onClick={() => setForm(null)} className={smallButton}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : form === 'new' ? (
+                <>
+                  <p className="pb-1 text-xs font-semibold text-ui-700">
+                    Contributor Not in the App
+                  </p>
+                  {editForm(null)}
+                </>
+              ) : adding ? (
+                <>
+                  <p className="pb-1 text-xs font-semibold text-ui-700">Add {adding.name}</p>
+                  {editForm(adding.id)}
+                </>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setForm('pick')}
+                    className="py-1 text-xs font-semibold text-accent-text flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Contributors
+                  </button>
+                  {money.contributed > 0 && (
+                    <span className="text-[11px] text-ui-500">Tap a name to change it</span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
       {wide && (
-        <div className="px-4 pb-4 grid grid-cols-2 items-start gap-2.5 empty:hidden">
+        <div className="px-4 pb-4 grid grid-cols-2 items-start gap-2.5 empty:hidden [&>*:only-child]:col-span-2">
           {children}
         </div>
       )}
