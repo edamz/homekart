@@ -149,7 +149,10 @@ function SignInPage({
           </h1>
           <div className="mt-1 flex min-h-[2.25rem] items-start justify-center text-[13px] leading-[1.125rem]">
             {error ? (
-              <p role="alert" className="font-semibold text-rose-700 dark:text-rose-200">
+              <p
+                role="alert"
+                className="text-balance font-semibold text-rose-700 dark:text-rose-200"
+              >
                 {error}
               </p>
             ) : (
@@ -234,7 +237,8 @@ function NumberPad({
   code: string;
   busy: boolean;
   onChange: (code: string) => void;
-  lock: React.ReactNode;
+  /** Takes the free corner. */
+  lock?: React.ReactNode;
 }) {
   const press = (key: string) => {
     if (busy) return;
@@ -258,7 +262,7 @@ function NumberPad({
       <div
         role="status"
         aria-label={`${code.length} of 4 digits entered`}
-        className={`mt-1 flex justify-center gap-4 ${busy ? 'animate-pulse' : ''}`}
+        className={`mt-2.5 flex justify-center gap-4 ${busy ? 'animate-pulse' : ''}`}
       >
         {[0, 1, 2, 3].map((i) => (
           <span
@@ -305,16 +309,17 @@ function NumberPad({
   );
 }
 
-/** Asked once on each phone, and again after signing out. */
+/** The name once on each phone, then the number pad every time. */
 export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
   const [known, setKnown] = useState(lastPerson);
   const [name, setName] = useState(known ?? '');
+  const [step, setStep] = useState<'name' | 'pin' | 'forgot'>(known ? 'pin' : 'name');
   const [code, setCode] = useState('');
-  const [forgot, setForgot] = useState(false);
   const [hasPasskey, setHasPasskey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lock] = useState(deviceLock);
+  const person = name.trim();
 
   useEffect(() => {
     canUsePasskey().then(setHasPasskey);
@@ -331,28 +336,18 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
     } else await onDone();
     setBusy(false);
   };
-  const signIn = (pin: string) => attempt(() => postAuth({ name, code: pin }));
+  const signIn = (pin: string) => attempt(() => postAuth({ name: person, code: pin }));
   const signInWithPhone = () => attempt(signInWithPasskey);
-
-  const changePin = (pin: string) => {
-    if (busy) return;
-    setCode(pin);
-    if (pin.length === 4 && name.trim()) signIn(pin);
-  };
-  const show = (longer: boolean) => {
-    setForgot(longer);
+  const show = (next: typeof step) => {
+    setStep(next);
     setCode('');
     setError(null);
   };
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (name.trim() && code.trim()) signIn(code);
-  };
 
-  if (known !== null && !forgot) {
+  if (step === 'pin') {
     return (
       <SignInPage
-        title={`Welcome back, ${known}`}
+        title={person === known ? `Welcome back, ${person}` : `Hi ${person}`}
         hint="Enter your PIN"
         error={error}
         footer={
@@ -360,16 +355,17 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
             <button
               type="button"
               onClick={() => {
+                // One just typed may only need a letter changed.
+                if (person === known) setName('');
                 rememberPerson(null);
                 setKnown(null);
-                setName('');
-                show(false);
+                show('name');
               }}
-              className={linkClass}
+              className={`max-w-full break-words ${linkClass}`}
             >
-              Not {known}?
+              Not {person}?
             </button>
-            <button type="button" onClick={() => show(true)} className={plainLinkClass}>
+            <button type="button" onClick={() => show('forgot')} className={plainLinkClass}>
               Forgot your PIN?
             </button>
           </>
@@ -378,7 +374,10 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
         <NumberPad
           code={code}
           busy={busy}
-          onChange={changePin}
+          onChange={(pin) => {
+            setCode(pin);
+            if (pin.length === 4) signIn(pin);
+          }}
           lock={
             hasPasskey && (
               <button
@@ -398,40 +397,32 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
     );
   }
 
+  const forgot = step === 'forgot';
   return (
     <SignInPage
       title={forgot ? 'Forgot Your PIN?' : undefined}
       hint={forgot ? 'Ask the admin for a new one.' : 'Your home budget, together'}
       footer={
-        <button type="button" onClick={() => show(!forgot)} className={linkClass}>
-          {forgot ? 'Back to PIN' : 'Forgot your PIN?'}
-        </button>
+        forgot && (
+          <button type="button" onClick={() => show(person ? 'pin' : 'name')} className={linkClass}>
+            Back to PIN
+          </button>
+        )
       }
     >
-      <form onSubmit={onSubmit} className={`${cardClass} mx-auto`}>
-        {forgot ? (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!person || busy) return;
+          if (!forgot) show('pin');
+          else if (code.trim()) signIn(code);
+        }}
+        className={`${cardClass} mx-auto`}
+      >
+        {forgot && (
           <p className="text-xs text-ui-600">
             If you have a longer code, or the admin&apos;s recovery code, sign in with it here.
           </p>
-        ) : (
-          hasPasskey && (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={signInWithPhone}
-                className={`${buttonClass} flex items-center justify-center gap-2`}
-              >
-                <lock.Icon className="h-[1.125rem] w-[1.125rem]" />
-                {lock.label}
-              </button>
-              <div className="flex items-center gap-2.5 text-xs text-ui-500">
-                <span className="h-px flex-1 bg-ui-200" />
-                or use your PIN
-                <span className="h-px flex-1 bg-ui-200" />
-              </div>
-            </>
-          )
         )}
         <label className="block text-xs font-semibold text-ui-600">
           Your Name
@@ -440,12 +431,13 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
             autoComplete="username"
             {...plainInput}
             autoCapitalize="words"
+            enterKeyHint={forgot ? undefined : 'next'}
             value={name}
             onChange={(e) => setName(e.target.value)}
             className={`mt-1 ${fieldClass}`}
           />
         </label>
-        {forgot ? (
+        {forgot && (
           <label className="block text-xs font-semibold text-ui-600">
             Longer Code
             <input
@@ -457,44 +449,102 @@ export function SignInForm({ onDone }: { onDone: () => Promise<void> }) {
               className={`mt-1 ${fieldClass}`}
             />
           </label>
-        ) : (
-          <PinBoxes
-            label="Your PIN"
-            value={code}
-            onChange={changePin}
-            autoComplete="current-password"
-          />
         )}
         <ErrorText error={error} />
-        {/* A PIN signs in by itself, unless it was filled in before the name. */}
-        {(forgot || busy || code.length === 4) && (
-          <button
-            type="submit"
-            disabled={busy || !name.trim() || !code.trim()}
-            className={buttonClass}
-          >
-            {busy ? 'Checking...' : 'Sign In'}
-          </button>
+        <button
+          type="submit"
+          disabled={busy || !person || (forgot && !code.trim())}
+          className={buttonClass}
+        >
+          {!forgot ? 'Continue' : busy ? 'Checking...' : 'Sign In'}
+        </button>
+        {!forgot && hasPasskey && (
+          <>
+            <div className="flex items-center gap-2.5 text-xs text-ui-500">
+              <span className="h-px flex-1 bg-ui-200" />
+              or
+              <span className="h-px flex-1 bg-ui-200" />
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={signInWithPhone}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-600/40 py-2.5 text-sm font-semibold text-emerald-700 disabled:opacity-50"
+            >
+              <lock.Icon className="h-[1.125rem] w-[1.125rem]" />
+              {lock.label}
+            </button>
+          </>
         )}
       </form>
     </SignInPage>
   );
 }
 
-/** Replaces a starter PIN, or with `askCurrent`, the person's own PIN. */
+/** Replaces a starter PIN: the new one, then the same again. */
+export function ChoosePinPage({ name, onDone }: { name: string; onDone: () => Promise<void> }) {
+  const [first, setFirst] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const startAgain = (message: string | null) => {
+    setFirst(null);
+    setCode('');
+    setError(message);
+  };
+  const change = async (pin: string) => {
+    setCode(pin);
+    if (pin.length < 4) return;
+    if (first === null) {
+      setFirst(pin);
+      setCode('');
+      setError(null);
+    } else if (pin !== first) {
+      startAgain("The two PINs don't match. Choose again.");
+    } else {
+      setBusy(true);
+      const message = await postAuth({ new_code: pin });
+      if (message) startAgain(message);
+      else await onDone();
+      setBusy(false);
+    }
+  };
+  return (
+    <SignInPage
+      title={first === null ? `Hi ${name}` : 'Once More'}
+      hint={first === null ? 'Choose your own 4-digit PIN' : 'Enter the same PIN again'}
+      error={error}
+      footer={
+        first !== null && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => startAgain(null)}
+            className={linkClass}
+          >
+            Start Again
+          </button>
+        )
+      }
+    >
+      <NumberPad code={code} busy={busy} onChange={change} />
+    </SignInPage>
+  );
+}
+
+/** Changes the person's own PIN. */
 export function ChooseCodeForm({
   name,
-  askCurrent = false,
   hasPin = true,
   onDone,
   onCancel,
 }: {
   name: string;
-  askCurrent?: boolean;
   /** False when the current one is a longer code. */
   hasPin?: boolean;
-  onDone: () => void | Promise<void>;
-  onCancel?: () => void;
+  onDone: () => void;
+  onCancel: () => void;
 }) {
   const [current, setCurrent] = useState('');
   const [code, setCode] = useState('');
@@ -503,23 +553,19 @@ export function ChooseCodeForm({
     if (code.trim() !== again.trim()) return "The two PINs don't match.";
     const message = await postAuth({
       new_code: code,
-      ...(askCurrent ? { current_code: current } : {}),
+      current_code: current,
     });
-    if (!message) await onDone();
+    if (!message) onDone();
     return message;
   });
-  const form = (
-    <form onSubmit={onSubmit} className={`${cardClass} ${askCurrent ? '' : 'mx-auto'}`}>
-      {askCurrent && (
-        <div>
-          <h2 className="text-base font-bold">Change Your PIN</h2>
-          <p className="mt-0.5 text-xs text-ui-500">
-            Your other devices will need to sign in again.
-          </p>
-        </div>
-      )}
+  return (
+    <form onSubmit={onSubmit} className={cardClass}>
+      <div>
+        <h2 className="text-base font-bold">Change Your PIN</h2>
+        <p className="mt-0.5 text-xs text-ui-500">Your other devices will need to sign in again.</p>
+      </div>
       <input type="text" autoComplete="username" value={name} readOnly hidden />
-      {askCurrent && hasPin && (
+      {hasPin && (
         <PinBoxes
           label="Current PIN"
           value={current}
@@ -527,7 +573,7 @@ export function ChooseCodeForm({
           autoComplete="current-password"
         />
       )}
-      {askCurrent && !hasPin && (
+      {!hasPin && (
         <label className="block text-xs font-semibold text-ui-600">
           Current Code
           <input
@@ -555,22 +601,13 @@ export function ChooseCodeForm({
       >
         {busy ? 'Saving...' : 'Save PIN'}
       </button>
-      {onCancel && (
-        <button
-          type="button"
-          onClick={onCancel}
-          className="w-full py-2 rounded-xl border border-ui-300 text-sm font-semibold text-ui-700"
-        >
-          Cancel
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={onCancel}
+        className="w-full py-2 rounded-xl border border-ui-300 text-sm font-semibold text-ui-700"
+      >
+        Cancel
+      </button>
     </form>
-  );
-  return askCurrent ? (
-    form
-  ) : (
-    <SignInPage title={`Hi ${name}`} hint="Choose your own 4-digit PIN.">
-      {form}
-    </SignInPage>
   );
 }
