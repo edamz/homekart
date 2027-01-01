@@ -3,7 +3,14 @@
 import { withStaple } from '@/lib/staples';
 import { describeMoney } from '@/lib/trip-types';
 import { figure, round } from '@/lib/money';
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
 import { flushSync } from 'react-dom';
 import ReportTab from '@/components/ReportTab';
 import { REPORT_THEMES, type ReportThemeKey } from '@/lib/report-themes';
@@ -1701,6 +1708,13 @@ export default function HomeKartApp() {
   };
   /** What the header says is open. */
   const openName = shownTrip?.name ?? titleOf(currentList);
+  const isOpen = access === 'ready' || access === 'checking' || access === 'error';
+  const tint = practicing ? 'practice' : shownTrip ? looks[shownTrip.id] : listLook;
+  useLayoutEffect(() => {
+    // For everything, pop-ups too. The shades are in globals.css.
+    if (isOpen && tint) document.documentElement.dataset.tint = tint;
+    else delete document.documentElement.dataset.tint;
+  }, [isOpen, tint]);
   useEffect(() => {
     if (access !== 'ready' || !me) return;
     try {
