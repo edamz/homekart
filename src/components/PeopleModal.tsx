@@ -87,18 +87,20 @@ function Details({
   person: PersonRow;
   people: PersonRow[];
   busy: boolean;
-  onSave: (name: string, color: PersonColor) => void;
+  /** Resolves to what went wrong, or null when it was saved. */
+  onSave: (name: string, color: PersonColor) => Promise<string | null>;
 }) {
   const [name, setName] = useState(person.name);
   const [color, setColor] = useState(person.color);
+  const [error, setError] = useState<string | null>(null);
   const changed = name.trim() !== person.name || color !== person.color;
   const sharing = people.filter((other) => other.id !== person.id && other.color === color);
   return (
     <form
       className="space-y-3"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        onSave(name, color);
+        setError(await onSave(name, color));
       }}
     >
       <label className="block text-xs font-semibold text-ui-700">
@@ -108,7 +110,10 @@ function Details({
           autoComplete="off"
           maxLength={20}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(null);
+          }}
           className={`mt-1 ${fieldClass}`}
         />
       </label>
@@ -140,6 +145,11 @@ function Details({
           </p>
         )}
       </fieldset>
+      {error && (
+        <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300">
+          {error}
+        </p>
+      )}
       {changed && (
         <button type="submit" disabled={busy || !name.trim()} className={mainButton}>
           Save
@@ -298,16 +308,21 @@ export default function PeopleModal({
     if (myId) load();
   }, [myId, load]);
 
-  const change = async (body: Record<string, unknown>) => {
-    if (busy) return false;
+  /** Resolves to what went wrong, or null when it was saved. */
+  const save = async (body: Record<string, unknown>): Promise<string | null> => {
+    if (busy) return 'Still saving. Try again.';
     setBusy(true);
     setError(null);
     const result = await postPeople(apiFetch, body);
-    if (result.error) setError(result.error);
-    else if (result.codes) setCodes(result.codes);
+    if (result.codes) setCodes(result.codes);
     await load();
     setBusy(false);
-    return !result.error;
+    return result.error ?? null;
+  };
+  const change = async (body: Record<string, unknown>) => {
+    const message = await save(body);
+    if (message) setError(message);
+    return message === null;
   };
 
   const finishCodes = () => {
@@ -389,7 +404,7 @@ export default function PeopleModal({
                           people={people ?? []}
                           busy={busy}
                           onSave={(name, color) =>
-                            change({ action: 'details', id: person.id, name, color })
+                            save({ action: 'details', id: person.id, name, color })
                           }
                         />
                         <Switch
