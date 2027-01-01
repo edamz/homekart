@@ -1,5 +1,6 @@
 import { round } from '@/lib/money';
 import { isCategoryId, readCategories, TRIP_CATEGORIES } from '@/lib/categories';
+import { idsByName } from '@/lib/people';
 import type { Person } from '@/lib/people';
 import { COLORS } from '@/lib/people-types';
 import {
@@ -468,7 +469,7 @@ export async function restoreTrips(
   confirm: boolean
 ): Promise<{ in_file: number; missing: number; unreadable: number }> {
   if (cells.length === 0) return { in_file: 0, missing: 0, unreadable: 0 };
-  const idsByName = new Map(people.map((person) => [person.name, person.id]));
+  const idsInFile = idsByName(people);
   const known = new Set(people.map((person) => person.id));
   const trips = new Map<string, Trip>();
   const items: Array<{ tripId: string; key: string; value: object }> = [];
@@ -479,7 +480,7 @@ export async function restoreTrips(
         row[7] ?? ''
       );
       const idNow = (id: string) =>
-        known.has(id) ? id : (idsByName.get(String(names?.[id] ?? '')) ?? id);
+        known.has(id) ? id : (idsInFile.get(String(names?.[id] ?? '')) ?? id);
       const parsedTrip = trip && parseTrip(trip, idNow);
       const parsedItem = item && isId(trip_id) && parseItem(item, idNow);
       const parsedPayment = payment && isId(trip_id) && parsePayment(payment, idNow);

@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, UserPlus, X } from 'lucide-react';
+import { Check, ChevronDown, UserPlus, X } from 'lucide-react';
 import { Toggle } from '@/components/SettingsParts';
 import { digitsOnly, fieldClass, pinInput } from '@/components/SignIn';
 import { DOTS } from '@/lib/themes';
-import type { PersonColor } from '@/lib/people-types';
+import { COLORS, type PersonColor } from '@/lib/people-types';
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -65,6 +65,87 @@ function Switch({
       </div>
       <Toggle label={label} on={on} onToggle={() => onChange(!on)} />
     </div>
+  );
+}
+
+const COLOR_NAMES: Record<PersonColor, string> = {
+  emerald: 'Green',
+  violet: 'Violet',
+  pink: 'Pink',
+  cyan: 'Cyan',
+  orange: 'Orange',
+  blue: 'Blue',
+};
+
+/** What someone is called, and the colour of their tag. */
+function Details({
+  person,
+  people,
+  busy,
+  onSave,
+}: {
+  person: PersonRow;
+  people: PersonRow[];
+  busy: boolean;
+  onSave: (name: string, color: PersonColor) => void;
+}) {
+  const [name, setName] = useState(person.name);
+  const [color, setColor] = useState(person.color);
+  const changed = name.trim() !== person.name || color !== person.color;
+  const sharing = people.filter((other) => other.id !== person.id && other.color === color);
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(name, color);
+      }}
+    >
+      <label className="block text-xs font-semibold text-ui-700">
+        Name
+        <input
+          type="text"
+          autoComplete="off"
+          maxLength={20}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className={`mt-1 ${fieldClass}`}
+        />
+      </label>
+      <p className="!mt-1 text-[11px] leading-snug text-ui-500">
+        Also used to sign in. An old name still works for that.
+      </p>
+      <fieldset>
+        <legend className="text-xs font-semibold text-ui-700">Tag Color</legend>
+        <div className="mt-1.5 flex gap-3">
+          {COLORS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-label={COLOR_NAMES[option]}
+              aria-pressed={color === option}
+              onClick={() => setColor(option)}
+              className={`flex h-8 w-8 items-center justify-center rounded-full text-white ${DOTS[option]} ${
+                color === option ? 'ring-2 ring-ui-500 ring-offset-2 ring-offset-ui-0' : ''
+              }`}
+            >
+              {color === option && <Check className="h-4 w-4" strokeWidth={3} />}
+            </button>
+          ))}
+        </div>
+        {sharing.length > 0 && (
+          <p className="mt-2 text-[11px] text-ui-500">
+            {sharing.map((other) => other.name).join(' and ')} also{' '}
+            {sharing.length === 1 ? 'has' : 'have'} this color.
+          </p>
+        )}
+      </fieldset>
+      {changed && (
+        <button type="submit" disabled={busy || !name.trim()} className={mainButton}>
+          Save
+        </button>
+      )}
+    </form>
   );
 }
 
@@ -301,7 +382,16 @@ export default function PeopleModal({
                       />
                     </button>
                     {open && (
-                      <div className="px-3 pb-3">
+                      <div className="px-3 pb-3 space-y-3">
+                        <Details
+                          key={`${person.name} ${person.color}`}
+                          person={person}
+                          people={people ?? []}
+                          busy={busy}
+                          onSave={(name, color) =>
+                            change({ action: 'details', id: person.id, name, color })
+                          }
+                        />
                         <Switch
                           on={person.beta_budgets}
                           label="Can Start Budgets"

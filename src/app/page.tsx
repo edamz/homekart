@@ -3280,8 +3280,12 @@ entryGroups.map((group) => (
           }}
           onClose={() => {
             setShowPeople(false);
-            // An admin may have turned something on for themselves.
-            if (me) checkAccess(envKey, true);
+            // An admin may have turned something on for themselves, or changed a name or colour.
+            if (me) {
+              checkAccess(envKey, true);
+              setHomeRefresh((count) => count + 1);
+              trips.load();
+            }
           }}
         />
       )}
