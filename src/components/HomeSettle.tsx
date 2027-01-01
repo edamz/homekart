@@ -11,7 +11,7 @@ import type { PersonColor } from '@/lib/people-types';
 import { NAME_PILLS } from '@/lib/themes';
 
 const mainButton =
-  'flex-1 py-2 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold';
+  'flex-1 py-2 px-3 rounded-xl bg-accent disabled:opacity-50 text-accent-ink text-xs font-semibold';
 const otherButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const linkButton = 'py-1 text-xs font-semibold disabled:opacity-50';
@@ -203,7 +203,7 @@ export default function HomeSettle({
             <button
               type="button"
               onClick={() => setValues(null)}
-              className={`${linkButton} text-emerald-700 dark:text-emerald-300`}
+              className={`${linkButton} text-accent-text`}
             >
               Split Equally Again
             </button>
@@ -367,7 +367,7 @@ export default function HomeSettle({
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
                         : isSent
                           ? 'bg-amber-400 text-amber-950'
-                          : 'bg-emerald-600 text-white'
+                          : 'bg-accent text-accent-ink'
                     }`}
                   >
                     {done && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -419,7 +419,7 @@ export default function HomeSettle({
                 );
                 setEditing(true);
               }}
-              className={`${linkButton} text-emerald-700 dark:text-emerald-300`}
+              className={`${linkButton} text-accent-text`}
             >
               {changed.length > 0 ? 'Change Amounts' : 'Share It Out Instead'}
             </button>

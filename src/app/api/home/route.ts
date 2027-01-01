@@ -137,6 +137,9 @@ export async function POST(req: NextRequest) {
     if (body.action === 'give' || body.action === 'member') {
       after(() => resetBudgetAlert(body.id));
     }
+    if (body.action === 'setup') {
+      after(() => Promise.all(people.filter(inHome).map(({ id }) => resetBudgetAlert(id))));
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Changing Home failed', err);

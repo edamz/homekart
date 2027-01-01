@@ -44,7 +44,7 @@ export async function postPeople(
 const smallButton =
   'py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const mainButton =
-  'w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold';
+  'w-full py-2.5 rounded-xl bg-accent disabled:opacity-50 text-accent-ink text-sm font-semibold';
 
 function Switch({
   on,

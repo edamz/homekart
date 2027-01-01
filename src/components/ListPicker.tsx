@@ -6,7 +6,7 @@ import { Check, Plus, Settings, X } from 'lucide-react';
 import { postPeople } from '@/components/PeopleModal';
 import { fieldClass } from '@/components/SignIn';
 import TripForm from '@/components/TripForm';
-import type { Look } from '@/lib/budget-look';
+import { mainLook, type Look } from '@/lib/budget-look';
 import { titleOf } from '@/lib/budget-name';
 import { DOTS, THEMES } from '@/lib/themes';
 import type { EnvKey, Me, OpenList } from '@/lib/people-types';
@@ -45,9 +45,9 @@ interface ListPickerProps {
 
 /** What the form for a new budget needs to match the rest of this window. */
 const FORM_LOOK = {
-  btnPrimary: 'bg-emerald-600 text-white',
+  btnPrimary: 'bg-accent text-accent-ink',
   btnIcon: '',
-  focusBorder: 'focus:border-emerald-600',
+  focusBorder: 'focus:border-accent-edge',
   activeText: '',
   chip: '',
 };
@@ -146,7 +146,7 @@ export default function ListPicker({
       onClick={() => onOpenSettings(id)}
       className={
         isOpen
-          ? 'mr-2 flex shrink-0 items-center gap-1 rounded-full border border-emerald-600 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300'
+          ? 'mr-2 flex shrink-0 items-center gap-1 rounded-full border border-accent-edge px-3 py-1.5 text-xs font-semibold text-accent-text'
           : 'mr-1 flex h-11 w-11 shrink-0 items-center justify-center text-ui-500 hover:text-ui-700'
       }
     >
@@ -181,7 +181,11 @@ export default function ListPicker({
             >
               <span
                 className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                  looks[list.id] ? THEMES[looks[list.id]].bar : DOTS[list.color]
+                  list.id === me.id
+                    ? THEMES[mainLook(me)].bar
+                    : looks[list.id]
+                      ? THEMES[looks[list.id]].bar
+                      : DOTS[list.color]
                 }`}
               />
               <span className="min-w-0">
@@ -297,7 +301,7 @@ export default function ListPicker({
                 disabled={busy}
                 aria-label={`Bring Back ${budget.name}`}
                 onClick={() => change({ action: 'update_budget', id: budget.id, removed: false })}
-                className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-300 underline underline-offset-2"
+                className="shrink-0 text-xs font-semibold text-accent-text underline underline-offset-2"
               >
                 Bring Back
               </button>
@@ -319,7 +323,7 @@ export default function ListPicker({
                     aria-pressed={type === option}
                     onClick={() => setType(option)}
                     className={`py-1.5 rounded-lg text-xs font-semibold ${
-                      type === option ? 'bg-emerald-600 text-white' : 'text-ui-600'
+                      type === option ? 'bg-accent text-accent-ink' : 'text-ui-600'
                     }`}
                   >
                     {label}
@@ -388,7 +392,7 @@ export default function ListPicker({
               <button
                 type="submit"
                 disabled={busy || !name.trim()}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold"
+                className="w-full py-2.5 rounded-xl bg-accent disabled:opacity-50 text-accent-ink text-sm font-semibold"
               >
                 {busy ? 'Creating...' : 'Create Budget'}
               </button>

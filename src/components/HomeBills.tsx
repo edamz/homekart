@@ -29,7 +29,7 @@ const iconClass = 'shrink-0 w-4 h-4';
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const mainButton =
-  'flex-1 py-2 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold';
+  'flex-1 py-2 px-3 rounded-xl bg-accent disabled:opacity-50 text-accent-ink text-xs font-semibold';
 
 function shortDay(dateKey: string): string {
   return new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-GB', {
@@ -220,7 +220,7 @@ export default function HomeBills({
   const tabClass = (on: boolean) =>
     `w-full flex items-center gap-1.5 pl-2 pr-2 py-3 border-l-[3px] text-left text-xs font-semibold ${
       on
-        ? 'border-emerald-600 bg-ui-0 text-ui-900'
+        ? 'border-accent-edge bg-ui-0 text-ui-900'
         : 'border-transparent text-ui-600 hover:text-ui-900'
     }`;
 
@@ -299,9 +299,7 @@ export default function HomeBills({
                 aria-pressed={name === common}
                 onClick={() => setName(common)}
                 className={`rounded-full border px-3 py-1.5 text-xs font-semibold text-ui-700 ${
-                  name === common
-                    ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-400/10'
-                    : 'border-ui-300'
+                  name === common ? 'border-accent-edge bg-accent/10' : 'border-ui-300'
                 }`}
               >
                 {common}
@@ -321,7 +319,7 @@ export default function HomeBills({
               aria-pressed={occasional === every}
               onClick={() => setOccasional(every)}
               className={`rounded-lg px-1 py-1.5 text-[11px] font-semibold ${
-                occasional === every ? 'bg-emerald-600 text-white' : 'text-ui-600'
+                occasional === every ? 'bg-accent text-accent-ink' : 'text-ui-600'
               }`}
             >
               {every ? 'Every Few Months' : 'Every Month'}
@@ -488,7 +486,7 @@ export default function HomeBills({
               <dd className="contents">
                 <span className="h-2" aria-hidden>
                   <span
-                    className="block h-full rounded-r bg-emerald-500"
+                    className="block h-full rounded-r bg-accent"
                     style={{ width: `${(month.amount / highest) * 100}%` }}
                   />
                 </span>
@@ -642,7 +640,7 @@ export default function HomeBills({
             type="button"
             disabled={busy}
             onClick={() => pick(NEW, true)}
-            className="mt-1 flex items-center gap-1 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+            className="mt-1 flex items-center gap-1 py-1.5 text-xs font-semibold text-accent-text"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Bill
@@ -732,7 +730,7 @@ export default function HomeBills({
                 aria-pressed={adding}
                 disabled={busy}
                 onClick={() => pick(NEW, true)}
-                className={`${tabClass(adding)} !text-emerald-700 dark:!text-emerald-300`}
+                className={`${tabClass(adding)} !text-accent-text`}
               >
                 <Plus className={iconClass} />
                 Add Bill
@@ -898,7 +896,7 @@ function PayForm({
       <button
         type="submit"
         disabled={busy || !amount}
-        className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold"
+        className="w-full py-2.5 px-3 rounded-xl bg-accent disabled:opacity-50 text-accent-ink text-sm font-semibold"
       >
         Mark as Paid
       </button>

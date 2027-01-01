@@ -914,7 +914,7 @@ function Plan({
                 placeholder="0"
                 value={amounts[id] ?? ''}
                 onChange={(e) => setAmounts({ ...amounts, [id]: e.target.value })}
-                className={`${fieldClass} flex-1 focus:border-emerald-600`}
+                className={`${fieldClass} flex-1 focus:border-accent-edge`}
               />
               <strong className="w-12 shrink-0 text-right text-sm tabular-nums text-ui-900">
                 {total > 0 ? Math.round(((numbers[id] ?? 0) / total) * 1000) / 10 : 0}%

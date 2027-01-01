@@ -207,7 +207,7 @@ export function Choices<T extends string>({
             aria-pressed={value === option}
             onClick={() => value !== option && onChange(option)}
             className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${
-              value === option ? 'bg-emerald-600 text-white' : 'text-ui-600'
+              value === option ? 'bg-accent text-accent-ink' : 'text-ui-600'
             }`}
           >
             {options[option]?.label}
@@ -250,7 +250,7 @@ export function Toggle({
   on,
   label,
   disabled = false,
-  onColor = 'bg-emerald-600',
+  onColor = 'bg-accent',
   onToggle,
 }: {
   on: boolean;
@@ -340,7 +340,7 @@ export function SaveButton({ busy, disabled = false }: { busy: boolean; disabled
     <button
       type="submit"
       disabled={busy || disabled}
-      className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+      className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink disabled:opacity-50"
     >
       {busy ? 'Saving...' : 'Save'}
     </button>
@@ -404,7 +404,7 @@ function Field({
           {...(type === 'number' ? { inputMode: 'decimal' as const, min: '0', step: 'any' } : {})}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className={`${type === 'date' ? dateClass : fieldClass} flex-1 focus:border-emerald-600`}
+          className={`${type === 'date' ? dateClass : fieldClass} flex-1 focus:border-accent-edge`}
         />
         <SaveButton busy={busy} disabled={input.required && !text.trim()} />
       </div>
