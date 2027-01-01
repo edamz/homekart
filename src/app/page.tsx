@@ -480,8 +480,7 @@ export default function HomeKartApp() {
           const open: OpenList[] = json.lists;
           setMe(json.me);
           setLists(open);
-          // The number pad can't take a longer code.
-          rememberPerson(json.me.has_pin && !json.must_change ? json.me.name : null);
+          rememberPerson(json.must_change ? null : json.me.name);
           try {
             localStorage.setItem(LISTS_KEY, JSON.stringify(open));
           } catch {
