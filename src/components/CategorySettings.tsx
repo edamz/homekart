@@ -190,7 +190,7 @@ function CategoryForm({
           placeholder="e.g. School"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className={`${fieldClass} flex-1 focus:border-emerald-600`}
+          className={`${fieldClass} flex-1 focus:border-accent-edge`}
         />
         <SaveButton busy={busy} disabled={!name.trim()} />
       </div>
@@ -204,7 +204,7 @@ function CategoryForm({
           placeholder="No limit"
           value={limit}
           onChange={(e) => setLimit(e.target.value)}
-          className={`mt-1 ${fieldClass} focus:border-emerald-600`}
+          className={`mt-1 ${fieldClass} focus:border-accent-edge`}
         />
       </label>
       <p className={noteClass}>

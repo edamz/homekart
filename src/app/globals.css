@@ -39,6 +39,142 @@
   }
 }
 
+/* The colour of buttons and links: the open theme's. Green until there is one. */
+@layer base {
+  :root {
+    --accent: 5 150 105;
+    --accent-ink: 255 255 255;
+    --accent-text: 4 120 87;
+    --accent-edge: 5 150 105;
+  }
+  html[data-tint='violet'] {
+    --accent: 124 58 237;
+    --accent-ink: 255 255 255;
+    --accent-text: 109 40 217;
+    --accent-edge: 124 58 237;
+  }
+  html[data-tint='pink'] {
+    --accent: 219 39 119;
+    --accent-ink: 255 255 255;
+    --accent-text: 190 24 93;
+    --accent-edge: 219 39 119;
+  }
+  html[data-tint='cyan'] {
+    --accent: 14 116 144;
+    --accent-ink: 255 255 255;
+    --accent-text: 14 116 144;
+    --accent-edge: 14 116 144;
+  }
+  html[data-tint='orange'] {
+    --accent: 194 65 12;
+    --accent-ink: 255 255 255;
+    --accent-text: 194 65 12;
+    --accent-edge: 194 65 12;
+  }
+  html[data-tint='blue'] {
+    --accent: 37 99 235;
+    --accent-ink: 255 255 255;
+    --accent-text: 29 78 216;
+    --accent-edge: 37 99 235;
+  }
+  html[data-tint='mint'] {
+    --accent: 111 224 176;
+    --accent-ink: 15 23 42;
+    --accent-text: 20 121 90;
+    --accent-edge: 37 168 119;
+  }
+  html[data-tint='teal'] {
+    --accent: 15 118 110;
+    --accent-ink: 255 255 255;
+    --accent-text: 15 118 110;
+    --accent-edge: 15 118 110;
+  }
+  html[data-tint='indigo'] {
+    --accent: 67 56 202;
+    --accent-ink: 255 255 255;
+    --accent-text: 67 56 202;
+    --accent-edge: 67 56 202;
+  }
+  html[data-tint='coral'] {
+    --accent: 255 140 118;
+    --accent-ink: 15 23 42;
+    --accent-text: 184 60 35;
+    --accent-edge: 237 92 64;
+  }
+  html[data-tint='royal'] {
+    --accent: 65 105 225;
+    --accent-ink: 255 255 255;
+    --accent-text: 51 83 196;
+    --accent-edge: 65 105 225;
+  }
+  html[data-tint='slate'] {
+    --accent: 71 85 105;
+    --accent-ink: 255 255 255;
+    --accent-text: 51 65 85;
+    --accent-edge: 71 85 105;
+  }
+  html[data-tint='terracotta'] {
+    --accent: 184 83 47;
+    --accent-ink: 255 255 255;
+    --accent-text: 154 67 38;
+    --accent-edge: 184 83 47;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --accent-text: 110 231 183;
+      --accent-edge: 16 185 129;
+    }
+    html[data-tint='violet'] {
+      --accent-text: 196 181 253;
+      --accent-edge: 139 92 246;
+    }
+    html[data-tint='pink'] {
+      --accent-text: 249 168 212;
+      --accent-edge: 236 72 153;
+    }
+    html[data-tint='cyan'] {
+      --accent-text: 103 232 249;
+      --accent-edge: 6 182 212;
+    }
+    html[data-tint='orange'] {
+      --accent-text: 253 186 116;
+      --accent-edge: 249 115 22;
+    }
+    html[data-tint='blue'] {
+      --accent-text: 147 197 253;
+      --accent-edge: 59 130 246;
+    }
+    html[data-tint='mint'] {
+      --accent-text: 135 232 190;
+      --accent-edge: 79 207 155;
+    }
+    html[data-tint='teal'] {
+      --accent-text: 94 234 212;
+      --accent-edge: 20 184 166;
+    }
+    html[data-tint='indigo'] {
+      --accent-text: 165 180 252;
+      --accent-edge: 99 102 241;
+    }
+    html[data-tint='coral'] {
+      --accent-text: 255 171 154;
+      --accent-edge: 255 122 97;
+    }
+    html[data-tint='royal'] {
+      --accent-text: 154 182 246;
+      --accent-edge: 91 124 234;
+    }
+    html[data-tint='slate'] {
+      --accent-text: 203 213 225;
+      --accent-edge: 100 116 139;
+    }
+    html[data-tint='terracotta'] {
+      --accent-text: 229 171 144;
+      --accent-edge: 204 107 69;
+    }
+  }
+}
+
 /* Instead of white, a light shade of the theme's colour. Small grey text is darker to match. */
 @media (prefers-color-scheme: light) {
   html[data-tint='emerald'] {

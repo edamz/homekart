@@ -3,6 +3,7 @@
 import { figure, round } from '@/lib/money';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight, Users } from 'lucide-react';
+import HomeSetup from '@/components/HomeSetup';
 import HomeCollection, { PC_COLUMNS, type ChangePlan } from '@/components/HomeCollection';
 import { HOME_NAME } from '@/lib/budget-name';
 import { homeMoney } from '@/lib/home-money';
@@ -212,7 +213,7 @@ export default function HomeDashboard({
 
   // Never show one month's figures under another's name.
   const people = data?.month === monthKey ? data.people : null;
-  const bills = data?.bills ?? { total: 0, paid: 0, overdue: 0 };
+  const bills = data?.bills ?? { total: 0, paid: 0, overdue: 0, count: 0 };
   const spent = round((people ?? []).reduce((sum, p) => sum + p.total, 0));
   const total = round(spent + bills.paid);
   const shares = data?.shares ?? [];
@@ -224,6 +225,8 @@ export default function HomeDashboard({
     spent: Object.fromEntries((people ?? []).map((person) => [person.id, person.total])),
     billsPaid: bills.paid,
   });
+  const needsSetup =
+    canEdit && data?.estimate === null && money.contributed === 0 && money.groceries === 0;
   const isPlanned = money.contributed > 0 || money.extra !== 0;
   const kpis = [
     { label: 'Received', value: money.sent, of: money.toSend },
@@ -419,7 +422,7 @@ export default function HomeDashboard({
       <button
         type="button"
         onClick={() => data.starts && onOpenMonth(data.starts)}
-        className="mt-2 w-full py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+        className="mt-2 w-full py-2 px-3 rounded-xl bg-accent text-accent-ink text-xs font-semibold"
       >
         Open {formatMonth(data.starts).split(' ')[0]}
       </button>
@@ -460,6 +463,26 @@ export default function HomeDashboard({
                 {billsCard}
               </>
             )
+          ) : needsSetup ? (
+            <>
+              <HomeSetup
+                key={monthKey}
+                month={monthLabel.split(' ')[0]}
+                people={people}
+                holder={people.find((person) => person.id === data.holder) ?? null}
+                spent={total}
+                busy={busy}
+                onSave={async (plan) => {
+                  if (await change({ action: 'setup', ...plan })) {
+                    await change({ action: 'send_parts' });
+                  }
+                }}
+                onChoosePeople={onChoosePeople}
+              />
+              {/* Only what is already there. */}
+              {spent > 0 && byPerson}
+              {bills.count > 0 && billsCard}
+            </>
           ) : (
             <HomeCollection
               key={monthKey}

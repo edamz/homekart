@@ -1703,8 +1703,14 @@ export default function HomeKartApp() {
   const ui = {
     name: entriesName(currentList),
     ...THEMES[shownTrip ? looks[shownTrip.id] : listLook],
-    // Whose list it is keeps their colour, whatever the app's theme.
-    pill: THEMES[(shownTrip && looks[shownTrip.id]) ?? looks[envKey] ?? currentList.color].pill,
+    // Someone else's spending keeps their colour, whatever the app's theme.
+    pill: THEMES[
+      shownTrip
+        ? looks[shownTrip.id]
+        : envKey === (me?.id ?? lists[0]?.id)
+          ? listLook
+          : (looks[envKey] ?? currentList.color)
+    ].pill,
   };
   /** What the header says is open. */
   const openName = shownTrip?.name ?? titleOf(currentList);
@@ -2541,7 +2547,7 @@ export default function HomeKartApp() {
               <button
                 type="button"
                 onClick={dismissHomeListNotice}
-                className="shrink-0 font-semibold text-emerald-700 dark:text-emerald-300"
+                className="shrink-0 font-semibold text-accent-text"
               >
                 OK
               </button>

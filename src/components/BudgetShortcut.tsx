@@ -15,7 +15,7 @@ import {
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const mainClass =
-  'flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
+  'flex w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-accent-ink disabled:opacity-50';
 
 /** A link that adds to this one budget from an iPhone Shortcut. */
 export default function BudgetShortcut({

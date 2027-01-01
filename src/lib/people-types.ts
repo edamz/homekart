@@ -224,7 +224,7 @@ export interface HomeData {
   holder: EnvKey | null;
   carry: Carry | null;
   last_month: LastMonth | null;
-  bills: { total: number; paid: number; overdue: number };
+  bills: { total: number; paid: number; overdue: number; count: number };
   /** Whether each person was sent their part. Left out in practice mode, which sends nothing. */
   parts?: PartStates;
 }

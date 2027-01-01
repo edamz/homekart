@@ -15,15 +15,14 @@ import { formatTripDate } from '@/lib/trip-types';
 const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const saveButton =
-  'flex-1 py-2 px-3 rounded-xl bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold';
+  'flex-1 py-2 px-3 rounded-xl bg-accent disabled:opacity-50 text-accent-ink text-xs font-semibold';
 const pillButton =
   'shrink-0 h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1 transition active:scale-95 disabled:opacity-50';
 const doneClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300';
 /** They say they sent it, so this is the one to tap. */
 const confirmClass = 'bg-amber-400 text-amber-950';
 /** Can still be marked, such as for cash, but nothing was said to be sent. */
-const waitingClass =
-  'border border-emerald-600 text-emerald-700 dark:border-emerald-500 dark:text-emerald-300';
+const waitingClass = 'border border-accent-edge text-accent-text';
 const cardClass = 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm';
 /** Lines the PC's columns up, with room for the button at the end of each row. */
 const TABLE = 'grid grid-cols-[minmax(0,1.3fr)_repeat(3,minmax(0,1fr))] items-center gap-2 pr-32';
@@ -123,7 +122,7 @@ export default function HomeCollection(props: HomeCollectionProps) {
               ? 'bg-ui-200 text-ui-500'
               : isSaved
                 ? doneClass
-                : 'bg-emerald-600 text-white shadow-sm disabled:opacity-50'
+                : 'bg-accent text-accent-ink shadow-sm disabled:opacity-50'
           }`}
         >
           {isSaved && !isEmpty && <Check className="w-4 h-4" />}
@@ -193,7 +192,7 @@ function SendParts({
         className={`w-full h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.99] ${
           isDone
             ? doneClass
-            : 'border border-emerald-600 bg-ui-0 text-emerald-700 dark:text-emerald-300 disabled:opacity-50'
+            : 'border border-accent-edge bg-ui-0 text-accent-text disabled:opacity-50'
         }`}
       >
         {isDone ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4" />}
@@ -322,7 +321,7 @@ function Budget({
         setValue(toText(total));
         setEditing(true);
       }}
-      className="py-1 font-semibold text-emerald-700 dark:text-emerald-300"
+      className="py-1 font-semibold text-accent-text"
     >
       {estimate === null ? 'Set Budget' : 'Change Budget'}
     </button>
@@ -935,7 +934,7 @@ function Contributions({
                 type="button"
                 disabled={busy}
                 onClick={() => setForm('pick')}
-                className="py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
+                className="py-1 text-xs font-semibold text-accent-text flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Contributors

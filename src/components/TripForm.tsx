@@ -167,7 +167,7 @@ export function CurrencyFields({
           <select
             value={currency}
             onChange={(e) => onChange(e.target.value, '')}
-            className={`mt-1 ${fieldClass} focus:border-emerald-600`}
+            className={`mt-1 ${fieldClass} focus:border-accent-edge`}
           >
             <option value="">None</option>
             {CURRENCIES.map(([code, label]) => (
@@ -189,7 +189,7 @@ export function CurrencyFields({
               value={rate}
               onChange={(e) => onChange(currency, e.target.value)}
               placeholder={currency === 'INR' ? 'e.g. 0.18' : 'e.g. 15.42'}
-              className={`mt-1 ${fieldClass} focus:border-emerald-600`}
+              className={`mt-1 ${fieldClass} focus:border-accent-edge`}
             />
           </label>
         )}

@@ -322,6 +322,7 @@ export function homeData({
     bills: {
       total: round(bills.reduce((sum, bill) => sum + billCost(bill), 0)),
       paid: totalPaid(bills),
+      count: bills.length,
       overdue: bills.filter((bill) => isOverdue(month, bill, today)).length,
     },
   };
@@ -339,6 +340,47 @@ type Body = Record<string, any>;
 export function settleHow({ action, how }: Body): SettleHow | null {
   if (action === 'balance') return 'short';
   return action === 'settle' && (how === 'pay' || how === 'forward') ? how : null;
+}
+
+/** Sets up a month in one go: its budget, and what each person gives and keeps. */
+function setupChange(
+  body: Body,
+  people: HomeMember[],
+  estimate: number
+): { error: string; status?: number } | { change: (plan: HomePlan) => HomePlan | string } {
+  if (estimate === 0) return { error: 'Enter the monthly budget.' };
+  const members = Array.isArray(body.members) ? body.members : [];
+  const shares = new Map<EnvKey, HomeShare>();
+  const gives: Record<EnvKey, number> = {};
+  for (const row of members) {
+    const member = people.find((person) => person.id === row?.id && inHome(person));
+    if (!member) return { error: 'That person is not in the home budget.', status: 404 };
+    const amount = parseAmount(row.amount);
+    const keep = parseAmount(row.keep);
+    if (amount === null || keep === null) return { error: 'Enter a valid amount.' };
+    shares.set(member.id, { id: member.id, name: member.name, amount, paid: false });
+    gives[member.id] = keep;
+  }
+  if (![...shares.values()].some(({ amount }) => amount > 0)) {
+    return { error: 'Enter what at least one person gives.' };
+  }
+  return {
+    change: (plan) => {
+      if (plan.estimate !== undefined || plan.shares.some((share) => share.amount > 0)) {
+        return 'Someone has already set up this month.';
+      }
+      const listed = plan.shares.map((share) => shares.get(share.id) ?? share);
+      const added = [...shares.values()].filter(
+        (share) => !plan.shares.some((other) => other.id === share.id)
+      );
+      return {
+        ...plan,
+        estimate,
+        shares: [...listed, ...added],
+        gives: { ...plan.gives, ...gives },
+      };
+    },
+  };
 }
 
 /** Checks a change to a month's plan, and gives what to do with the plan. */
@@ -376,6 +418,7 @@ export function homeChange(
   if (how && last && last.left < 0 !== (how === 'short')) {
     return { error: 'The month before has changed. Check it again.' };
   }
+  if (action === 'setup') return setupChange(body, people, amount);
   const change = (plan: HomePlan): HomePlan | string => {
     if (body.action === 'estimate') return { ...plan, estimate: amount > 0 ? amount : undefined };
     if (body.action === 'member' && member) {
