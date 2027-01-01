@@ -379,3 +379,9 @@
 .signin-page form [role='alert'] {
   color: #e11d48;
 }
+
+/* Something over the whole page, with what is in it kept above the on-screen keyboard. A
+   border, as its background carries on behind the keyboard. See use-keyboard-room.ts. */
+.above-keyboard {
+  border-bottom: var(--keyboard, 0px) solid transparent;
+}

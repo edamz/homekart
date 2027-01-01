@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import React, { useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import CategoryIcon from '@/components/CategoryIcon';
@@ -196,14 +197,10 @@ function CategoryForm({
       </div>
       <label className={labelClass}>
         {monthly ? 'Limit a Month (Optional)' : 'Limit for This Budget (Optional)'}
-        <input
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
+        <AmountInput
           placeholder="No limit"
           value={limit}
-          onChange={(e) => setLimit(e.target.value)}
+          onValue={setLimit}
           className={`mt-1 ${fieldClass} focus:border-accent-edge`}
         />
       </label>

@@ -34,10 +34,10 @@ export default function UnlockDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+    <div className="above-keyboard fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
       <form
         onSubmit={handleSubmit}
-        className="bg-ui-0 w-full max-w-xs rounded-2xl p-4 shadow-2xl space-y-3"
+        className="max-h-full overflow-y-auto bg-ui-0 w-full max-w-xs rounded-2xl p-4 shadow-2xl space-y-3"
       >
         <h2 className="text-base font-bold text-ui-900 flex items-center gap-1.5">
           <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
@@ -57,7 +57,10 @@ export default function UnlockDialog({
           className="w-full border border-ui-300 rounded-xl p-2.5 text-center text-xl tracking-[0.3em] text-ui-900 focus:outline-none focus:border-emerald-600"
         />
         {error && (
-          <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-300 text-center">
+          <p
+            role="alert"
+            className="text-xs font-semibold text-rose-600 dark:text-rose-300 text-center"
+          >
             {error}
           </p>
         )}

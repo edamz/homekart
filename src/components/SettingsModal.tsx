@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import React from 'react';
 import { X, Lock, Trash2, Users } from 'lucide-react';
 import BackupSection from '@/components/BackupSection';
@@ -122,10 +123,10 @@ export default function SettingsModal({
 }: SettingsModalProps) {
   const buyAddress = `${window.location.host}/buy`;
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+    <div className="above-keyboard fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
       <form
         onSubmit={onSubmit}
-        className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
+        className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-4 max-h-full overflow-y-auto"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-ui-900">Settings</h2>
@@ -257,13 +258,11 @@ export default function SettingsModal({
             <p className="text-[11px] text-ui-500 mb-2">
               Synced across your iPhone and PC. Leave blank or 0 to hide the budget bar.
             </p>
-            <input
+            <AmountInput
               ref={budgetInputRef}
-              type="number"
-              inputMode="decimal"
               value={budgetInput}
-              onChange={(e) => setBudgetInput(e.target.value)}
-              placeholder="e.g. 3000"
+              onValue={setBudgetInput}
+              placeholder="e.g. 3,000"
               className={`w-full border border-ui-300 rounded-xl p-2.5 text-base text-ui-900 focus:outline-none ${ui.focusBorder}`}
             />
           </div>

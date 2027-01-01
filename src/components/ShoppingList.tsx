@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -669,13 +670,9 @@ export default function ShoppingList({
               : `${tickedItems.length} ticked${isHome ? ' by you' : ''}. What did it cost?`}
           </p>
           <div className="flex gap-1.5">
-            <input
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min="0"
+            <AmountInput
               value={total}
-              onChange={(e) => setTotal(list.id, e.target.value)}
+              onValue={(text) => setTotal(list.id, text)}
               placeholder="Total"
               aria-label="Total paid"
               className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-3 py-1.5 text-base focus:outline-none ${ui.focusBorder}`}

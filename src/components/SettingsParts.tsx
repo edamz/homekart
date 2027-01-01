@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { dateClass, fieldClass } from '@/components/TripForm';
@@ -41,7 +42,7 @@ export function SettingsWindow({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 p-3 sm:pt-12">
+    <div className="above-keyboard fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 p-3 sm:pt-12">
       <div
         role="dialog"
         aria-label={title}
@@ -396,16 +397,26 @@ function Field({
       }}
     >
       <div className="flex gap-2">
-        <input
-          {...input}
-          type={type}
-          aria-label={label}
-          autoFocus={type !== 'date'}
-          {...(type === 'number' ? { inputMode: 'decimal' as const, min: '0', step: 'any' } : {})}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className={`${type === 'date' ? dateClass : fieldClass} flex-1 focus:border-accent-edge`}
-        />
+        {type === 'number' ? (
+          <AmountInput
+            {...input}
+            aria-label={label}
+            autoFocus
+            value={text}
+            onValue={setText}
+            className={`${fieldClass} flex-1 focus:border-accent-edge`}
+          />
+        ) : (
+          <input
+            {...input}
+            type={type}
+            aria-label={label}
+            autoFocus={type !== 'date'}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className={`${type === 'date' ? dateClass : fieldClass} flex-1 focus:border-accent-edge`}
+          />
+        )}
         <SaveButton busy={busy} disabled={input.required && !text.trim()} />
       </div>
       {note && <p className={noteClass}>{note}</p>}

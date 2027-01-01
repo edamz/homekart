@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { figure, figureOf, round } from '@/lib/money';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, CircleAlert, CircleCheck, Plus, TrendingUp } from 'lucide-react';
@@ -328,14 +329,10 @@ export default function HomeBills({
         </div>
         <label className="block text-xs font-semibold text-ui-600">
           Amount <span className="font-normal">(Optional)</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
+          <AmountInput
             placeholder="Varies"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onValue={setAmount}
             className={`mt-1 ${fieldClass}`}
           />
         </label>
@@ -858,15 +855,11 @@ function PayForm({
     return (
       <form onSubmit={submit} className="space-y-1.5">
         <div className="flex gap-2">
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
+          <AmountInput
             aria-label={`Amount paid for ${bill.name}`}
             placeholder={usual === null ? 'Amount' : `Usually ${figure(usual)}`}
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onValue={setAmount}
             className={`!w-auto min-w-0 flex-1 ${fieldClass}`}
           />
           <button type="submit" disabled={busy || !amount} className={mainButton}>
@@ -881,14 +874,10 @@ function PayForm({
     <form className="space-y-2" onSubmit={submit}>
       <label className="block text-xs font-semibold text-ui-600">
         Amount Paid
-        <input
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
+        <AmountInput
           placeholder="Enter amount"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onValue={setAmount}
           className={`mt-1 ${fieldClass}`}
         />
       </label>

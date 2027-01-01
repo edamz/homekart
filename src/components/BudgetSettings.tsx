@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { figure, figureOf, round } from '@/lib/money';
 import React, { useEffect, useState } from 'react';
 import BudgetPeople, { type BudgetPerson, type SaveRole } from '@/components/BudgetPeople';
@@ -393,7 +394,7 @@ export function ListSettings({
               shown={budget > 0 ? figure(budget) : 'Not Set'}
               value={budget > 0 ? String(budget) : ''}
               type="number"
-              placeholder="e.g. 3000"
+              placeholder="e.g. 3,000"
               note="Leave it blank or 0 to hide the budget bar."
               onSave={(text) => onSaveBudget(Math.max(0, Number(text) || 0))}
             />
@@ -729,7 +730,7 @@ export function TripSettings({
                 shown={trip.budget ? figure(trip.budget) : 'Not Set'}
                 value={trip.budget ? String(trip.budget) : ''}
                 type="number"
-                placeholder="e.g. 15000"
+                placeholder="e.g. 15,000"
                 onSave={(budget) => change({ budget })}
               />
             )}
@@ -905,15 +906,11 @@ function Plan({
                   {name}
                 </span>
               </span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="any"
+              <AmountInput
                 aria-label={`Planned by ${name}`}
                 placeholder="0"
                 value={amounts[id] ?? ''}
-                onChange={(e) => setAmounts({ ...amounts, [id]: e.target.value })}
+                onValue={(text) => setAmounts({ ...amounts, [id]: text })}
                 className={`${fieldClass} flex-1 focus:border-accent-edge`}
               />
               <strong className="w-12 shrink-0 text-right text-sm tabular-nums text-ui-900">

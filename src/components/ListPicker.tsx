@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { figure } from '@/lib/money';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Plus, Settings, X } from 'lucide-react';
@@ -203,7 +204,7 @@ export default function ListPicker({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 flex items-start justify-center px-3 pb-3 pc:justify-start"
+      className="above-keyboard fixed inset-0 z-50 bg-slate-900/60 flex items-start justify-center px-3 pb-3 pc:justify-start"
       style={{ paddingTop: top + 8 }}
       onClick={(e) => {
         // Not while typing a new budget, which a stray tap would lose.
@@ -377,14 +378,10 @@ export default function ListPicker({
               </label>
               <label className="block text-xs font-semibold text-ui-600">
                 Monthly Amount (Optional)
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="any"
+                <AmountInput
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="e.g. 1500"
+                  onValue={setAmount}
+                  placeholder="e.g. 1,500"
                   className={`mt-1 ${fieldClass}`}
                 />
               </label>

@@ -2,61 +2,16 @@
 
 import { figure, round } from '@/lib/money';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
+import GroceriesByPerson from '@/components/GroceriesByPerson';
 import HomeSetup from '@/components/HomeSetup';
 import HomeCollection, { PC_COLUMNS, type ChangePlan } from '@/components/HomeCollection';
 import { HOME_NAME } from '@/lib/budget-name';
 import { homeMoney } from '@/lib/home-money';
-import { budgetPacing } from '@/lib/pacing';
-import { DOTS, NAME_PILLS } from '@/lib/themes';
 import { useWide } from '@/lib/use-wide';
 import type { EnvKey, HomeData, OpenList } from '@/lib/people-types';
 
 const REFRESH_MS = 30000;
-
-/** The same figures and colours as the budget bar on each person's own list. */
-function BudgetLine({
-  monthKey,
-  total,
-  budget,
-  bar,
-}: {
-  monthKey: string;
-  total: number;
-  budget: number;
-  bar: string;
-}) {
-  const remaining = round(budget - total);
-  const percent = Math.min(100, Math.round((total / budget) * 100));
-  const pacing = budgetPacing(monthKey, budget, remaining);
-  return (
-    <div className="mt-2">
-      <div className="flex justify-between gap-2 text-[11px] mb-1 tabular-nums">
-        <span className="text-ui-500">
-          Budget: <strong className="text-ui-700">{figure(budget)}</strong>
-        </span>
-        <span
-          className={`font-semibold ${
-            remaining < 0
-              ? 'text-rose-600 dark:text-rose-400'
-              : 'text-emerald-700 dark:text-emerald-400'
-          }`}
-        >
-          {remaining >= 0 ? `${figure(remaining)} left` : `${figure(Math.abs(remaining))} over`}
-          {pacing && <span className="text-ui-500 font-normal"> · {pacing}</span>}
-        </span>
-      </div>
-      <div className="w-full h-1.5 bg-ui-200 rounded-full overflow-hidden">
-        <div
-          className={`h-full transition-all duration-300 ${
-            percent >= 100 ? 'bg-rose-500' : percent >= 80 ? 'bg-amber-400' : bar
-          }`}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-    </div>
-  );
-}
 
 /** One key figure, with how far it is towards what was planned. */
 function Kpi({
@@ -259,127 +214,6 @@ export default function HomeDashboard({
       {renderBills(isPlanned ? money.forBills : null)}
     </div>
   );
-  /** On a PC, everyone in one card. */
-  const personRows = (
-    <section
-      aria-labelledby="by-person"
-      className="bg-ui-0 rounded-xl border border-ui-200 p-4 shadow-sm"
-    >
-      <h2 id="by-person" className="text-sm font-bold text-ui-700">
-        Groceries by Person
-      </h2>
-      <ul aria-label="Groceries by person" className="mt-1 divide-y divide-ui-100">
-        {(people ?? []).map((person) => {
-          const isOver = person.budget > 0 && person.total > person.budget;
-          const row = (
-            <>
-              <span className="flex items-center gap-2 text-xs text-ui-500 tabular-nums">
-                <span
-                  className={`min-w-0 truncate rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${NAME_PILLS[person.color]}`}
-                >
-                  {person.name}
-                </span>
-                {!person.active && '(turned off)'}
-                <span className="ml-auto">
-                  <strong
-                    className={`text-sm ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-ui-900'}`}
-                  >
-                    {figure(person.total)}
-                  </strong>{' '}
-                  {person.budget > 0
-                    ? `of ${figure(person.budget)}`
-                    : isPlanned && person.total > 0
-                      ? 'from the bills money'
-                      : 'no budget'}
-                </span>
-              </span>
-              {person.budget > 0 && (
-                <span className="mt-1.5 block h-1.5 rounded-full bg-ui-200 overflow-hidden">
-                  <span
-                    className={`block h-full rounded-full ${isOver ? 'bg-rose-500' : DOTS[person.color]}`}
-                    style={{ width: `${Math.min(100, (person.total / person.budget) * 100)}%` }}
-                  />
-                </span>
-              )}
-            </>
-          );
-          return (
-            <li key={person.id}>
-              {lists.some((list) => list.id === person.id) ? (
-                <button
-                  type="button"
-                  aria-label={`Open ${person.name}'s spending`}
-                  onClick={() => onOpen(person.id)}
-                  className="block w-full py-2.5 text-left"
-                >
-                  {row}
-                </button>
-              ) : (
-                <div className="py-2.5">{row}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-  const personCards = (
-    <ul aria-label="Groceries by person" className="space-y-2">
-      {(people ?? []).map((person) => {
-        const canOpen = lists.some((list) => list.id === person.id);
-        const card = (
-          <>
-            <span className="flex items-center gap-2">
-              <span className={`shrink-0 w-2.5 h-2.5 rounded-full ${DOTS[person.color]}`} />
-              <span className="flex-1 min-w-0 truncate text-sm font-bold text-ui-900">
-                {person.name}
-                {!person.active && <span className="font-normal text-ui-500"> (turned off)</span>}
-              </span>
-              <span className="text-lg font-extrabold text-ui-900 tabular-nums">
-                {figure(person.total)}
-              </span>
-              {canOpen && <ChevronRight className="shrink-0 w-4 h-4 text-ui-400" />}
-            </span>
-            {person.budget > 0 ? (
-              <BudgetLine
-                monthKey={monthKey}
-                total={person.total}
-                budget={person.budget}
-                bar={DOTS[person.color]}
-              />
-            ) : (
-              <span className="mt-1 block text-[11px] text-ui-500">
-                {isPlanned && person.total > 0
-                  ? 'From the bills and other money'
-                  : 'No grocery budget this month'}
-              </span>
-            )}
-          </>
-        );
-        const cardClass = 'block w-full text-left';
-        return (
-          <li
-            key={person.id}
-            className="bg-ui-0 rounded-xl border border-ui-200 px-4 py-3 shadow-sm"
-          >
-            {canOpen ? (
-              <button
-                type="button"
-                aria-label={`Open ${person.name}'s spending`}
-                onClick={() => onOpen(person.id)}
-                className={cardClass}
-              >
-                {card}
-              </button>
-            ) : (
-              <div className={cardClass}>{card}</div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-
   const choosePeople = onChoosePeople && (
     <button
       type="button"
@@ -392,7 +226,14 @@ export default function HomeDashboard({
   );
   const byPerson = (
     <div className="space-y-2">
-      {wide ? personRows : personCards}
+      <GroceriesByPerson
+        monthKey={monthKey}
+        people={people ?? []}
+        total={spent}
+        isPlanned={isPlanned}
+        canOpen={(id) => lists.some((list) => list.id === id)}
+        onOpen={onOpen}
+      />
       {choosePeople}
     </div>
   );

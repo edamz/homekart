@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { Check, Users } from 'lucide-react';
 import React, { useState } from 'react';
 import { figure, round, sum } from '@/lib/money';
@@ -113,15 +114,11 @@ export default function HomeSetup({
         title="Monthly Budget"
         about="Everything the home needs this month"
       >
-        <input
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
+        <AmountInput
           placeholder="0"
           aria-label="Monthly Budget"
           value={budget}
-          onChange={(e) => setBudget(e.target.value)}
+          onValue={setBudget}
           className={`mt-3 px-3.5 py-2.5 !text-xl font-extrabold ${inputClass}`}
         />
       </Step>
@@ -159,23 +156,21 @@ export default function HomeSetup({
                   ['keep', 'keeps', keep],
                 ] as const
               ).map(([key, label, value]) => (
-                <input
+                <AmountInput
                   key={key}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="any"
                   placeholder="0"
                   aria-label={`${name} ${label}`}
                   value={value}
-                  onChange={(e) => put(id, { [key]: e.target.value })}
+                  onValue={(text) => put(id, { [key]: text })}
                   className={`px-2.5 py-2 text-right text-base font-bold ${inputClass}`}
                 />
               ))}
             </div>
           );
         })}
-        <p className="mt-2 text-xs text-ui-500">Keeps is their own money for groceries.</p>
+        <p className="mt-2 text-xs text-ui-500">
+          Keeps is the part of the budget they hold on to for groceries.
+        </p>
         <p
           role="status"
           className={`mt-3 flex flex-wrap justify-between gap-x-3 rounded-xl px-3 py-2.5 text-sm font-bold tabular-nums ${

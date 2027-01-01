@@ -1,5 +1,6 @@
 'use client';
 
+import AmountInput from '@/components/AmountInput';
 import { figure } from '@/lib/money';
 import React, { useState } from 'react';
 import SharePills from '@/components/SharePills';
@@ -271,14 +272,10 @@ export default function TripForm({
       <div className="grid grid-cols-2 gap-2.5">
         <label className={labelClass}>
           Budget <span className="font-normal">(Optional)</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
+          <AmountInput
             value={budget}
-            onChange={(e) => setBudget(e.target.value)}
-            placeholder="e.g. 15000"
+            onValue={setBudget}
+            placeholder="e.g. 15,000"
             className={`mt-1 ${fieldClass} ${ui.focusBorder}`}
           />
         </label>

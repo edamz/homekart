@@ -331,11 +331,11 @@ export default function PeopleModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+    <div className="above-keyboard fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
       <div
         role="dialog"
         aria-label="People"
-        className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
+        className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-4 max-h-full overflow-y-auto"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-ui-900">

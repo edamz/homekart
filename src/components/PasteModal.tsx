@@ -28,23 +28,17 @@ export default function PasteModal({
   saving,
 }: PasteModalProps) {
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
-      <div className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl">
+    <div className="above-keyboard fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+      <div className="max-h-full overflow-y-auto bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl">
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-base font-bold text-ui-900">
-            Paste from Apple Notes
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-ui-400 hover:text-ui-600"
-          >
+          <h2 className="text-base font-bold text-ui-900">Paste from Apple Notes</h2>
+          <button type="button" onClick={onClose} className="p-1 text-ui-400 hover:text-ui-600">
             <X className="w-5 h-5" />
           </button>
         </div>
         <p className="text-xs text-ui-500 mb-3">
-          Paste multiple lines (e.g. <code>Eggs, chicken 210</code>). Each line
-          ending in a price will be added automatically.
+          Paste multiple lines (e.g. <code>Eggs, chicken 210</code>). Each line ending in a price
+          will be added automatically.
         </p>
         <textarea
           ref={pasteTextareaRef}
