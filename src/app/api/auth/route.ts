@@ -100,7 +100,13 @@ async function signIn(people: Person[], rawName: string, code: string): Promise<
     if (locked) return NextResponse.json({ error: locked }, { status: 429 });
     // The same work and answer for an unknown name, so names can't be found by trying.
     const hash = hashCode(code, person?.salt ?? 'unknown');
-    if (person && safeEqual(hash, person.codeHash)) signedIn = person;
+    if (person && safeEqual(hash, person.codeHash)) {
+      // PINs from before they were told apart from longer codes.
+      const unmarked = !person.hasPin && /^\d{4}$/.test(code);
+      signedIn = unmarked
+        ? await updatePerson(person.id, (current) => ({ ...current, hasPin: true }))
+        : person;
+    }
   }
   if (!signedIn) {
     return NextResponse.json({ error: 'That name or PIN is not right.' }, { status: 400 });
