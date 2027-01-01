@@ -57,7 +57,7 @@ import ListTrends from '@/components/ListTrends';
 import SeparateBudget from '@/components/SeparateBudget';
 import ShortTerm from '@/components/ShortTerm';
 import PeopleModal from '@/components/PeopleModal';
-import { ChooseCodeForm, postAuth, rememberPerson, SignInForm } from '@/components/SignIn';
+import { ChooseCodeForm, ChoosePinPage, postAuth, rememberPerson, SignInForm } from '@/components/SignIn';
 import { budgetPacing } from '@/lib/pacing';
 import {
   canSeeHome,
@@ -2108,7 +2108,7 @@ export default function HomeKartApp() {
 
   if (access === 'signin') return <SignInForm onDone={() => checkAccess(envKey)} />;
   if (access === 'choose_code' && me) {
-    return <ChooseCodeForm name={me.name} onDone={() => checkAccess(envKey)} />;
+    return <ChoosePinPage name={me.name} onDone={() => checkAccess(envKey)} />;
   }
 
   if (!inApp) {
@@ -3336,7 +3336,6 @@ entryGroups.map((group) => (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
           <ChooseCodeForm
             name={me.name}
-            askCurrent
             hasPin={me.has_pin}
             onDone={() => {
               setShowChangeCode(false);
