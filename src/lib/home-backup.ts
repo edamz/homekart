@@ -1,6 +1,7 @@
 import { figure } from '@/lib/money';
 import { BUDGET_BILLS, budgetBillsAccess } from '@/lib/bills';
 import { isIconId } from '@/lib/bill-icons';
+import { billsWithNames, planWithNames } from '@/lib/names-now';
 import { idsByName } from '@/lib/people';
 import type { Person } from '@/lib/people';
 import type { Bill, Carry, EnvKey, HomeShare, SettleHow } from '@/lib/people-types';
@@ -131,7 +132,12 @@ function describe(key: string, value: unknown, names: Record<string, string>): s
 export async function homeBackupRows(people: Person[], scope: BackupScope): Promise<unknown[][]> {
   const names = namesById(people);
   return (await readRows(names, scope)).map(({ key, value, updated_at }) => {
-    const data: unknown = JSON.parse(value);
+    const stored = JSON.parse(value);
+    const data: unknown = key.startsWith(PLAN)
+      ? planWithNames(stored, people)
+      : key.startsWith(BILLS) || key.startsWith(BUDGET_BILLS)
+        ? billsWithNames(stored, people)
+        : stored;
     const month = MONTH_KEY.test(key) || BUDGET_BILLS_KEY.test(key) ? key.slice(-7) : '';
     return [
       HOME_BACKUP_LIST,

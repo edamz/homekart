@@ -7,7 +7,8 @@ import {
   type StoredMonth,
 } from '@/lib/home-rules';
 import { changeMonth, homeBudgetStart, readMonths } from '@/lib/month-store';
-import { budgetRole, findBudget, type Person } from '@/lib/people';
+import { billsWithNames } from '@/lib/names-now';
+import { budgetRole, findBudget, readPeople, type Person } from '@/lib/people';
 import type { Bill, BillsAccess, EnvKey } from '@/lib/people-types';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
@@ -68,7 +69,14 @@ async function followItems(stored: StoredMonth<BillsMonth>[]): Promise<StoredMon
 }
 
 export async function readBillMonths(budget: EnvKey | null = null) {
-  const stored = await readMonths<BillsMonth>(prefixOf(budget));
+  const [months, people] = await Promise.all([
+    readMonths<BillsMonth>(prefixOf(budget)),
+    readPeople(),
+  ]);
+  const stored = months.map(({ month, value }) => ({
+    month,
+    value: billsWithNames(value, people),
+  }));
   return budget === null ? stored : followItems(stored);
 }
 
@@ -92,7 +100,8 @@ export async function changeBills(
     prefixOf(budget),
     month,
     async () => ({ bills: resolveBills(await readBillMonths(budget), month) }),
-    async ({ bills }) => {
+    async (stored) => {
+      const { bills } = billsWithNames(stored, await readPeople());
       const now =
         budget === null ? bills : (await followItems([{ month, value: { bills } }]))[0].value.bills;
       const next = change(now);
