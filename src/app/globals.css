@@ -90,3 +90,26 @@
     animation: heartbeat-tint 2.2s ease-out 0.45s;
   }
 }
+
+/* Behind the sign-in page. */
+.signin-page {
+  background: linear-gradient(165deg, #fcfefb, #f3f9f3 55%, #e2efe4);
+}
+@media (prefers-color-scheme: dark) {
+  .signin-page {
+    background: linear-gradient(165deg, #1e2f52, #131d36 55%, #0b1120);
+  }
+}
+/* The card on it stays white in dark mode. */
+.signin-page form {
+  color-scheme: light;
+  --ui-0: 255 255 255;
+  --ui-200: 226 232 240;
+  --ui-300: 203 213 225;
+  --ui-500: 100 116 139;
+  --ui-600: 71 85 105;
+  --ui-900: 15 23 42;
+}
+.signin-page form [role='alert'] {
+  color: #e11d48;
+}
