@@ -175,7 +175,9 @@ export default function HomeSetup({
             </div>
           );
         })}
-        <p className="mt-2 text-xs text-ui-500">Keeps is their own money for groceries.</p>
+        <p className="mt-2 text-xs text-ui-500">
+          Keeps is the part of the budget they hold on to for groceries.
+        </p>
         <p
           role="status"
           className={`mt-3 flex flex-wrap justify-between gap-x-3 rounded-xl px-3 py-2.5 text-sm font-bold tabular-nums ${
