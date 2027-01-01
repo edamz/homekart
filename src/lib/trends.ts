@@ -1,5 +1,5 @@
 import { round, sum } from '@/lib/money';
-import type { PersonColor, YearMonth } from '@/lib/people-types';
+import type { PaidMonth, PersonColor, YearMonth } from '@/lib/people-types';
 
 /** How many months Trends compares, with the open month last. */
 export const TREND_MONTHS = 6;
@@ -36,11 +36,13 @@ export interface TrendBill {
   occasional: boolean;
   /** What it is set to cost, or null when it changes each month. */
   amount: number | null;
-  /** The middle one of the last payments, or null before the first. */
+  /** The average of the last payments, or null when there is too little to go by. */
   usual: number | null;
   /** Paid in the open month, or null when it isn't yet. */
   paid: number | null;
-  last: { month: string; amount: number } | null;
+  last: PaidMonth | null;
+  /** The last 12 and the open month's, oldest first. */
+  payments: PaidMonth[];
 }
 
 /** The home budget over the last months. */

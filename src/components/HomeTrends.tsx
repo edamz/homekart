@@ -2,6 +2,8 @@
 
 import { figure, round, sum } from '@/lib/money';
 import React, { useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import BillTrend from '@/components/BillTrend';
 import MonthBars from '@/components/MonthBars';
 import { BigFigure, Change, Headline, Legend, TrendCard } from '@/components/TrendParts';
 import { NAME_PILLS } from '@/lib/themes';
@@ -29,6 +31,7 @@ export default function HomeTrends({
 }) {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
+  const [openBill, setOpenBill] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -117,7 +120,14 @@ export default function HomeTrends({
           >
             <ul className="mt-1 divide-y divide-ui-100 tabular-nums">
               {data.bills.map((bill) => (
-                <BillRow key={bill.id} bill={bill} name={name} />
+                <BillRow
+                  key={bill.id}
+                  bill={bill}
+                  month={data.month}
+                  isOpen={openBill === bill.id}
+                  onToggle={() => setOpenBill(openBill === bill.id ? null : bill.id)}
+                  formatMonth={formatMonth}
+                />
               ))}
             </ul>
           </TrendCard>
@@ -341,8 +351,22 @@ function People({ data, name }: { data: Data; name: (monthKey: string) => string
   );
 }
 
-function BillRow({ bill, name }: { bill: TrendBill; name: (monthKey: string) => string }) {
-  const { usual, paid, last, amount, occasional } = bill;
+/** A bill, which opens what it cost each month. */
+function BillRow({
+  bill,
+  month,
+  isOpen,
+  onToggle,
+  formatMonth,
+}: {
+  bill: TrendBill;
+  month: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  formatMonth: (monthKey: string) => string;
+}) {
+  const { usual, paid, last, amount, occasional, payments } = bill;
+  const isEmpty = payments.length === 0;
   const note = occasional
     ? 'Paid every few months'
     : usual !== null
@@ -351,23 +375,47 @@ function BillRow({ bill, name }: { bill: TrendBill; name: (monthKey: string) => 
         ? `Set at ${figure(amount)}`
         : 'Different each month';
   return (
-    <li className="flex items-center justify-between gap-3 py-2 last:pb-0">
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold text-ui-900">{bill.name}</span>
-        <span className="block text-xs text-ui-500">{note}</span>
-      </span>
-      <span className="shrink-0 text-right text-xs text-ui-500">
-        <span className="block text-sm font-bold text-ui-900">
-          {paid === null ? '–' : figure(paid)}
+    <li className="py-2 last:pb-0">
+      <button
+        type="button"
+        aria-expanded={isEmpty ? undefined : isOpen}
+        disabled={isEmpty}
+        onClick={onToggle}
+        className="flex w-full items-center gap-2.5 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-ui-900">{bill.name}</span>
+          <span className="block text-xs text-ui-500">{note}</span>
         </span>
-        {paid !== null
-          ? usual !== null && <Change by={paid - usual} />
-          : occasional
-            ? last
-              ? `Last ${figure(last.amount)} in ${name(last.month)}`
-              : 'None yet'
-            : 'Not paid yet'}
-      </span>
+        <span className="shrink-0 text-right text-xs text-ui-500">
+          <span className="block text-sm font-bold text-ui-900">
+            {paid === null ? '–' : figure(paid)}
+          </span>
+          {paid !== null
+            ? usual !== null && <Change by={paid - usual} />
+            : occasional
+              ? last
+                ? `Last ${figure(last.amount)} in ${formatMonth(last.month).split(' ')[0]}`
+                : 'None yet'
+              : 'Not paid yet'}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-ui-500 ${isOpen ? 'rotate-180' : ''} ${
+            isEmpty ? 'invisible' : ''
+          }`}
+        />
+      </button>
+      {isOpen && !isEmpty && (
+        <BillTrend
+          key={month}
+          bill={bill.name}
+          payments={payments}
+          usual={usual}
+          month={month}
+          color={BILLS}
+          formatMonth={formatMonth}
+        />
+      )}
     </li>
   );
 }

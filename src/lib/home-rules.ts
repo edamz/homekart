@@ -120,7 +120,8 @@ export function billsFor(
 ): { bills: Bill[]; unpaidBefore: string[]; past: Record<string, PaidMonth[]> } {
   const past: Record<string, PaidMonth[]> = {};
   // Paying a bill always stores that month, so these hold every payment.
-  for (const earlier of stored.filter((other) => other.month < month)) {
+  // Those from trying it out before the start don't count.
+  for (const earlier of stored.filter((other) => other.month >= start && other.month < month)) {
     for (const { id, paid } of earlier.value.bills) {
       if (!paid) continue;
       const payments = [...(past[id] ?? []), { month: earlier.month, amount: paid.amount }];
