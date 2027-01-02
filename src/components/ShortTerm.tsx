@@ -78,12 +78,15 @@ function Summary({
   today,
   ui,
   formatMonth,
+  brief = false,
   onOpenSettings,
 }: {
   trip: TripWithItems;
   today: string;
   ui: Look;
   formatMonth: (monthKey: string) => string;
+  /** Only when it was, above a report with the figures. */
+  brief?: boolean;
   /** Left out without a connection. */
   onOpenSettings?: () => void;
 }) {
@@ -134,6 +137,43 @@ function Summary({
       ))}
     </dl>
   );
+  // Its name is at the top of the screen.
+  const heading = (
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="min-w-0 flex-1 text-[13px] font-semibold text-ui-700">{when}</h2>
+      {trip.end ? (
+        <span className="shrink-0 rounded-full bg-ui-100 px-2.5 py-0.5 text-[11px] font-semibold text-ui-600">
+          Ended
+        </span>
+      ) : (
+        <span className="shrink-0 text-xs text-ui-600">
+          {budget === null && 'Spent '}
+          <strong className="text-2xl font-extrabold tabular-nums text-ui-900">
+            {figure(budget ?? spent)}
+          </strong>
+        </span>
+      )}
+      {onOpenSettings && (
+        <button
+          type="button"
+          aria-label="Budget Settings"
+          title="Budget Settings"
+          onClick={onOpenSettings}
+          className="-my-2 -ml-2 -mr-2.5 shrink-0 p-2.5 text-ui-500 hover:text-ui-700"
+        >
+          <Settings className="h-[18px] w-[18px]" />
+        </button>
+      )}
+    </div>
+  );
+  if (brief) {
+    return (
+      <section aria-label={trip.name} className={`px-4 py-2.5 ${cardClass}`}>
+        {heading}
+      </section>
+    );
+  }
+
   if (wide) {
     const noteClass = 'text-xs text-ui-500';
     const bigClass = 'text-2xl font-extrabold leading-tight tabular-nums';
@@ -200,33 +240,7 @@ function Summary({
 
   return (
     <section aria-label={trip.name} className={`p-4 ${cardClass}`}>
-      {/* Its name is at the top of the screen. */}
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="min-w-0 flex-1 text-[13px] font-semibold text-ui-700">{when}</h2>
-        {trip.end ? (
-          <span className="shrink-0 rounded-full bg-ui-100 px-2.5 py-0.5 text-[11px] font-semibold text-ui-600">
-            Ended
-          </span>
-        ) : (
-          <span className="shrink-0 text-xs text-ui-600">
-            {budget === null && 'Spent '}
-            <strong className="text-2xl font-extrabold tabular-nums text-ui-900">
-              {figure(budget ?? spent)}
-            </strong>
-          </span>
-        )}
-        {onOpenSettings && (
-          <button
-            type="button"
-            aria-label="Budget Settings"
-            title="Budget Settings"
-            onClick={onOpenSettings}
-            className="-my-2 -ml-2 -mr-2.5 shrink-0 p-2.5 text-ui-500 hover:text-ui-700"
-          >
-            <Settings className="h-[18px] w-[18px]" />
-          </button>
-        )}
-      </div>
+      {heading}
       {trip.end && budget !== null && (
         <p className="text-xs text-ui-500">Budget {figure(budget)}</p>
       )}
@@ -1277,8 +1291,9 @@ export default function ShortTerm({
     if (item) box?.setSelectionRange(item.items.length + 1, box.value.length);
   };
 
-  const summary = (
+  const renderSummary = (brief = false) => (
     <Summary
+      brief={brief}
       trip={trip}
       today={today}
       ui={ui}
@@ -1390,7 +1405,7 @@ export default function ShortTerm({
       {!isOffline && <Problem text={trips.error} />}
       {wide ? (
         <>
-          {shownView !== 'report' && summary}
+          {shownView !== 'report' ? renderSummary() : trip.end && renderSummary(true)}
           {choice && <div className="max-w-xs">{choice}</div>}
           {shownView === 'report' ? (
             report
@@ -1411,7 +1426,7 @@ export default function ShortTerm({
       ) : (
         <div className="space-y-3">
           {/* The report starts with the same figures. */}
-          {shownView !== 'report' && summary}
+          {shownView !== 'report' ? renderSummary() : trip.end && renderSummary(true)}
           {choice}
           {waiting}
           {shownView === 'spending' ? (
