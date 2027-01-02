@@ -89,7 +89,7 @@ export function UndoBar({
   onUndo: () => void;
 }) {
   return (
-    <div className="fixed bottom-24 left-1/2 pc:bottom-8 pc:left-[calc(50%+10rem)] -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
+    <div className="pinned fixed bottom-24 left-1/2 pc:bottom-8 pc:left-[calc(50%+10rem)] -translate-x-1/2 z-40 w-[92%] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
       <span className="text-xs truncate">
         Deleted <strong>{name}</strong>
       </span>
@@ -123,7 +123,7 @@ export function AddButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition duration-200 ${
+      className={`pinned fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition duration-200 ${
         isHidden ? 'pointer-events-none translate-y-24 opacity-0' : ''
       } ${ui.btnPrimary}`}
     >

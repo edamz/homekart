@@ -8,6 +8,10 @@
   html {
     overscroll-behavior-y: none;
   }
+  /* Lets an iPhone put the page back as its keyboard closes. See use-keyboard-room.ts. */
+  html[data-typing] {
+    overscroll-behavior-y: auto;
+  }
   :root {
     color-scheme: light dark;
     --ui-0: 255 255 255;
@@ -385,7 +389,14 @@
 }
 
 /* Something over the whole page, with what is in it kept above the on-screen keyboard. A
-   border, as its background carries on behind the keyboard. See use-keyboard-room.ts. */
+   border, as its background carries on behind the keyboard. Like all that is pinned to the
+   screen, it makes up for the page being left out of place. See use-keyboard-room.ts. */
+.above-keyboard,
+.pinned {
+  /* Above the spacing between parts of a page, which doesn't matter to these. */
+  margin-top: var(--shift, 0px) !important;
+  margin-bottom: calc(-1 * var(--shift, 0px)) !important;
+}
 .above-keyboard {
   border-bottom: var(--keyboard, 0px) solid transparent;
 }

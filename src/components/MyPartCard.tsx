@@ -55,7 +55,7 @@ export default function MyPartCard({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+    <div className="pinned fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
       <div
         role="dialog"
         aria-label="My Part"

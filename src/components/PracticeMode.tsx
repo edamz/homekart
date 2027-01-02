@@ -70,7 +70,7 @@ function Sheet({
   }, [onClose]);
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 p-4 pt-44 pc:items-center pc:pt-4"
+      className="pinned fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 p-4 pt-44 pc:items-center pc:pt-4"
       onClick={onClose}
     >
       <div
