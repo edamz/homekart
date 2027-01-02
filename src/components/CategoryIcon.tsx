@@ -38,11 +38,13 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
+import AirLandIcon from '@/components/AirLandIcon';
 import { CATEGORY_COLORS, type Category, type CategoryIconId } from '@/lib/categories';
 
 export const ICONS: Record<CategoryIconId, LucideIcon> = {
   plane: Plane,
   car: Car,
+  'air and land': AirLandIcon,
   fuel: Fuel,
   bus: BusFront,
   ship: Ship,

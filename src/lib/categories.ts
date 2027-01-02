@@ -5,6 +5,7 @@ import { round } from '@/lib/money';
 export const CATEGORY_ICONS = [
   'plane',
   'car',
+  'air and land',
   'fuel',
   'bus',
   'ship',
