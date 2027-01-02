@@ -40,8 +40,8 @@ export default function SlimHeader({
   return (
     <header
       ref={ref}
-      style={isSlim ? { top: SLIM_LINE_PX - above } : undefined}
-      className={`sticky top-0 z-20 ${color} text-white shadow-md before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-inherit before:content-[''] transition-[top,background-color] duration-200 has-[:focus-visible]:!top-0 ${className}`}
+      style={isSlim ? { top: `calc(${SLIM_LINE_PX - above}px + var(--shift, 0px))` } : undefined}
+      className={`sticky top-[var(--shift,0px)] z-20 ${color} text-white shadow-md before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-inherit before:content-[''] transition-[top,background-color] duration-200 has-[:focus-visible]:!top-[var(--shift,0px)] ${className}`}
     >
       {children}
       {isSlim && (

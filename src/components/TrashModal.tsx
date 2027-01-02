@@ -56,7 +56,7 @@ export default function TrashModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
+    <div className="pinned fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3">
       <div className="bg-ui-0 w-full max-w-md rounded-2xl p-4 shadow-2xl max-h-[80vh] flex flex-col">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-base font-bold text-ui-900">

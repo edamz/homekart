@@ -233,7 +233,7 @@ export default function Inbox({
   const isEmpty = data !== null && data.needs.length === 0 && messages.length === 0;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 px-3 pb-3 pc:justify-start"
+      className="pinned fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 px-3 pb-3 pc:justify-start"
       style={{ paddingTop: top + 8 }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

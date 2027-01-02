@@ -889,13 +889,6 @@ function Spending({
   const wide = useWide();
   const [search, setSearch] = useState('');
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name;
-  /** Whoever paid for the most isn't named on every row. Two with as many both are. */
-  const mainPayer = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const { by } of trip.items) counts.set(by, (counts.get(by) ?? 0) + 1);
-    const [first, second] = [...counts].sort(([, a], [, b]) => b - a);
-    return first && first[1] >= 3 && first[1] > (second?.[1] ?? 0) ? first[0] : null;
-  }, [trip.items]);
   // Money given is shared by percent instead.
   const sharers = trip.split === 'none' || hasMoneyIn(trip) ? [] : sharersOf(trip, people);
   /** Such as "Kudey only", when not everyone shares it. */
@@ -942,8 +935,6 @@ function Spending({
         ])
       )
     : trip.money;
-  // What was searched for is shown in full.
-  const namesOthers = mainPayer !== null && trip.members.length > 1 && !asked;
   const days = [...new Set([...found, ...foundMoney].map(({ date }) => date))].sort().reverse();
 
   return (
@@ -975,11 +966,6 @@ function Spending({
         />
       )}
       {canEdit && days.length > 0 && <SwipeHint>Swipe an item left to delete it</SwipeHint>}
-      {namesOthers && found.length > 0 && (
-        <p className="px-1.5 text-[11px] text-ui-500">
-          Paid by {nameOf(mainPayer) ?? 'someone removed'} unless shown
-        </p>
-      )}
       {days.map((day) => {
         const items = found.filter((item) => item.date === day);
         const rows = [
@@ -1030,11 +1016,9 @@ function Spending({
                     <CategoryIcon named category={categoryOf(trip.categories, item.type)} />
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-ui-900">{item.items}</span>
-                      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-ui-500 empty:hidden">
-                        {trip.members.length > 1 && !(namesOthers && item.by === mainPayer) && (
-                          <NamePill small person={people.find(({ id }) => id === item.by)} />
-                        )}
+                      <span className="flex items-center gap-1.5 text-[11px] text-ui-500">
                         {[
+                          trip.members.length > 1 && (nameOf(item.by) ?? 'Someone Removed'),
                           item.foreign && `${figure(item.foreign.amount)} ${item.foreign.currency}`,
                           sharedBy(item),
                         ]
