@@ -3,6 +3,7 @@
 import { figure, round } from '@/lib/money';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ReceiptText } from 'lucide-react';
+import { formatDate, formatWeekdayDate } from '@/lib/dates';
 import { getMaldivesDateKey } from '@/lib/supabase';
 import { DOTS } from '@/lib/themes';
 import type { HomeListItem, PersonColor } from '@/lib/people-types';
@@ -12,19 +13,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The filter for paid bills, next to one for each person. */
 const BILLS = 'bills';
 
-function formatDay(dateKey: string, withWeekday = true): string {
-  return new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-GB', {
-    ...(withWeekday ? { weekday: 'short' } : {}),
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
-}
-
 function dayHeading(dateKey: string): string {
   if (dateKey === getMaldivesDateKey()) return 'Today';
   if (dateKey === getMaldivesDateKey(new Date(Date.now() - DAY_MS))) return 'Yesterday';
-  return formatDay(dateKey);
+  return formatWeekdayDate(dateKey);
 }
 
 const sumOf = (items: HomeListItem[]) => round(items.reduce((sum, item) => sum + item.amount, 0));
@@ -151,8 +143,7 @@ export default function HomeList({ budgetId, monthKey, refreshCount, apiFetch }:
         <div className="flex items-baseline justify-between gap-2 px-1">
           <span className="text-xs text-ui-500">
             {shown.length === 1 ? '1 item' : `${shown.length} items`}
-            {current.since?.startsWith(monthKey) &&
-              `, recorded from ${formatDay(current.since, false)}`}
+            {current.since?.startsWith(monthKey) && `, recorded from ${formatDate(current.since)}`}
           </span>
           <strong className="text-lg font-extrabold text-ui-900 tabular-nums">
             {figure(sumOf(shown))}
@@ -172,7 +163,7 @@ export default function HomeList({ budgetId, monthKey, refreshCount, apiFetch }:
           <div key={day}>
             <h3 className="px-1 mb-1 flex justify-between gap-2 text-xs font-bold text-ui-600">
               {dayHeading(day)}
-              <span className="tabular-nums">{figure(sumOf(today))}</span>
+              {today.length > 1 && <span className="tabular-nums">{figure(sumOf(today))}</span>}
             </h3>
             <ul className="bg-ui-0 rounded-xl border border-ui-200 divide-y divide-ui-100 shadow-sm">
               {today.map((item) => {

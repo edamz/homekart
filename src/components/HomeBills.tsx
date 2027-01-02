@@ -17,6 +17,7 @@ import {
 } from '@/lib/bill-dates';
 import { billIcon } from '@/lib/bill-icons';
 import { CATEGORY_COLORS, type CategoryIconId } from '@/lib/categories';
+import { formatDate } from '@/lib/dates';
 import { getMaldivesDateKey } from '@/lib/supabase';
 import { useWide } from '@/lib/use-wide';
 import type { Bill, BillsAccess, PaidMonth } from '@/lib/people-types';
@@ -31,14 +32,6 @@ const smallButton =
   'flex-1 py-2 px-3 rounded-xl border border-ui-300 text-xs font-semibold text-ui-700 hover:bg-ui-50 disabled:opacity-50';
 const mainButton =
   'flex-1 py-2 px-3 rounded-xl bg-accent disabled:opacity-50 text-accent-ink text-xs font-semibold';
-
-function shortDay(dateKey: string): string {
-  return new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
-}
 
 /** With the year when it isn't the year being shown. */
 function shortMonth(monthKey: string, shownMonth: string): string {
@@ -417,16 +410,16 @@ export default function HomeBills({
         ? 'Pay When It Comes'
         : 'No Due Date'
       : isLate(shown)
-        ? `Overdue Since ${shortDay(due)}`
+        ? `Overdue Since ${formatDate(due)}`
         : due === today
           ? 'Due Today'
-          : `Due ${shortDay(due)}`;
+          : `Due ${formatDate(due)}`;
   };
   const paidLine = (shown: Bill) =>
     shown.paid && (
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ui-600">
         <span>
-          Paid by {shown.paid.by}, {shortDay(shown.paid.on)}
+          Paid by {shown.paid.by}, {formatDate(shown.paid.on)}
         </span>
         {canPay && (
           <button
@@ -579,7 +572,7 @@ export default function HomeBills({
               }`}
             >
               {shown.paid
-                ? `Paid ${shortDay(shown.paid.on)}`
+                ? `Paid ${formatDate(shown.paid.on)}`
                 : shown.occasional
                   ? 'Paid every few months'
                   : dueText(shown)}

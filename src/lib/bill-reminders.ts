@@ -3,6 +3,7 @@ import { monthBefore } from '@/lib/home-rules';
 import { billsAccess, budgetBillsAccess, readBills } from '@/lib/bills';
 import { claimValue } from '@/lib/budget';
 import { dueDate, isToPay } from '@/lib/bill-dates';
+import { formatDate } from '@/lib/dates';
 import { homeBudgetStart } from '@/lib/month-store';
 import { peopleOf, type Person } from '@/lib/people';
 import type { Bill, BillsAccess, EnvKey } from '@/lib/people-types';
@@ -28,9 +29,6 @@ export const billsLink = (month: string, budget?: BillsOf) =>
 function shiftDay(date: string, days: number): string {
   return new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
 }
-
-const formatDay = (date: string) =>
-  new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 async function lastRun(): Promise<string | null> {
   const { data, error } = await getSupabaseAdmin()
@@ -140,7 +138,7 @@ async function remindOf(
     const amount = figureOf(first.bill.amount);
     const single =
       when === 'overdue'
-        ? `${amount ? `${amount}, was` : 'Was'} due ${formatDay(first.due)}.`
+        ? `${amount ? `${amount}, was` : 'Was'} due ${formatDate(first.due)}.`
         : amount
           ? `${amount} to pay.`
           : 'No amount set yet.';

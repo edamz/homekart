@@ -10,6 +10,7 @@ import {
   limitOf,
   type Category,
 } from '@/lib/categories';
+import { formatDate } from '@/lib/dates';
 import { spendLevel } from '@/lib/pacing';
 
 interface SpentItem {
@@ -18,14 +19,6 @@ interface SpentItem {
   type?: string | null;
   amount: number;
   date?: string | null;
-}
-
-function shortDay(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
 }
 
 /**
@@ -120,7 +113,7 @@ export default function WhereItWent({
                   .map((item) => (
                     <li key={item.id} className="flex items-baseline gap-2.5 py-1.5">
                       <span className="w-11 shrink-0 tabular-nums text-ui-600">
-                        {item.date ? shortDay(item.date) : ''}
+                        {item.date ? formatDate(item.date) : ''}
                       </span>
                       <span className="min-w-0 flex-1 break-words text-ui-800">{item.items}</span>
                       <strong className="shrink-0 tabular-nums text-ui-900">

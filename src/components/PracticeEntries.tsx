@@ -3,6 +3,7 @@
 import { figure, sum } from '@/lib/money';
 import React, { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import SwipeRow, { useRowButtons } from '@/components/SwipeRow';
 import ToBuyCard from '@/components/ToBuyCard';
 import type { PracticeEntry } from '@/lib/practice';
 import { parseSmartLine } from '@/lib/supabase';
@@ -42,6 +43,7 @@ export default function PracticeEntries({
   onRemove: (id: string) => void;
   onOpenToBuy: () => void;
 }) {
+  const buttons = useRowButtons();
   const [text, setText] = useState('');
   const ui = THEMES[color];
   const parsed = parseSmartLine(text);
@@ -132,23 +134,34 @@ export default function PracticeEntries({
             <div key={day}>
               <h3 className="flex justify-between pb-1 text-xs font-bold text-ui-600">
                 <span>{formatDay(day)}</span>
-                <span className="tabular-nums">{figure(sum(its.map(({ amount }) => amount)))}</span>
+                {its.length > 1 && (
+                  <span className="tabular-nums">
+                    {figure(sum(its.map(({ amount }) => amount)))}
+                  </span>
+                )}
               </h3>
               <ul className="divide-y divide-ui-100 border-t border-ui-100">
                 {its.map((entry) => (
-                  <li key={entry.id} className="flex items-center gap-2 text-sm text-ui-800">
-                    <span className="min-w-0 flex-1 break-words py-1.5">{entry.items}</span>
-                    <strong className="tabular-nums text-ui-900">{figure(entry.amount)}</strong>
-                    {canAdd && (
-                      <button
-                        type="button"
-                        aria-label={`Delete ${entry.items}`}
-                        onClick={() => onRemove(entry.id)}
-                        className="-mr-2 p-2.5 text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                  <li key={entry.id} className="relative overflow-hidden text-sm text-ui-800">
+                    <SwipeRow
+                      name={entry.items}
+                      enabled={canAdd}
+                      onDelete={() => onRemove(entry.id)}
+                      className="flex items-center gap-2"
+                    >
+                      <span className="min-w-0 flex-1 break-words py-1.5">{entry.items}</span>
+                      <strong className="tabular-nums text-ui-900">{figure(entry.amount)}</strong>
+                      {canAdd && buttons && (
+                        <button
+                          type="button"
+                          aria-label={`Delete ${entry.items}`}
+                          onClick={() => onRemove(entry.id)}
+                          className="-mr-2 p-2.5 text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </SwipeRow>
                   </li>
                 ))}
               </ul>

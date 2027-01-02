@@ -1,4 +1,5 @@
 import { usualCost } from '@/lib/bill-dates';
+import { byBudget } from '@/lib/home-money';
 import { sum } from '@/lib/money';
 import {
   billsFor,
@@ -71,7 +72,8 @@ export function homeTrends({
           budget: plan.gives[id] ?? 0,
         })),
       }))
-      .filter((person) => person.months.some(({ spent, budget }) => spent > 0 || budget > 0)),
+      .filter((person) => person.months.some(({ spent, budget }) => spent > 0 || budget > 0))
+      .sort(byBudget((person) => person.months[person.months.length - 1].budget)),
     bills: bills && (isOpen ? trendBills(bills, month, start) : []),
     year: {
       spent: sum(inYear.map((other) => other.spent)),

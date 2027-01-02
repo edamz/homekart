@@ -6,18 +6,14 @@ import { Plus, ClipboardPaste } from 'lucide-react';
 import { CategoryPills, LimitHint } from '@/components/CategoryPicker';
 import { AddFrame } from '@/components/SpendingParts';
 import { choicesFor, type Category } from '@/lib/categories';
+import { formatDate } from '@/lib/dates';
 import { pricesFor, type LastPrice } from '@/lib/prices';
 import { suggestCategory } from '@/lib/suggest-category';
 import { getMaldivesDateKey, parseSmartLine } from '@/lib/supabase';
 
 /** With the year when it wasn't this year. */
 function formatPriceDate(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(date.slice(0, 4) === getMaldivesDateKey().slice(0, 4) ? {} : { year: 'numeric' }),
-    timeZone: 'UTC',
-  });
+  return formatDate(date, date.slice(0, 4) !== getMaldivesDateKey().slice(0, 4));
 }
 
 interface QuickAddSheetProps {

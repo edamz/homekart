@@ -4,6 +4,8 @@ import { type Report, type ReportRow, type ReportSection } from '@/lib/report';
 import { Tag } from 'lucide-react';
 import { ICONS } from '@/components/CategoryIcon';
 import { CATEGORY_COLORS, type Category } from '@/lib/categories';
+import type { PersonColor } from '@/lib/people-types';
+import { DOTS } from '@/lib/themes';
 import { REPORT_ICONS, REPORT_PILLS, type ReportTheme } from '@/lib/report-themes';
 
 function Label({ row, theme: t }: { row: ReportRow; theme: ReportTheme }) {
@@ -43,20 +45,22 @@ function Bar({
   share,
   isOver,
   category,
+  person,
   theme: t,
 }: {
   share: number;
   isOver: boolean;
   /** Gives it its own colour. */
   category?: Category | null;
+  /** Whose bar it is, in their colour. */
+  person?: PersonColor | null;
   theme: ReportTheme;
 }) {
+  const own = category ? CATEGORY_COLORS[category.color].bar : person ? DOTS[person] : t.bar;
   return (
     <span className={`mt-1 block h-1.5 rounded-full overflow-hidden ${t.track}`}>
       <span
-        className={`block h-full rounded-full ${
-          isOver ? t.over : category ? CATEGORY_COLORS[category.color].bar : t.bar
-        }`}
+        className={`block h-full rounded-full ${isOver ? t.over : own}`}
         style={{ width: `${share * 100}%` }}
       />
     </span>
@@ -96,6 +100,7 @@ function Line({ row, theme: t }: { row: ReportRow; theme: ReportTheme }) {
           share={row.bar}
           isOver={row.outcome?.good === false}
           category={row.category}
+          person={row.color}
           theme={t}
         />
       )}

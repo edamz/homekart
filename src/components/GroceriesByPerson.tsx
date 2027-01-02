@@ -2,6 +2,7 @@
 
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import React, { useState } from 'react';
+import { byBudget } from '@/lib/home-money';
 import { figure, round } from '@/lib/money';
 import { budgetPacing } from '@/lib/pacing';
 import type { EnvKey, HomeData } from '@/lib/people-types';
@@ -28,10 +29,7 @@ export default function GroceriesByPerson({
   onOpen: (id: EnvKey) => void;
 }) {
   const [opened, setOpened] = useState<EnvKey | null>(null);
-  const withBudgetFirst = [
-    ...people.filter((person) => person.budget > 0),
-    ...people.filter((person) => person.budget <= 0),
-  ];
+  const withBudgetFirst = [...people].sort(byBudget((person) => person.budget));
   return (
     <section
       aria-labelledby="by-person"

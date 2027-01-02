@@ -1,4 +1,5 @@
 import { categoryOf } from '@/lib/categories';
+import { formatWeekdayDate } from '@/lib/dates';
 import { whereItWent } from '@/lib/list-report';
 import { round, sum } from '@/lib/money';
 import { csvText, sideFor, type Report, type ReportRow, type ReportSection } from '@/lib/report';
@@ -24,9 +25,6 @@ export interface TripReportOptions {
 /** From the first one bought to the last. */
 const inOrder = <T extends { date: string; added: string }>(rows: T[]): T[] =>
   [...rows].sort((a, b) => a.date.localeCompare(b.date) || a.added.localeCompare(b.added));
-
-const dayHeading = (date: string) =>
-  `${new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })}, ${formatTripDate(date, false)}`;
 
 /** A short-term budget to look at, share or keep, while it runs or once it has ended. */
 export function tripReport({
@@ -62,7 +60,7 @@ export function tripReport({
       aside: { text: trip.items.length === 1 ? '1 item' : `${trip.items.length} items` },
       rows: [
         ...[...byDay].flatMap(([date, items], index): ReportRow[] => [
-          { kind: 'day', label: dayHeading(date), amount: dayTotals[index] },
+          { kind: 'day', label: formatWeekdayDate(date), amount: dayTotals[index] },
           ...items.map(({ items: label, amount, type, by }) => ({
             label,
             note: showsPeople ? labelOf(by).label : undefined,

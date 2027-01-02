@@ -136,3 +136,9 @@ export function findHolder<T extends { role: string; active: boolean }>(people: 
     null
   );
 }
+
+/** Sorts those with a grocery budget first, the same everywhere they are listed. */
+export const byBudget =
+  <T>(budgetOf: (person: T) => number) =>
+  (a: T, b: T): number =>
+    Number(budgetOf(b) > 0) - Number(budgetOf(a) > 0);
