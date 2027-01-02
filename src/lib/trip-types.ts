@@ -1,3 +1,4 @@
+import { formatDate } from '@/lib/dates';
 import { round, sum } from '@/lib/money';
 import { byCategory, type Category } from '@/lib/categories';
 import type { BudgetRole, BudgetRoles, EnvKey, PersonColor } from '@/lib/people-types';
@@ -136,14 +137,7 @@ export function daysBetween(start: string, end: string): number {
 }
 
 export function formatTripDate(iso: string, withYear = true): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    ...(withYear ? { year: 'numeric' } : {}),
-    timeZone: 'UTC',
-  })
-    .format(new Date(`${iso}T00:00:00Z`))
-    .replace('Sept', 'Sep');
+  return formatDate(iso, withYear);
 }
 
 /** "28 Dec 2026 – 8 Jan 2027", or "14 Nov – 19 Nov 2026" within a year. */

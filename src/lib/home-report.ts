@@ -1,7 +1,8 @@
 import { figure, round, sum } from '@/lib/money';
 import { isToPay } from '@/lib/bill-dates';
 import { HOME_NAME } from '@/lib/budget-name';
-import { homeMoney, settle } from '@/lib/home-money';
+import { formatDate } from '@/lib/dates';
+import { byBudget, homeMoney, settle } from '@/lib/home-money';
 import type { Bill, HomeData, HomePerson, SettleMove, YearData } from '@/lib/people-types';
 import {
   against,
@@ -15,10 +16,6 @@ import {
 type MonthName = (monthKey: string) => string;
 
 /** "2027-01-05" as "5 Jan". */
-const shortDay = (dateKey: string) =>
-  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
-    new Date(`${dateKey}T00:00:00Z`)
-  );
 
 /** Names on their colours. Someone who isn't in the app has no colour. */
 const colorOf = (people: Array<Pick<HomePerson, 'id' | 'color'>>, id: string) =>
@@ -69,6 +66,7 @@ function contributions(data: HomeData, monthName: MonthName): ReportSection {
 function groceries(data: HomeData): ReportSection {
   const rows = data.people
     .filter((person) => person.total > 0 || person.budget > 0)
+    .sort(byBudget((person) => person.budget))
     .map((person): ReportRow => ({
       label: person.name,
       color: person.color,
@@ -82,7 +80,7 @@ function billsPaid(data: HomeData, bills: Bill[] | null): ReportSection {
     .filter((bill) => bill.paid || isToPay(bill))
     .map((bill): ReportRow => ({
       label: bill.name,
-      note: bill.paid ? `paid ${shortDay(bill.paid.on)}` : 'not paid yet',
+      note: bill.paid ? `paid ${formatDate(bill.paid.on)}` : 'not paid yet',
       amount: bill.paid?.amount ?? null,
     }));
   return { title: 'Bills Paid', total: data.bills.paid, rows };

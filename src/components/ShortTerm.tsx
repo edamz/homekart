@@ -21,6 +21,7 @@ import { CategoryPills, CategorySelect, LimitHint } from '@/components/CategoryP
 import NamePill from '@/components/NamePill';
 import Rearrange, { dragClass } from '@/components/Rearrange';
 import SettleUp from '@/components/SettleUp';
+import SwipeRow, { SwipeHint, useRowButtons } from '@/components/SwipeRow';
 import TripReport from '@/components/TripReport';
 import {
   cardClass,
@@ -546,6 +547,7 @@ function ItemForm({
   asksCash,
   ui,
   onSend,
+  onDelete,
   onAgain,
   onClose,
 }: {
@@ -559,6 +561,7 @@ function ItemForm({
   sharers: Sharer[];
   ui: Look;
   onSend: SendTrip;
+  onDelete: () => void;
   /** Left out once it has ended. */
   onAgain?: () => void;
   onClose: () => void;
@@ -620,6 +623,7 @@ function ItemForm({
       error={error}
       onSave={save}
       onAgain={onAgain}
+      onDelete={onDelete}
       onClose={onClose}
       fields={
         <>
@@ -747,6 +751,7 @@ function MoneyRow({
   onSend: SendTrip;
   onRemove: () => void;
 }) {
+  const buttons = useRowButtons();
   const amount = figure(money.amount);
   const title = toName ? 'Transfer' : 'Money In';
   const who = toName ? `${name} to ${toName}` : `From ${name}`;
@@ -773,35 +778,51 @@ function MoneyRow({
     <li
       id={`item-${money.id}`}
       data-row={money.id}
-      className={`${dragClass} flex items-center gap-2 pl-3 pr-2.5 ${
+      className={`relative overflow-hidden ${dragClass} pl-3 pr-2.5 ${
         isOpen ? `${ui.activeBgSoft} py-2.5` : 'bg-emerald-50 py-1.5 dark:bg-emerald-950/40'
       } ${isNew ? `heartbeat ${ui.beat}` : ''}`}
     >
-      {isOpen ? (
-        <MoneyForm money={money} from={from} ui={ui} onSend={onSend} onClose={() => onOpen(null)} />
-      ) : canEdit ? (
-        <>
-          <button
-            type="button"
-            aria-label={`Change ${label}, ${amount}`}
-            onClick={() => onOpen(money.id)}
-            className={rowClass}
-          >
-            {row}
-            <Pencil className="hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
-          </button>
-          <button
-            type="button"
-            aria-label={`Delete ${label}`}
-            onClick={onRemove}
-            className={rowBinClass}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </>
-      ) : (
-        <div className={rowClass}>{row}</div>
-      )}
+      <SwipeRow
+        name={label}
+        enabled={canEdit && !isOpen}
+        onDelete={onRemove}
+        className="flex items-center gap-2"
+      >
+        {isOpen ? (
+          <MoneyForm
+            money={money}
+            from={from}
+            ui={ui}
+            onSend={onSend}
+            onDelete={onRemove}
+            onClose={() => onOpen(null)}
+          />
+        ) : canEdit ? (
+          <>
+            <button
+              type="button"
+              aria-label={`Change ${label}, ${amount}`}
+              onClick={() => onOpen(money.id)}
+              className={rowClass}
+            >
+              {row}
+              <Pencil className="hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
+            </button>
+            {buttons && (
+              <button
+                type="button"
+                aria-label={`Delete ${label}`}
+                onClick={onRemove}
+                className={rowBinClass}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </>
+        ) : (
+          <div className={rowClass}>{row}</div>
+        )}
+      </SwipeRow>
     </li>
   );
 }
@@ -840,6 +861,7 @@ function Spending({
   /** Left out once it has ended. */
   onAgain?: (item: TripItem) => void;
 }) {
+  const buttons = useRowButtons();
   const wide = useWide();
   const [search, setSearch] = useState('');
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name;
@@ -919,6 +941,7 @@ function Spending({
           }
         />
       )}
+      {canEdit && days.length > 0 && <SwipeHint>Swipe an item left to delete it</SwipeHint>}
       {days.map((day) => {
         const items = found.filter((item) => item.date === day);
         const rows = [
@@ -935,7 +958,7 @@ function Spending({
                 {formatDay(day)}
                 {!day.startsWith(year) && `, ${day.slice(0, 4)}`}
               </h3>
-              {items.length > 0 && <span className="tabular-nums">{figure(round(total))}</span>}
+              {items.length > 1 && <span className="tabular-nums">{figure(round(total))}</span>}
             </div>
             <Rearrange
               // Found rows may be only some of the day's.
@@ -995,54 +1018,64 @@ function Spending({
                     key={item.id}
                     id={`item-${item.id}`}
                     data-row={item.id}
-                    className={`${dragClass} flex items-center gap-2 pl-3 pr-2.5 ${
+                    className={`relative overflow-hidden ${dragClass} pl-3 pr-2.5 ${
                       openId === item.id ? `${ui.activeBgSoft} py-2.5` : 'py-1.5'
                     } ${addedId === item.id ? `heartbeat ${ui.beat}` : ''}`}
                   >
-                    {openId === item.id ? (
-                      <ItemForm
-                        item={item}
-                        categories={trip.categories}
-                        payers={people.filter(
-                          (person) => trip.members.includes(person.id) || person.id === item.by
-                        )}
-                        sharers={sharers}
-                        asksCash={hasMoneyIn(trip)}
-                        ui={ui}
-                        onSend={onSend}
-                        onAgain={
-                          onAgain &&
-                          (() => {
-                            setOpenId(null);
-                            setSearch('');
-                            onAgain(item);
-                          })
-                        }
-                        onClose={() => setOpenId(null)}
-                      />
-                    ) : canEdit ? (
-                      <>
-                        <button
-                          type="button"
-                          aria-label={`Change ${item.items}, ${figure(item.amount)}`}
-                          onClick={() => setOpenId(item.id)}
-                          className={rowClass}
-                        >
-                          {row}
-                          <Pencil className="hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete ${item.items}`}
-                          onClick={() => onRemove(item)}
-                          className={rowBinClass}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    ) : (
-                      <div className={rowClass}>{row}</div>
-                    )}
+                    <SwipeRow
+                      name={item.items}
+                      enabled={canEdit && openId !== item.id}
+                      onDelete={() => onRemove(item)}
+                      className="flex items-center gap-2"
+                    >
+                      {openId === item.id ? (
+                        <ItemForm
+                          item={item}
+                          categories={trip.categories}
+                          payers={people.filter(
+                            (person) => trip.members.includes(person.id) || person.id === item.by
+                          )}
+                          sharers={sharers}
+                          asksCash={hasMoneyIn(trip)}
+                          ui={ui}
+                          onSend={onSend}
+                          onDelete={() => onRemove(item)}
+                          onAgain={
+                            onAgain &&
+                            (() => {
+                              setOpenId(null);
+                              setSearch('');
+                              onAgain(item);
+                            })
+                          }
+                          onClose={() => setOpenId(null)}
+                        />
+                      ) : canEdit ? (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={`Change ${item.items}, ${figure(item.amount)}`}
+                            onClick={() => setOpenId(item.id)}
+                            className={rowClass}
+                          >
+                            {row}
+                            <Pencil className="hidden h-3.5 w-3.5 shrink-0 text-ui-400 sm:block" />
+                          </button>
+                          {buttons && (
+                            <button
+                              type="button"
+                              aria-label={`Delete ${item.items}`}
+                              onClick={() => onRemove(item)}
+                              className={rowBinClass}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <div className={rowClass}>{row}</div>
+                      )}
+                    </SwipeRow>
                   </li>
                 );
               })}

@@ -3,7 +3,7 @@
 import AmountInput from '@/components/AmountInput';
 import { figure } from '@/lib/money';
 import React, { useEffect, useRef } from 'react';
-import { Plus, Repeat, RotateCcw, Search, X } from 'lucide-react';
+import { Plus, Repeat, RotateCcw, Search, X, Trash2 } from 'lucide-react';
 import AddPanel, { AddKeyHint } from '@/components/AddPanel';
 import ItemBox from '@/components/ItemBox';
 import {
@@ -15,6 +15,8 @@ import {
   Problem,
   type Look,
 } from '@/components/TripForm';
+import { useScrollingDown } from '@/lib/use-scroll';
+import { useWide } from '@/lib/use-wide';
 
 // What every list of spending has in common, so a monthly and a short-term budget look and work the same.
 
@@ -104,13 +106,26 @@ export function UndoBar({
 }
 
 /** The round + button. */
-export function AddButton({ ui, onClick }: { ui: Pick<Look, 'btnPrimary'>; onClick: () => void }) {
+/** Out of the way while scrolling down, so it doesn't cover the amounts. */
+export function AddButton({
+  ui,
+  label = 'Add expense',
+  onClick,
+}: {
+  ui: Pick<Look, 'btnPrimary'>;
+  label?: string;
+  onClick: () => void;
+}) {
+  const wide = useWide();
+  const isHidden = useScrollingDown() && !wide;
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label="Add expense"
-      className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
+      aria-label={label}
+      className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition duration-200 ${
+        isHidden ? 'pointer-events-none translate-y-24 opacity-0' : ''
+      } ${ui.btnPrimary}`}
     >
       <Plus className="w-7 h-7" />
     </button>
@@ -191,6 +206,7 @@ export function EditForm({
   error = null,
   onSave,
   onAgain,
+  onDelete,
   onClose,
 }: {
   /** What it was called before. */
@@ -216,6 +232,7 @@ export function EditForm({
   onSave: () => void;
   /** Left out where nothing can be added. */
   onAgain?: () => void;
+  onDelete: () => void;
   onClose: () => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -286,8 +303,8 @@ export function EditForm({
           Cancel
         </button>
       </div>
-      {(onAgain || order) && (
-        <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex gap-4">
           {onAgain && (
             <button
               type="button"
@@ -298,9 +315,17 @@ export function EditForm({
               Add Again Today
             </button>
           )}
-          {order && <div className="flex gap-1.5">{order}</div>}
+          <button
+            type="button"
+            onClick={onDelete}
+            className="flex items-center gap-1 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Delete
+          </button>
         </div>
-      )}
+        {order && <div className="flex gap-1.5">{order}</div>}
+      </div>
     </form>
   );
 }

@@ -5,10 +5,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useWide } from '@/lib/use-wide';
+import { AddButton } from '@/components/SpendingParts';
+import SwipeRow, { SwipeHint, useRowButtons } from '@/components/SwipeRow';
 import ShoppingAddSheet from '@/components/ShoppingAddSheet';
 import { HOME_TO_BUY } from '@/lib/people-types';
+import { formatDate } from '@/lib/dates';
 import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { load, storageKeys, store } from '@/lib/shop-storage';
+import { getMaldivesDateKey } from '@/lib/supabase';
 import { plainItemName } from '@/lib/usual';
 import ShoppingListTabs, {
   ListActions,
@@ -56,11 +60,25 @@ const REFRESH_MS = 10000;
 const SHARED_REFRESH_MS = 4000;
 /** How long a fully ticked list waits for its total before it goes by itself. */
 const FINISHED_MS = 12 * 60 * 60 * 1000;
-const addedDate = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'Indian/Maldives',
-});
+
+/** Items under the day they were added, the days in the order of their first item. */
+function byDayAdded(items: ShoppingItem[]): Array<[day: string, items: ShoppingItem[]]> {
+  const days = new Map<string, ShoppingItem[]>();
+  for (const item of items) {
+    const day = Number.isNaN(Date.parse(item.added))
+      ? ''
+      : getMaldivesDateKey(new Date(item.added));
+    days.set(day, [...(days.get(day) ?? []), item]);
+  }
+  return [...days];
+}
+
+function dayName(day: string): string {
+  if (!day) return 'No Date';
+  if (day === getMaldivesDateKey()) return 'Today';
+  const yesterday = getMaldivesDateKey(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  return day === yesterday ? 'Yesterday' : formatDate(day);
+}
 
 /** Makes a list the open one the next time To Buy is shown. */
 export function selectShoppingList(envKey: string, listId: string) {
@@ -94,6 +112,7 @@ export default function ShoppingList({
   const [errorOn, setErrorOn] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
+  const buttons = useRowButtons();
   const [removingId, setRemovingId] = useState<string | null>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
   /** Items already shown, or null before the first load. */
@@ -344,6 +363,11 @@ export default function ShoppingList({
     setEditing(null);
   };
 
+  const askToRemove = (item: ShoppingItem) => {
+    setEditing(null);
+    setRemovingId(item.id);
+  };
+
   const startEdit = (item: ShoppingItem) => {
     // Focus during the tap, or iPhones won't open the keyboard.
     flushSync(() => {
@@ -495,168 +519,175 @@ export default function ShoppingList({
           </p>
         </div>
       ) : (
-        <ul
-          className={`divide-y divide-ui-100 ${
-            hasColumns
-              ? '-mx-2 border-t border-ui-100'
-              : 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm overflow-hidden'
-          }`}
-        >
-          {items.map((item) => {
-            const isTicked = ticked.includes(item.id);
-            if (editing?.id === item.id) {
-              return (
-                <li key={item.id}>
-                  <form onSubmit={handleEdit} className="flex items-center gap-1.5 px-2 py-1.5">
-                    <input
-                      ref={editInputRef}
-                      type="text"
-                      maxLength={80}
-                      value={editing.text}
-                      onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') setEditing(null);
-                      }}
-                      aria-label={`Edit ${item.text}`}
-                      className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-2 py-1 text-base focus:outline-none ${ui.focusBorder}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setEditing(null)}
-                      className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={busy || !editing.text.trim()}
-                      className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold`}
-                    >
-                      Save
-                    </button>
-                  </form>
-                  {canAdd && lists.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
-                      <span className="text-xs text-ui-500">Move to</span>
-                      {lists
-                        .filter((other) => other.id !== list.id)
-                        .map((other) => (
-                          <button
-                            key={other.id}
-                            type="button"
-                            disabled={busy}
-                            onClick={() => moveTo(other.id)}
-                            aria-label={`Move to ${other.name}`}
-                            className={`${ui.chip} disabled:opacity-50 text-xs font-medium px-2.5 py-1.5 rounded-full`}
-                          >
-                            {other.name}
-                          </button>
-                        ))}
-                    </div>
-                  )}
-                </li>
-              );
-            }
-            if (removingId === item.id) {
-              return (
-                <li key={item.id} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60">
-                  <span className="min-w-0 flex-1 break-words text-sm leading-5 text-ui-800">
-                    Remove {item.text}?
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setRemovingId(null)}
-                    className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
-                  >
-                    Keep
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRemovingId(null);
-                      remove([item.id]);
-                    }}
-                    className="shrink-0 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold"
-                  >
-                    Remove
-                  </button>
-                </li>
-              );
-            }
-            return (
-              <li
-                key={item.id}
-                id={`buy-${item.id}`}
-                className={`flex items-start pr-1.5 ${
-                  !showAdd && arrived.includes(item.id) ? 'heartbeat [--beat:251_191_36]' : ''
+        <div className="space-y-2.5">
+          <SwipeHint>Swipe an item left to edit or delete it</SwipeHint>
+          {byDayAdded(items).map(([day, its]) => (
+            <section key={day}>
+              <h3 className="mb-1 px-1.5 text-xs font-bold text-ui-600">{dayName(day)}</h3>
+              <ul
+                className={`divide-y divide-ui-100 ${
+                  hasColumns
+                    ? '-mx-2 border-t border-ui-100'
+                    : 'bg-ui-0 rounded-xl border border-ui-200 shadow-sm overflow-hidden'
                 }`}
               >
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={isTicked}
-                  onClick={() =>
-                    setTicks([item.id], !isTicked)
+                {its.map((item) => {
+                  const isTicked = ticked.includes(item.id);
+                  if (editing?.id === item.id) {
+                    return (
+                      <li key={item.id}>
+                        <form onSubmit={handleEdit} className="flex items-center gap-1.5 px-2 py-1.5">
+                          <input
+                            ref={editInputRef}
+                            type="text"
+                            maxLength={80}
+                            value={editing.text}
+                            onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') setEditing(null);
+                            }}
+                            aria-label={`Edit ${item.text}`}
+                            className={`min-w-0 flex-1 bg-ui-0 border border-ui-200 rounded-lg px-2 py-1 text-base focus:outline-none ${ui.focusBorder}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setEditing(null)}
+                            className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={busy || !editing.text.trim()}
+                            className={`shrink-0 ${ui.btnPrimary} disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold`}
+                          >
+                            Save
+                          </button>
+                        </form>
+                        {canAdd && lists.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
+                            <span className="text-xs text-ui-500">Move to</span>
+                            {lists
+                              .filter((other) => other.id !== list.id)
+                              .map((other) => (
+                                <button
+                                  key={other.id}
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => moveTo(other.id)}
+                                  aria-label={`Move to ${other.name}`}
+                                  className={`${ui.chip} disabled:opacity-50 text-xs font-medium px-2.5 py-1.5 rounded-full`}
+                                >
+                                  {other.name}
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </li>
+                    );
                   }
-                  className="min-w-0 flex-1 flex items-start gap-2 pl-2.5 py-1.5 text-left"
-                >
-                  <span className="w-6 h-6 shrink-0 flex items-center justify-center">
-                    <span
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center ${
-                        isTicked ? `${ui.btnPrimary} border-transparent` : 'border-ui-300'
+                  if (removingId === item.id) {
+                    return (
+                      <li key={item.id} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60">
+                        <span className="min-w-0 flex-1 break-words text-sm leading-5 text-ui-800">
+                          Delete {item.text}?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setRemovingId(null)}
+                          className="shrink-0 px-2 py-2 text-xs font-semibold text-ui-600"
+                        >
+                          Keep
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRemovingId(null);
+                            remove([item.id]);
+                          }}
+                          className="shrink-0 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold"
+                        >
+                          Delete
+                        </button>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li
+                      key={item.id}
+                      id={`buy-${item.id}`}
+                      className={`relative overflow-hidden ${
+                        !showAdd && arrived.includes(item.id) ? 'heartbeat [--beat:251_191_36]' : ''
                       }`}
                     >
-                      {isTicked && <Check className="w-3.5 h-3.5" />}
-                    </span>
-                  </span>
-                  <span
-                    className={`min-w-0 py-0.5 break-words text-sm leading-5 ${
-                      isTicked ? 'line-through text-ui-400' : 'text-ui-800'
-                    }`}
-                  >
-                    {item.text}
-                  </span>
-                </button>
-                {isTicked && gotBy(item) && (
-                  <span className="shrink-0 h-6 my-1.5 mr-1.5 flex items-center">
-                    <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-[10px] font-semibold text-amber-900 dark:text-amber-200 leading-none">
-                      {gotBy(item)} got it
-                    </span>
-                  </span>
-                )}
-                {!Number.isNaN(Date.parse(item.added)) && (
-                  <span className="shrink-0 h-6 my-1.5 flex items-center">
-                    <span
-                      title="Date Added"
-                      className="px-1.5 py-0.5 rounded bg-ui-100 text-[10px] font-semibold text-ui-500 leading-none"
-                    >
-                      {addedDate.format(new Date(item.added))}
-                    </span>
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => startEdit(item)}
-                  aria-label={`Edit ${item.text}`}
-                  className="shrink-0 px-2.5 py-[11px] text-ui-400 hover:text-ui-700"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditing(null);
-                    setRemovingId(item.id);
-                  }}
-                  aria-label={`Remove ${item.text}`}
-                  className="shrink-0 px-2.5 py-[11px] text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                      <SwipeRow
+                        name={item.text}
+                        enabled={!buttons}
+                        onEdit={() => startEdit(item)}
+                        onDelete={() => askToRemove(item)}
+                        className="flex items-start pr-1.5"
+                      >
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={isTicked}
+                          onClick={() =>
+                            setTicks([item.id], !isTicked)
+                          }
+                          className="min-w-0 flex-1 flex items-start gap-2 pl-2.5 py-1.5 text-left"
+                        >
+                          <span className="w-6 h-6 shrink-0 flex items-center justify-center">
+                            <span
+                              className={`w-5 h-5 rounded-md border flex items-center justify-center ${
+                                isTicked ? `${ui.btnPrimary} border-transparent` : 'border-ui-300'
+                              }`}
+                            >
+                              {isTicked && <Check className="w-3.5 h-3.5" />}
+                            </span>
+                          </span>
+                          <span
+                            className={`min-w-0 py-0.5 break-words text-sm leading-5 ${
+                              isTicked ? 'line-through text-ui-400' : 'text-ui-800'
+                            }`}
+                          >
+                            {item.text}
+                          </span>
+                        </button>
+                        {isTicked && gotBy(item) && (
+                          <span className="shrink-0 h-6 my-1.5 mr-1.5 flex items-center">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-[10px] font-semibold text-amber-900 dark:text-amber-200 leading-none">
+                              {gotBy(item)} got it
+                            </span>
+                          </span>
+                        )}
+                        {buttons && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => startEdit(item)}
+                              aria-label={`Edit ${item.text}`}
+                              className="shrink-0 px-2.5 py-[11px] text-ui-400 hover:text-ui-700"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => askToRemove(item)}
+                              aria-label={`Delete ${item.text}`}
+                              className="shrink-0 px-2.5 py-[11px] text-ui-400 hover:text-rose-600 dark:hover:text-rose-200"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </SwipeRow>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
 
       {tickedItems.length > 0 && (
@@ -869,8 +900,9 @@ export default function ShoppingList({
       {dueItems(current.id)}
 
       {canAdd && (
-        <button
-          type="button"
+        <AddButton
+          ui={ui}
+          label="Add to buy"
           onClick={() =>
             // On screen before the tap ends, or iPhones won't open the keyboard.
             flushSync(() => {
@@ -878,11 +910,7 @@ export default function ShoppingList({
               setShowAdd(true);
             })
           }
-          aria-label="Add to buy"
-          className={`fixed bottom-5 right-5 sm:right-[max(1.25rem,calc(50vw-14.75rem))] pc:right-5 z-30 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center active:scale-95 transition ${ui.btnPrimary}`}
-        >
-          <Plus className="w-7 h-7" />
-        </button>
+        />
       )}
       {showAdd && addBox(current)}
     </main>

@@ -48,6 +48,9 @@ import { HEARTBEAT_MS, revealRow } from '@/lib/reveal';
 import { forgetAllEntries, forgetEntries, loadSavedEntries, saveEntries } from '@/lib/saved-entries';
 import LayoutSwitch from '@/components/LayoutSwitch';
 import { useWide } from '@/lib/use-wide';
+import { formatDate, formatWeekdayDate } from '@/lib/dates';
+import SlimHeader from '@/components/SlimHeader';
+import SwipeRow, { SwipeHint, useRowButtons } from '@/components/SwipeRow';
 import { useShortcutPush } from '@/lib/use-shortcut-push';
 import { PendingEntry, postEntry, usePendingEntries } from '@/lib/use-pending-entries';
 import PendingEntries from '@/components/PendingEntries';
@@ -170,34 +173,14 @@ function formatEntryDate(iso?: string | null): string | null {
   if (!iso) return null;
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return iso;
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(dt);
-}
-
-function formatDayHeading(iso: string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${iso}T00:00:00Z`));
+  return formatDate(iso);
 }
 
 function formatEntryDateFull(iso?: string | null): string {
   if (!iso) return 'Date not recorded';
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return iso;
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(dt);
+  return formatDate(iso, true);
 }
 
 function resolveQuickDate(raw: string, monthKey: string): {
@@ -333,6 +316,7 @@ export default function HomeKartApp() {
   const [loadingAllEntries, setLoadingAllEntries] = useState(false);
   const quickInputRef = useRef<HTMLInputElement>(null);
   const wide = useWide();
+  const rowButtons = useRowButtons();
   const [pinnedStaples, setPinnedStaples] = useState<string[]>([]);
   const [pinnedStaplesInput, setPinnedStaplesInput] = useState('');
 
@@ -414,14 +398,11 @@ export default function HomeKartApp() {
   } | null>(null);
   const pendingDeleteRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [swipingId, setSwipingId] = useState<string | null>(null);
-  const [swipeOffset, setSwipeOffset] = useState<number>(0);
   /** Entries left in a month their date doesn't match, so the app doesn't ask again. */
   const [keptInMonth, setKeptInMonth] = useState<string[]>([]);
   const [movingMisplaced, setMovingMisplaced] = useState(false);
   /** Entries just added, which beat like a heart for a moment. */
   const [addedIds, setAddedIds] = useState<string[]>([]);
-  const touchStartRef = useRef<{ x: number; y: number; id: string } | null>(null);
 
   const lastEntriesSigRef = useRef<string>('');
   /** Counts loads and changes made here, so a slow load never replaces something newer. */
@@ -1088,6 +1069,8 @@ export default function HomeKartApp() {
           entry.month_key.toLowerCase().includes(q) ||
           (entry.entry_date ?? '').includes(q) ||
           shortDate.includes(q) ||
+          // Also as "jan 8".
+          shortDate.split(' ').reverse().join(' ').includes(q) ||
           fullDate.includes(q)
         );
       })
@@ -1123,7 +1106,7 @@ export default function HomeKartApp() {
             : day === yesterday
               ? 'Yesterday'
               : day
-                ? formatDayHeading(day)
+                ? formatWeekdayDate(day)
                 : byDay.size > 1
                   ? 'No Date'
                   : null,
@@ -1867,6 +1850,27 @@ export default function HomeKartApp() {
   /** The budget has its own place to add, beside the month. */
   const addsOnBudget = onHome && shownView === 'budget' && canAdd;
   const homeOpening = access === 'checking' && tab === 'home' && !showHomeTab;
+  /** What is left of the top once scrolled down. */
+  const slimLine = !shownTrip && (
+    <>
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className={`truncate text-sm font-bold ${ui.brand}`}>{openName}</span>
+        <span className="shrink-0 text-slate-300">{formatMonthLabel(monthKey)}</span>
+      </span>
+      {!onHome && !homeOpening && (
+        <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
+          <strong className="text-base leading-none">{figure(totalAmount)}</strong>
+          {monthlyBudget > 0 && (
+            <span
+              className={`font-semibold ${budgetRemaining < 0 ? 'text-rose-400' : 'text-emerald-400'}`}
+            >
+              {figure(Math.abs(budgetRemaining))} {budgetRemaining < 0 ? 'over' : 'left'}
+            </span>
+          )}
+        </span>
+      )}
+    </>
+  );
   /** What everyone uses most comes first, then the budget. */
   const mainTabs: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
     { id: 'log', label: 'Spending', Icon: List },
@@ -2209,7 +2213,7 @@ export default function HomeKartApp() {
                   onSelectTheme={handleSelectTheme}
                   ui={ui}
                   formatMonth={formatMonthLabel}
-                  formatDay={formatDayHeading}
+                  formatDay={formatWeekdayDate}
                 />
                 <button
                   type="button"
@@ -2263,7 +2267,7 @@ export default function HomeKartApp() {
         themeKey={exportTheme}
         formatMonth={formatMonthLabel}
         formatDate={formatEntryDate}
-        formatDay={formatDayHeading}
+        formatDay={formatWeekdayDate}
         apiFetch={apiFetch}
         onClose={() => setPracticing(false)}
       />
@@ -2273,8 +2277,10 @@ export default function HomeKartApp() {
   return (
     <div className="min-h-screen max-w-lg mx-auto flex flex-col bg-ui-50 pb-24 shadow-xl pc:max-w-none pc:grid pc:grid-cols-[20rem_minmax(0,1fr)] pc:items-start pc:pb-0 pc:shadow-none">
       {/* Across the top on a phone, down the side on a PC. */}
-      <header
-        className={`sticky top-0 z-20 ${ui.headerBg} text-white px-4 pt-3.5 pb-3 shadow-md transition-colors duration-200 pc:h-screen pc:overflow-y-auto pc:pt-5 pc:pb-20`}
+      <SlimHeader
+        line={slimLine}
+        color={ui.headerBg}
+        className={`px-4 pt-3.5 pb-3 pc:h-screen pc:overflow-y-auto pc:pt-5 pc:pb-20`}
       >
         <div ref={topRowRef} className="flex items-center justify-between gap-2">
           <div
@@ -2500,6 +2506,7 @@ export default function HomeKartApp() {
           </div>
         ) : (
         <nav
+          data-stays
           aria-label="Main"
           className="mt-2.5 flex items-stretch gap-1 rounded-xl bg-slate-800 p-1 pc:mt-6 pc:flex-col pc:rounded-none pc:bg-transparent pc:p-0"
         >
@@ -2538,7 +2545,7 @@ export default function HomeKartApp() {
           ))}
         </nav>
         )}
-      </header>
+      </SlimHeader>
 
       <div className="flex flex-1 flex-col pc:w-full pc:max-w-6xl 2xl:pc:max-w-[96rem] pc:mx-auto pc:px-4 pc:pt-3 pc:pb-10">
       {errorBanner && (
@@ -2679,12 +2686,16 @@ export default function HomeKartApp() {
               </p>
             </div>
           ) : (
-entryGroups.map((group) => (
+<>
+            {!searchQuery.trim() && <div className="mb-2 empty:hidden"><SwipeHint>Swipe an item left to delete it</SwipeHint></div>}
+            {entryGroups.map((group) => (
               <section key={group.key} className="mb-3 pc:last:mb-0">
                 {group.label && (
                   <h2 className="flex justify-between px-1.5 mb-1 text-xs font-bold text-ui-600">
                     <span>{group.label}</span>
-                    <span className="tabular-nums">{figure(group.total)}</span>
+                    {group.entries.length > 1 && (
+                      <span className="tabular-nums">{figure(group.total)}</span>
+                    )}
                   </h2>
                 )}
                 <Rearrange
@@ -2710,67 +2721,11 @@ entryGroups.map((group) => (
                           data-row={entry.id}
                           className={`relative overflow-hidden ${dragClass}`}
                         >
-                          {swipingId === entry.id && swipeOffset < 0 && (
-                            <div className={`absolute inset-y-0 right-0 flex items-center justify-end pr-4 text-white text-xs font-bold w-full pointer-events-none transition-colors ${
-                              swipingId === entry.id && swipeOffset <= -75 ? 'bg-rose-700' : 'bg-rose-600'
-                            }`}>
-                              <Trash2 className="w-4 h-4 mr-1" />
-                              {swipingId === entry.id && swipeOffset <= -75 ? 'Release to Delete' : 'Delete'}
-                            </div>
-                          )}
-                          <div
-                            onTouchStart={(e) => {
-                              if (editingId === entry.id || isSearching || e.touches.length !== 1) return;
-                              touchStartRef.current = {
-                                x: e.touches[0].clientX,
-                                y: e.touches[0].clientY,
-                                id: entry.id,
-                              };
-                              setSwipingId(entry.id);
-                              setSwipeOffset(0);
-                            }}
-                            onTouchMove={(e) => {
-                              // Picked up to put it in another place.
-                              if (e.currentTarget.closest('[data-dragging]')) touchStartRef.current = null;
-                              if (!touchStartRef.current || touchStartRef.current.id !== entry.id || e.touches.length !== 1) return;
-                              const dx = e.touches[0].clientX - touchStartRef.current.x;
-                              const dy = e.touches[0].clientY - touchStartRef.current.y;
-                              if (Math.abs(dy) > Math.abs(dx) && Math.abs(swipeOffset) < 10) {
-                                touchStartRef.current = null;
-                                setSwipingId(null);
-                                setSwipeOffset(0);
-                                return;
-                              }
-                              if (dx < 0) {
-                                setSwipeOffset(Math.max(dx, -110));
-                              } else {
-                                setSwipeOffset(0);
-                              }
-                            }}
-                            onTouchCancel={() => {
-                              touchStartRef.current = null;
-                              setSwipingId(null);
-                              setSwipeOffset(0);
-                            }}
-                            onTouchEnd={(e) => {
-                              if (touchStartRef.current && touchStartRef.current.id === entry.id) {
-                                if (swipeOffset <= -75) {
-                                  deleteEntryWithUndo(entry, realIndex);
-                                }
-                              }
-                              touchStartRef.current = null;
-                              setSwipingId(null);
-                              setSwipeOffset(0);
-                            }}
-                            style={{
-                              transform:
-                                swipingId === entry.id && swipeOffset < 0
-                                  ? `translateX(${swipeOffset}px)`
-                                  : 'translateX(0px)',
-                              transition:
-                                swipingId === entry.id ? 'none' : 'transform 180ms ease-out',
-                            }}
-                            className={`relative z-10 pl-3 pr-2.5 flex ${showsCategories ? 'items-center' : 'items-start'} gap-2 ${
+                          <SwipeRow
+                            name={entry.items}
+                            enabled={editingId !== entry.id && !isSearching}
+                            onDelete={() => deleteEntryWithUndo(entry, realIndex)}
+                            className={`pl-3 pr-2.5 flex ${showsCategories ? 'items-center' : 'items-start'} gap-2 ${
                               editingId === entry.id
                                 ? `${ui.activeBgSoft} py-2.5`
                                 : 'bg-ui-0 py-1.5'
@@ -2801,6 +2756,10 @@ entryGroups.map((group) => (
                               busy={isReordering}
                               onSave={() => saveEdit(entry.id)}
                               onAgain={() => repeatEntry(entry)}
+                              onDelete={() => {
+                                setEditingId(null);
+                                deleteEntryWithUndo(entry, realIndex);
+                              }}
                               onClose={() => setEditingId(null)}
                               order={
                                 !isSearching && (
@@ -2883,23 +2842,26 @@ entryGroups.map((group) => (
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => deleteEntryWithUndo(entry, realIndex)}
-                                className={rowBinClass}
-                                aria-label="Delete"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {rowButtons && (
+                                <button
+                                  type="button"
+                                  onClick={() => deleteEntryWithUndo(entry, realIndex)}
+                                  className={rowBinClass}
+                                  aria-label="Delete"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </>
                           )}
-                          </div>
+                          </SwipeRow>
                         </li>
                     );
                   })}
                 </Rearrange>
               </section>
-            ))
+            ))}
+            </>
           )}
           </div>
           </div>
@@ -2994,7 +2956,7 @@ entryGroups.map((group) => (
           onSelectTheme={handleSelectTheme}
           ui={ui}
           formatMonth={formatMonthLabel}
-          formatDay={formatDayHeading}
+          formatDay={formatWeekdayDate}
           onOpenSettings={openBudgetSettings}
         />
       )}

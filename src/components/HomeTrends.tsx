@@ -6,7 +6,7 @@ import { ChevronDown } from 'lucide-react';
 import BillTrend from '@/components/BillTrend';
 import MonthBars from '@/components/MonthBars';
 import { BigFigure, Change, Headline, Legend, TrendCard } from '@/components/TrendParts';
-import { NAME_PILLS } from '@/lib/themes';
+import { DOTS, NAME_PILLS } from '@/lib/themes';
 import { average, type HomeTrends as Data, type TrendBill } from '@/lib/trends';
 
 const GROCERIES = 'bg-emerald-600';
@@ -274,7 +274,7 @@ function People({ data, name }: { data: Data; name: (monthKey: string) => string
               label={pill(person)}
               amount={person.months[0].spent}
               of={person.months[0].budget}
-              color={GROCERIES}
+              color={DOTS[person.color]}
             />
           ))}
         </div>
@@ -329,7 +329,7 @@ function People({ data, name }: { data: Data; name: (monthKey: string) => string
                     className="relative flex h-full w-[21px] items-end justify-center"
                   >
                     <span
-                      className={`w-3.5 rounded-t-[3px] ${GROCERIES} ${
+                      className={`w-3.5 rounded-t-[3px] ${DOTS[person.color]} ${
                         data.months[index].month === current ? 'opacity-60' : ''
                       }`}
                       style={{ height: `${(amount / max) * 100}%` }}

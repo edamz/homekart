@@ -213,12 +213,14 @@ export function MoneyForm({
   from,
   ui,
   onSend,
+  onDelete,
   onClose,
 }: {
   money: TripMoney;
   from: TripPerson[];
   ui: Look;
   onSend: SendTrip;
+  onDelete: () => void;
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState(String(money.amount));
@@ -255,6 +257,7 @@ export function MoneyForm({
       busy={busy}
       error={error}
       onSave={save}
+      onDelete={onDelete}
       onClose={onClose}
       fields={
         from.length > 1 && (
