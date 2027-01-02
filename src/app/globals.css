@@ -4,6 +4,10 @@
 
 /* Greys used outside the header and the photo export. 0 is the card colour. */
 @layer base {
+  /* iPhones would pull the whole page away from the top. */
+  html {
+    overscroll-behavior-y: none;
+  }
   :root {
     color-scheme: light dark;
     --ui-0: 255 255 255;

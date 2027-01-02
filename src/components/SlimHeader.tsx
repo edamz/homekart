@@ -9,7 +9,8 @@ const LINE_PX = 34;
 
 /**
  * The top of the app. On a phone, scrolling down leaves one line and the part marked
- * data-stays. It moves up instead of shrinking, so the page under it doesn't jump.
+ * data-stays. It moves up instead of shrinking, so the page under it doesn't jump. Its
+ * colour goes on above it, so pulling the page down never shows a gap there.
  */
 export default function SlimHeader({
   line,
@@ -43,7 +44,7 @@ export default function SlimHeader({
     <header
       ref={ref}
       style={isSlim ? { top: LINE_PX - above } : undefined}
-      className={`sticky top-0 z-20 ${color} text-white shadow-md transition-[top,background-color] duration-200 has-[:focus-visible]:!top-0 ${className}`}
+      className={`sticky top-0 z-20 ${color} text-white shadow-md before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-inherit before:content-[''] transition-[top,background-color] duration-200 has-[:focus-visible]:!top-0 ${className}`}
     >
       {children}
       {isSlim && (
