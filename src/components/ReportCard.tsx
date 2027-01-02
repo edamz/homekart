@@ -80,7 +80,7 @@ function Line({ row, theme: t }: { row: ReportRow; theme: ReportTheme }) {
         }`}
       >
         {row.label}
-        <span>{figure(row.amount ?? 0)}</span>
+        {row.amount != null && <span>{figure(row.amount)}</span>}
       </li>
     );
   }

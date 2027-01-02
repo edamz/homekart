@@ -3,7 +3,7 @@
 import { figure, figureOf, round } from '@/lib/money';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeftRight, Banknote, Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Banknote, Check, Pencil, Plus, Settings, Trash2 } from 'lucide-react';
 import PendingEntries from '@/components/PendingEntries';
 import Choice from '@/components/Choice';
 import {
@@ -134,16 +134,6 @@ function Summary({
       ))}
     </dl>
   );
-  const settingsButton = onOpenSettings && (
-    <button
-      type="button"
-      onClick={onOpenSettings}
-      className={`py-1.5 text-xs font-semibold ${ui.activeText}`}
-    >
-      Budget Settings
-    </button>
-  );
-
   if (wide) {
     const noteClass = 'text-xs text-ui-500';
     const bigClass = 'text-2xl font-extrabold leading-tight tabular-nums';
@@ -189,7 +179,17 @@ function Summary({
               </div>
             )}
           </div>
-          <div className="-my-1.5 shrink-0">{settingsButton}</div>
+          {onOpenSettings && (
+            <div className="-my-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className={`py-1.5 text-xs font-semibold ${ui.activeText}`}
+              >
+                Budget Settings
+              </button>
+            </div>
+          )}
         </div>
         <div className="mt-2">{bar}</div>
         {available}
@@ -200,8 +200,9 @@ function Summary({
 
   return (
     <section aria-label={trip.name} className={`p-4 ${cardClass}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="min-w-0 break-words text-sm font-bold text-ui-700">{trip.name}</h2>
+      {/* Its name is at the top of the screen. */}
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="min-w-0 flex-1 text-[13px] font-semibold text-ui-700">{when}</h2>
         {trip.end ? (
           <span className="shrink-0 rounded-full bg-ui-100 px-2.5 py-0.5 text-[11px] font-semibold text-ui-600">
             Ended
@@ -214,11 +215,21 @@ function Summary({
             </strong>
           </span>
         )}
+        {onOpenSettings && (
+          <button
+            type="button"
+            aria-label="Budget Settings"
+            title="Budget Settings"
+            onClick={onOpenSettings}
+            className="-my-2 -ml-2 -mr-2.5 shrink-0 p-2.5 text-ui-500 hover:text-ui-700"
+          >
+            <Settings className="h-[18px] w-[18px]" />
+          </button>
+        )}
       </div>
-      <p className="text-xs text-ui-500">
-        {when}
-        {trip.end && budget !== null && ` · Budget ${figure(budget)}`}
-      </p>
+      {trip.end && budget !== null && (
+        <p className="text-xs text-ui-500">Budget {figure(budget)}</p>
+      )}
       {(budget !== null || trip.end) && (
         <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-ui-600">
           <span>
@@ -246,7 +257,6 @@ function Summary({
       {bar}
       {available}
       {byMonth}
-      {settingsButton && <div className="-mb-1 mt-1.5 text-right">{settingsButton}</div>}
     </section>
   );
 }
@@ -865,6 +875,13 @@ function Spending({
   const wide = useWide();
   const [search, setSearch] = useState('');
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name;
+  /** Whoever paid for the most isn't named on every row. Two with as many both are. */
+  const mainPayer = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { by } of trip.items) counts.set(by, (counts.get(by) ?? 0) + 1);
+    const [first, second] = [...counts].sort(([, a], [, b]) => b - a);
+    return first && first[1] >= 3 && first[1] > (second?.[1] ?? 0) ? first[0] : null;
+  }, [trip.items]);
   // Money given is shared by percent instead.
   const sharers = trip.split === 'none' || hasMoneyIn(trip) ? [] : sharersOf(trip, people);
   /** Such as "Kudey only", when not everyone shares it. */
@@ -911,6 +928,8 @@ function Spending({
         ])
       )
     : trip.money;
+  // What was searched for is shown in full.
+  const namesOthers = mainPayer !== null && trip.members.length > 1 && !asked;
   const days = [...new Set([...found, ...foundMoney].map(({ date }) => date))].sort().reverse();
 
   return (
@@ -942,6 +961,11 @@ function Spending({
         />
       )}
       {canEdit && days.length > 0 && <SwipeHint>Swipe an item left to delete it</SwipeHint>}
+      {namesOthers && found.length > 0 && (
+        <p className="px-1.5 text-[11px] text-ui-500">
+          Paid by {nameOf(mainPayer) ?? 'someone removed'} unless shown
+        </p>
+      )}
       {days.map((day) => {
         const items = found.filter((item) => item.date === day);
         const rows = [
@@ -992,9 +1016,11 @@ function Spending({
                     <CategoryIcon named category={categoryOf(trip.categories, item.type)} />
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-ui-900">{item.items}</span>
-                      <span className="flex items-center gap-1.5 text-[11px] text-ui-500">
+                      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-ui-500 empty:hidden">
+                        {trip.members.length > 1 && !(namesOthers && item.by === mainPayer) && (
+                          <NamePill small person={people.find(({ id }) => id === item.by)} />
+                        )}
                         {[
-                          trip.members.length > 1 && (nameOf(item.by) ?? 'Someone Removed'),
                           item.foreign && `${figure(item.foreign.amount)} ${item.foreign.currency}`,
                           sharedBy(item),
                         ]
@@ -1364,7 +1390,7 @@ export default function ShortTerm({
       {!isOffline && <Problem text={trips.error} />}
       {wide ? (
         <>
-          {summary}
+          {shownView !== 'report' && summary}
           {choice && <div className="max-w-xs">{choice}</div>}
           {shownView === 'report' ? (
             report
@@ -1384,7 +1410,8 @@ export default function ShortTerm({
         </>
       ) : (
         <div className="space-y-3">
-          {summary}
+          {/* The report starts with the same figures. */}
+          {shownView !== 'report' && summary}
           {choice}
           {waiting}
           {shownView === 'spending' ? (

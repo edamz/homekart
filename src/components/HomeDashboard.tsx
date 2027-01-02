@@ -2,12 +2,13 @@
 
 import { figure, round } from '@/lib/money';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Users } from 'lucide-react';
+import { ArrowDown, Users } from 'lucide-react';
 import GroceriesByPerson from '@/components/GroceriesByPerson';
 import HomeSetup from '@/components/HomeSetup';
 import HomeCollection, { PC_COLUMNS, type ChangePlan } from '@/components/HomeCollection';
 import { HOME_NAME } from '@/lib/budget-name';
 import { homeMoney } from '@/lib/home-money';
+import { jumpTo } from '@/lib/reveal';
 import { useWide } from '@/lib/use-wide';
 import type { EnvKey, HomeData, OpenList } from '@/lib/people-types';
 
@@ -32,7 +33,12 @@ function Kpi({
     'min-w-0 flex flex-col bg-ui-0 rounded-xl border border-ui-200 px-3 py-2.5 shadow-sm text-left tabular-nums';
   const content = (
     <>
-      <span className="text-[11px] font-semibold text-ui-500">{label}</span>
+      <span className="flex w-full items-center justify-between text-[11px] font-semibold text-ui-500">
+        {label}
+        {onOpen && (
+          <ArrowDown aria-hidden className="-mr-1 h-3.5 w-3.5 shrink-0 text-accent-text" />
+        )}
+      </span>
       <span className="text-base font-extrabold text-ui-900 break-words">{figure(value)}</span>
       <span className="text-[11px] text-ui-500 break-words">
         {of > 0 ? `of ${figure(of)}` : 'Not Set Up'}
@@ -101,7 +107,6 @@ export default function HomeDashboard({
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const billsRef = useRef<HTMLDivElement>(null);
   const wide = useWide();
   /** Goes up with each change, so an older answer can't bring back old figures. */
   const changesRef = useRef(0);
@@ -184,21 +189,25 @@ export default function HomeDashboard({
     canEdit && data?.estimate === null && money.contributed === 0 && money.groceries === 0;
   const isPlanned = money.contributed > 0 || money.extra !== 0;
   const kpis = [
-    { label: 'Received', value: money.sent, of: money.toSend },
+    {
+      label: 'Received',
+      value: money.sent,
+      of: money.toSend,
+      onOpen: data?.starts ? undefined : () => jumpTo('contributions'),
+    },
     {
       label: 'Groceries',
       // What someone without a budget buys comes out of the other money.
       value: money.groceries > 0 ? round(spent - money.spentFromPot) : spent,
       of: money.groceries,
+      onOpen: () => jumpTo('groceries'),
     },
     {
       label: 'Bill Pay',
       value: bills.paid,
       of: bills.total,
       alert: bills.overdue > 0 ? `${bills.overdue} overdue` : undefined,
-      onOpen: renderBills
-        ? () => billsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        : undefined,
+      onOpen: renderBills ? () => jumpTo('bills') : undefined,
     },
   ];
   const keyFigures = (
@@ -209,10 +218,7 @@ export default function HomeDashboard({
     </div>
   );
   const billsCard = renderBills && (
-    // Leaves room for the header, which stays at the top.
-    <div ref={billsRef} className="scroll-mt-52 pc:scroll-mt-3">
-      {renderBills(isPlanned ? money.forBills : null)}
-    </div>
+    <div id="bills">{renderBills(isPlanned ? money.forBills : null)}</div>
   );
   const choosePeople = onChoosePeople && (
     <button
@@ -225,7 +231,7 @@ export default function HomeDashboard({
     </button>
   );
   const byPerson = (
-    <div className="space-y-2">
+    <div id="groceries" className="space-y-2">
       <GroceriesByPerson
         monthKey={monthKey}
         people={people ?? []}

@@ -60,7 +60,12 @@ export function tripReport({
       aside: { text: trip.items.length === 1 ? '1 item' : `${trip.items.length} items` },
       rows: [
         ...[...byDay].flatMap(([date, items], index): ReportRow[] => [
-          { kind: 'day', label: formatWeekdayDate(date), amount: dayTotals[index] },
+          {
+            kind: 'day',
+            label: formatWeekdayDate(date),
+            // One item says it already.
+            amount: items.length > 1 ? dayTotals[index] : null,
+          },
           ...items.map(({ items: label, amount, type, by }) => ({
             label,
             note: showsPeople ? labelOf(by).label : undefined,
