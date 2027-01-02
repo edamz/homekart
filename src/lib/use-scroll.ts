@@ -5,7 +5,9 @@ import { useSyncExternalStore } from 'react';
 /** Less than this is a finger resting, not scrolling. */
 const SLIP_PX = 12;
 /** Near the top everything stays as it is. */
-const TOP_PX = 90;
+export const TOP_PX = 90;
+/** The height of the one line that is left of the header. */
+export const SLIM_LINE_PX = 34;
 /** How long after the last movement it counts as stopped. */
 const STOP_MS = 450;
 

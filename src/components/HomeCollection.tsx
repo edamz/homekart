@@ -687,7 +687,7 @@ function Contributions(props: HomeCollectionProps & DraftProps) {
   };
 
   return (
-    <section aria-label="Contributions" className={cardClass}>
+    <section id="contributions" aria-label="Contributions" className={cardClass}>
       {isFoldable ? (
         <h2>
           <button
